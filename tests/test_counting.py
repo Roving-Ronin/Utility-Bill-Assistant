@@ -282,3 +282,24 @@ async def test_bills_entered_instalments_and_csv(hass: HomeAssistant, setup, tmp
     text = (tmp_path / "utility_bill_assistant" / "utility-bill-assistant-2026.csv").read_text()
     assert out["rows"] == 20  # 1 to 20 December
     assert "2026-12-02" in text and text.splitlines()[0].startswith("date,home_kwh")
+
+
+
+async def test_import_csv(hass: HomeAssistant, setup, tmp_path) -> None:
+    await setup()
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "bills.csv").write_text(
+        "type,start,end,amount,due,note\n"
+        "bill,2026-12-01,2026-12-10,12.00,,first\n"
+        "instalment,,,50,2027-01-05,plan\n"
+        "bill,2026-12-10,,5,,no end\n"
+        "rent,,,1,,?\n"
+    )
+    out = await hass.services.async_call(
+        DOMAIN, "import_csv", {"file": "bills.csv"}, blocking=True, return_response=True
+    )
+    assert len(out["bills"]) == 1 and out["bills"][0]["difference"] == pytest.approx(0)
+    assert len(out["instalments"]) == 1
+    assert len(out["skipped"]) == 2
+    with pytest.raises(Exception, match="inside the config folder"):
+        await hass.services.async_call(DOMAIN, "import_csv", {"file": "/etc/passwd"}, blocking=True, return_response=True)

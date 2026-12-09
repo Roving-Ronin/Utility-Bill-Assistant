@@ -51,6 +51,8 @@ async def test_setup_walks_the_steps_and_suggests_eta(hass: HomeAssistant) -> No
     # Options: the same steps; clearing a field clears it
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"import_price": imp})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"grid_in": ["sensor.grid_in"]})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
@@ -271,3 +273,29 @@ async def test_huawei_emma_pv_yield_wins(hass: HomeAssistant) -> None:
     schema = {str(k): k for k in result["data_schema"].schema}
     assert schema["solar"].description["suggested_value"] == [pv]
     assert schema["solar_includes_battery"].default() is False
+
+
+async def test_bill_and_instalment_forms(hass: HomeAssistant) -> None:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options={"grid_in": ["sensor.g"], "import_price": "sensor.p"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_bill"})
+    bad = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"start": "2026-12-10", "end": "2026-12-01", "amount": 10}
+    )
+    assert bad["errors"] == {"end": "end_before_start"}
+    done = await hass.config_entries.options.async_configure(
+        bad["flow_id"], {"start": "2026-12-01", "end": "2026-12-10", "amount": 10}
+    )
+    assert done["type"] is FlowResultType.ABORT and done["reason"] == "bill_added"
+    assert entry.runtime_data.invoices[0]["amount"] == 10
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_instalment"})
+    done = await hass.config_entries.options.async_configure(result["flow_id"], {"due": "2027-01-05", "amount": 90})
+    assert done["reason"] == "instalment_added"
+    assert entry.runtime_data.instalments[0]["due"] == "2027-01-05"
+    await hass.async_block_till_done(wait_background_tasks=True)

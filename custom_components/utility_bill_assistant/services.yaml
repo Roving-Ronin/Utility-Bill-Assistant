@@ -77,3 +77,9 @@ export_csv:
           min: 2000
           max: 2100
           mode: box
+import_csv:
+  fields:
+    file:
+      required: true
+      selector:
+        text:

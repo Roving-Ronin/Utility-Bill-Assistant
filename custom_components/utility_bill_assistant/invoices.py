@@ -91,6 +91,53 @@ def csv_rows(runtime: Runtime, year: int | None) -> str:
     return buffer.getvalue()
 
 
+def add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+    """Add a bill (dates as `date`s), check it against the meters, notify when it's off. Returns the check."""
+    if data["end"] < data["start"]:
+        raise ServiceValidationError("The bill's end is before its start")
+    invoice = {
+        "id": uuid.uuid4().hex[:8],
+        "start": data["start"].isoformat(),
+        "end": data["end"].isoformat(),
+        "amount": float(data["amount"]),
+        "import_kwh": data.get("import_kwh"),
+        "export_kwh": data.get("export_kwh"),
+        "note": data.get("note") or "",
+    }
+    runtime.invoices.append(invoice)
+    runtime.saved()
+    checked = check(runtime, invoice)
+    _notify_difference(hass, checked)
+    return checked
+
+
+def add_instalment(runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+    item = {"id": uuid.uuid4().hex[:8], "due": data["due"].isoformat(), "amount": float(data["amount"]),
+            "note": data.get("note") or "", "paid": False}
+    runtime.instalments.append(item)
+    runtime.saved()
+    return item
+
+
+def parse_rows(text: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """A spreadsheet's rows: `type` bill (start, end, amount, import_kwh, export_kwh, note) or instalment (due,
+    amount, note). Returns the bills, the instalments and a reason for each row left out."""
+    bills, instalments, skipped = [], [], []
+    for n, row in enumerate(csv.DictReader(io.StringIO(text)), start=2):
+        row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+        kind = row.get("type", "bill").lower() or "bill"
+        try:
+            if kind == "bill":
+                bills.append(ADD_INVOICE({k: v for k, v in row.items() if k != "type" and v != ""}))
+            elif kind == "instalment":
+                instalments.append(ADD_INSTALMENT({k: v for k, v in row.items() if k in ("due", "amount", "note") and v}))
+            else:
+                skipped.append(f"row {n}: type '{kind}' isn't bill or instalment")
+        except vol.Invalid as err:
+            skipped.append(f"row {n}: {err}")
+    return bills, instalments, skipped
+
+
 def _runtime(hass: HomeAssistant) -> Runtime:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
@@ -115,24 +162,8 @@ def _notify_difference(hass: HomeAssistant, checked: dict[str, Any]) -> None:
 def async_register(hass: HomeAssistant) -> None:
     """The invoice and instalment actions, and the CSV export."""
 
-    async def add_invoice(call: ServiceCall) -> ServiceResponse:
-        runtime = _runtime(hass)
-        if call.data["end"] < call.data["start"]:
-            raise ServiceValidationError("The bill's end is before its start")
-        invoice = {
-            "id": uuid.uuid4().hex[:8],
-            "start": call.data["start"].isoformat(),
-            "end": call.data["end"].isoformat(),
-            "amount": call.data["amount"],
-            "import_kwh": call.data.get("import_kwh"),
-            "export_kwh": call.data.get("export_kwh"),
-            "note": call.data["note"],
-        }
-        runtime.invoices.append(invoice)
-        runtime.saved()
-        checked = check(runtime, invoice)
-        _notify_difference(hass, checked)
-        return checked
+    async def add_invoice_action(call: ServiceCall) -> ServiceResponse:
+        return add_invoice(hass, _runtime(hass), dict(call.data))
 
     async def remove_invoice(call: ServiceCall) -> None:
         runtime = _runtime(hass)
@@ -142,13 +173,24 @@ def async_register(hass: HomeAssistant) -> None:
             raise ServiceValidationError(f"No bill with id {call.data['id']}")
         runtime.saved()
 
-    async def add_instalment(call: ServiceCall) -> ServiceResponse:
+    async def add_instalment_action(call: ServiceCall) -> ServiceResponse:
+        return add_instalment(_runtime(hass), dict(call.data))
+
+    async def import_csv(call: ServiceCall) -> ServiceResponse:
+        """Bills and instalments from a CSV file in the config folder (the file Export to CSV writes is a different
+        layout: this one's columns are type, start, end, amount, import_kwh, export_kwh, note, due)."""
         runtime = _runtime(hass)
-        item = {"id": uuid.uuid4().hex[:8], "due": call.data["due"].isoformat(), "amount": call.data["amount"],
-                "note": call.data["note"], "paid": False}
-        runtime.instalments.append(item)
-        runtime.saved()
-        return item
+        path = Path(hass.config.path(call.data["file"]))
+        if not path.resolve().is_relative_to(Path(hass.config.config_dir).resolve()):
+            raise ServiceValidationError("The file must be inside the config folder")
+        try:
+            text = await hass.async_add_executor_job(path.read_text, "utf-8")
+        except OSError as err:
+            raise ServiceValidationError(f"Couldn't read {path}: {err}") from err
+        bills, instalments, skipped = parse_rows(text)
+        checked = [add_invoice(hass, runtime, b) for b in bills]
+        added = [add_instalment(runtime, i) for i in instalments]
+        return {"bills": checked, "instalments": added, "skipped": skipped}
 
     async def remove_instalment(call: ServiceCall) -> None:
         runtime = _runtime(hass)
@@ -178,9 +220,14 @@ def async_register(hass: HomeAssistant) -> None:
         await hass.async_add_executor_job(write)
         return {"path": str(path), "rows": max(0, text.count("\n") - 1)}
 
-    hass.services.async_register(DOMAIN, "add_invoice", add_invoice, ADD_INVOICE, SupportsResponse.OPTIONAL)
+    hass.services.async_register(DOMAIN, "add_invoice", add_invoice_action, ADD_INVOICE, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "remove_invoice", remove_invoice, BY_ID)
-    hass.services.async_register(DOMAIN, "add_instalment", add_instalment, ADD_INSTALMENT, SupportsResponse.OPTIONAL)
+    hass.services.async_register(
+        DOMAIN, "add_instalment", add_instalment_action, ADD_INSTALMENT, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, "import_csv", import_csv, vol.Schema({vol.Required("file"): cv.string}), SupportsResponse.OPTIONAL
+    )
     hass.services.async_register(DOMAIN, "remove_instalment", remove_instalment, BY_ID)
     hass.services.async_register(DOMAIN, "instalment_paid", instalment_paid, BY_ID)
     hass.services.async_register(DOMAIN, "export_csv", export_csv, EXPORT, SupportsResponse.OPTIONAL)

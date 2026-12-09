@@ -104,8 +104,10 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   with what it saves against starting now. Needs a price sensor with a forecast (Energy Tariff Assistant, Amber).
 - **Ways to Save**: a cheaper plan (from Energy Tariff Assistant's ranking), a battery that's costing money,
   always-on use, cheap export you buy back dearer, the best time today, each with what it's worth.
-- **Your bills**: enter each bill with the **Add a bill** action (`utility_bill_assistant.add_invoice`: dates and
-  amount, kWh if you like). It's checked against what the meters recorded for exactly its days, and a bill 10 % or
+- **Your bills**: enter each bill in the integration's options (**Configure** > **Add a bill from your retailer**),
+  with the **Add a bill** action (`utility_bill_assistant.add_invoice`), or many at once from a spreadsheet saved as
+  CSV in your config folder (**Import from CSV**, `import_csv`: columns `type` (bill or instalment), `start`,
+  `end`, `amount`, `import_kwh`, `export_kwh`, `note`, `due`). It's checked against what the meters recorded for exactly its days, and a bill 10 % or
   more off raises a notification. **Instalments** (`add_instalment`, `instalment_paid`): the next one is a sensor,
   with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
   your config folder.

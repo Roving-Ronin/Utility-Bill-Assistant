@@ -11,6 +11,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
 
 from .const import (
@@ -273,13 +274,75 @@ class UtilityBillAssistantConfigFlow(_Steps, ConfigFlow, domain=DOMAIN):
         return UtilityBillAssistantOptionsFlow()
 
 
+BILL_FORM = vol.Schema(
+    {
+        vol.Required("start"): DATE,
+        vol.Required("end"): DATE,
+        vol.Required("amount"): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=-100000, max=100000, step=0.01, mode=selector.NumberSelectorMode.BOX)
+        ),
+        vol.Optional("import_kwh"): RATE,
+        vol.Optional("export_kwh"): RATE,
+        vol.Optional("note"): selector.TextSelector(),
+    }
+)
+INSTALMENT_FORM = vol.Schema(
+    {
+        vol.Required("due"): DATE,
+        vol.Required("amount"): MONEY,
+        vol.Optional("note"): selector.TextSelector(),
+    }
+)
+
+
 class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
-    """Change the settings: the same steps, with what's set filled in. Saving recounts from the start."""
+    """The settings (the same steps, with what's set filled in; saving recounts from the start), or a bill or an
+    instalment entered in a form."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="init", menu_options=["settings", "add_bill", "add_instalment"])
+
+    async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self.values = dict(self.config_entry.options)
         self.found = "your current settings"
         return await self.async_step_prices()
+
+    async def async_step_add_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
+
+        from .invoices import add_invoice  # noqa: PLC0415
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = dict(user_input)
+            data["start"], data["end"] = cv.date(data["start"]), cv.date(data["end"])
+            try:
+                checked = add_invoice(self.hass, self.config_entry.runtime_data, data)
+            except ServiceValidationError:
+                errors["end"] = "end_before_start"
+            else:
+                return self.async_abort(
+                    reason="bill_added",
+                    description_placeholders={
+                        "counted": f"{checked['counted']:.2f}",
+                        "difference": f"{checked['difference']:+.2f}",
+                        "complete": "" if checked["complete"] else " Some of its days weren't counted.",
+                    },
+                )
+        return self.async_show_form(
+            step_id="add_bill", data_schema=self.add_suggested_values_to_schema(BILL_FORM, user_input or {}),
+            errors=errors,
+        )
+
+    async def async_step_add_instalment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        from .invoices import add_instalment  # noqa: PLC0415
+
+        if user_input is not None:
+            data = dict(user_input)
+            data["due"] = cv.date(data["due"])
+            add_instalment(self.config_entry.runtime_data, data)
+            return self.async_abort(reason="instalment_added")
+        return self.async_show_form(step_id="add_instalment", data_schema=INSTALMENT_FORM)
 
     def _finish(self) -> ConfigFlowResult:
         return self.async_create_entry(data=self.values)

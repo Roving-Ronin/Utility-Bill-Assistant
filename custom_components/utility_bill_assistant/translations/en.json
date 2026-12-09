@@ -165,7 +165,43 @@
         "data_description": {
           "export_limit_fixed": "Used when there's no sensor, and for days older than its history."
         }
+      },
+      "init": {
+        "title": "Utility Bill Assistant",
+        "menu_options": {
+          "settings": "Settings (prices, sensors, plans, installations)",
+          "add_bill": "Add a bill from your retailer",
+          "add_instalment": "Add an instalment"
+        }
+      },
+      "add_bill": {
+        "title": "Add a bill",
+        "description": "The bill's dates and total (GST included; negative for a credit). It's checked against what your meters recorded for exactly those days.",
+        "data": {
+          "start": "From",
+          "end": "To",
+          "amount": "Amount",
+          "import_kwh": "kWh bought (optional)",
+          "export_kwh": "kWh exported (optional)",
+          "note": "Note"
+        }
+      },
+      "add_instalment": {
+        "title": "Add an instalment",
+        "description": "A payment due on a day: a payment plan, bill smoothing, a quarterly bill.",
+        "data": {
+          "due": "Due",
+          "amount": "Amount",
+          "note": "Note"
+        }
       }
+    },
+    "error": {
+      "end_before_start": "The bill's end is before its start."
+    },
+    "abort": {
+      "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}",
+      "instalment_added": "Instalment added."
     }
   },
   "services": {
@@ -258,6 +294,16 @@
         "year": {
           "name": "Year",
           "description": "One year only; leave empty for everything."
+        }
+      }
+    },
+    "import_csv": {
+      "name": "Import from CSV",
+      "description": "Adds bills and instalments from a CSV file in the config folder. Columns: type (bill or instalment), start, end, amount, import_kwh, export_kwh, note, due. Returns what was added and any rows left out.",
+      "fields": {
+        "file": {
+          "name": "File",
+          "description": "The file's path inside the config folder, e.g. bills.csv."
         }
       }
     }

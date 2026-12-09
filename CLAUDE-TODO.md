@@ -40,11 +40,9 @@ tests it on a live Home Assistant:
 ### From Utility Costs and Utility Tariffs: what's left (maintainer 2026-12-10: "all except the HEA ones")
 **Status (2026-12-10):** built: bill periods, This bill (estimate, last bill), Plan (ETA's plans), Efficiency,
 Best time, Tariff history, Save money, Year forecast, bills entered vs meters, instalments with reminders, CSV
-export, notifications. Not yet:
+export, notifications, CSV import, bill and instalment forms in the options menu. Not yet:
 - **AI bill reading** (Utility Costs: a photo or PDF read by an `ai_task` entity into the form). Needs a way to
   upload the file (a panel or media source) and HA's `ai_task.generate_data` with an attachment.
-- **Spreadsheet import** of bills and instalments (Utility Costs' table import); export is done.
-- **A bill-entry form** (Utility Costs' panel); today it's actions (Developer tools, scripts, automations).
 - **Heat pump and EV payback** (Utility Costs' investments: gas not burnt, fuel not bought): needs gas and fuel
   prices and the meters for each.
 - **Gas and water** bills: wait on Energy Tariff Assistant's gas plans, then water.
