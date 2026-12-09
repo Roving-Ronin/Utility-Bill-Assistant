@@ -97,6 +97,8 @@ class Day:
     mismatch: float = 0.0
     #: Solar the export limit would have curtailed without the battery (kWh)
     curtailed_no_battery: float = 0.0
+    #: What the actual export earned (in the bill as a credit; shown apart)
+    export_earned: float = 0.0
 
     def add(self, iv: Interval) -> None:
         """Count one interval."""
@@ -116,6 +118,7 @@ class Day:
         export = iv.export_price or 0.0
         alt = iv.import_price if iv.alt_import_price is None else iv.alt_import_price
         self.cost_actual += iv.grid_in * iv.import_price - iv.grid_out * export
+        self.export_earned += iv.grid_out * export
         self.cost_no_battery += nb_in * iv.import_price - nb_out * export
         self.cost_no_solar += home * alt
 

@@ -30,6 +30,7 @@ def test_solar_only_evening() -> None:
     day = Day()
     day.add(priced(grid_in=0.0, grid_out=2.0, solar=3.0))  # 1 kWh used, 2 exported
     assert day.cost_actual == pytest.approx(-2 * FEED_IN)
+    assert day.export_earned == pytest.approx(2 * FEED_IN)
     assert day.cost_no_battery == pytest.approx(day.cost_actual)
     assert day.saving_battery == pytest.approx(0)
     assert day.cost_no_solar == pytest.approx(1 * PEAK)

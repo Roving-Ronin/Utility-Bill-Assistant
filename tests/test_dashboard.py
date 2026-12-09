@@ -50,7 +50,13 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert "sensor.uba_electricity_bill_without_solar_battery_lifetime" in used
     assert used <= set(hass.states.async_entity_ids("sensor"))
     types = {c["type"] for s in config["views"][0]["sections"] for c in s["cards"]}
-    assert types <= {"heading", "tile", "gauge", "markdown", "statistics-graph"}  # standard cards only
+    # Standard cards, and this integration's own
+    assert types <= {"heading", "tile", "gauge", "markdown", "statistics-graph", "custom:uba-savings-card"}
+
+    await client.send_json({"id": 2, "type": "utility_bill_assistant/entities"})
+    reply = await client.receive_json()
+    assert reply["result"]["saving_total_today"] == "sensor.my_saving_today"
+    assert reply["result"]["export_earned_lifetime"] == "sensor.uba_electricity_export_earned_lifetime"
 
 
 async def test_dashboard_not_set_up(hass: HomeAssistant, hass_ws_client) -> None:
@@ -76,3 +82,6 @@ async def test_script_is_served(hass: HomeAssistant, hass_client_no_auth) -> Non
     response = await client.get(SCRIPT_PATH)
     assert response.status == 200
     assert "ll-strategy-dashboard-utility-bill-assistant" in await response.text()
+    response = await client.get("/utility_bill_assistant/uba-savings-card.js")
+    assert response.status == 200
+    assert "uba-savings-card" in await response.text()

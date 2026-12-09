@@ -26,6 +26,7 @@ FIGURES: dict[str, tuple[str, str, str]] = {
     "saving_solar": ("Solar Saving", "mdi:solar-power", "saving_solar"),
     "saving_battery": ("Battery Saving", "mdi:home-battery", "saving_battery"),
     "saving_total": ("Total Saving", "mdi:piggy-bank", "saving_total"),
+    "export_earned": ("Feed-in Earned", "mdi:transmission-tower-import", "export_earned"),
 }
 PERIODS = {"today": "Today", "month": "This Month", "lifetime": "Lifetime"}
 PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}

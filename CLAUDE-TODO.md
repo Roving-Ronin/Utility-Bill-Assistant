@@ -32,8 +32,9 @@ if / total saved / saving vs if I had no solar or battery", the part of HEA want
 bill three ways, savings, payback per installation, hourly backfill + 5-minute live. Next, after the maintainer
 tests it on a live Home Assistant:
 - What-if on several plans at once (today one "without" plan; ETA already ranks plans on actual usage).
-- Dashboard (2026-12-10: built, strategy with standard cards). Next: HEA's installation card adapted to UBA's
-  sensors (MIT, credit); check the dashboard on a real Home Assistant at phone and laptop width, both themes.
+- Dashboard (2026-12-10: built, strategy with standard cards). The savings card (after HEA's installation card) is
+  built and was checked in a browser with sample states, both themes. Check both on a real Home Assistant at phone
+  and laptop width. Next candidates from HEA: plan comparison (what-if on several plans), self-sufficiency.
 - Tier-aware pricing would need ETA's plan file (read, not its code).
 
 ### More known systems

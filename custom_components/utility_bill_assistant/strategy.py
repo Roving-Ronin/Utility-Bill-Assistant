@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
-from .dashboard import build_dashboard
+from .dashboard import build_dashboard, entity_ids
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -26,14 +26,20 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 WS_TYPE = f"{DOMAIN}/dashboard"
-SCRIPT_PATH = f"/{DOMAIN}/utility-bill-assistant-strategy.js"
-SCRIPT_FILE = Path(__file__).parent / "frontend" / "utility-bill-assistant-strategy.js"
+WS_ENTITIES = f"{DOMAIN}/entities"
+FRONTEND = Path(__file__).parent / "frontend"
+#: Served path → file: the dashboard strategy and the savings card
+SCRIPTS = {
+    f"/{DOMAIN}/utility-bill-assistant-strategy.js": FRONTEND / "utility-bill-assistant-strategy.js",
+    f"/{DOMAIN}/uba-savings-card.js": FRONTEND / "uba-savings-card.js",
+}
+SCRIPT_PATH = next(iter(SCRIPTS))
 _REGISTERED = f"{DOMAIN}_strategy_registered"
 
 
-def script_url(version: str) -> str:
-    """The script's address; the version keeps an old copy out of the browser's cache."""
-    return f"{SCRIPT_PATH}?v={version}"
+def script_url(path: str, version: str) -> str:
+    """A script's address; the version keeps an old copy out of the browser's cache."""
+    return f"{path}?v={version}"
 
 
 async def async_register_strategy(hass: HomeAssistant) -> None:
@@ -42,18 +48,21 @@ async def async_register_strategy(hass: HomeAssistant) -> None:
         return
     hass.data[_REGISTERED] = True
     websocket_api.async_register_command(hass, ws_dashboard)
+    websocket_api.async_register_command(hass, ws_entities)
     if getattr(hass, "http", None) is None:
         return
     version = str((await async_get_integration(hass, DOMAIN)).version)
     try:
-        hass.http.register_view(_script_view())
+        for path, file in SCRIPTS.items():
+            hass.http.register_view(_script_view(path, file))
     except RuntimeError as err:
-        _LOGGER.warning("Couldn't serve the dashboard script: %s", err)
+        _LOGGER.warning("Couldn't serve the dashboard scripts: %s", err)
         return
     if "frontend_extra_module_url" in hass.data:
         from homeassistant.components import frontend  # noqa: PLC0415
 
-        frontend.add_extra_js_url(hass, script_url(version))
+        for path in SCRIPTS:
+            frontend.add_extra_js_url(hass, script_url(path, version))
     await async_sync_resource(hass, version)
 
 
@@ -67,19 +76,30 @@ def ws_dashboard(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     connection.send_result(msg["id"], config)
 
 
-def _script_view() -> HomeAssistantView:
+@websocket_api.websocket_command({vol.Required("type"): WS_ENTITIES})
+@callback
+def ws_entities(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Our entity IDs by key (`saving_solar_month`, `payback_total`...), for the cards: renamed ones too."""
+    entities = entity_ids(hass)
+    if not entities:
+        connection.send_error(msg["id"], "not_found", "Utility Bill Assistant is not set up")
+        return
+    connection.send_result(msg["id"], entities)
+
+
+def _script_view(path: str, file: Path) -> HomeAssistantView:
     from aiohttp import web  # noqa: PLC0415
     from homeassistant.helpers.http import HomeAssistantView  # noqa: PLC0415
 
     class ScriptView(HomeAssistantView):
-        """The strategy script. The browser checks its copy on each load."""
+        """A script. The browser checks its copy on each load."""
 
-        url = SCRIPT_PATH
-        name = f"{DOMAIN}:strategy_script"
+        url = path
+        name = f"{DOMAIN}:{file.stem}"
         requires_auth = False
 
         async def get(self, request: web.Request) -> web.StreamResponse:
-            return web.FileResponse(SCRIPT_FILE, headers={"Cache-Control": "no-cache"})
+            return web.FileResponse(file, headers={"Cache-Control": "no-cache"})
 
     return ScriptView()
 
@@ -95,22 +115,22 @@ def _resources(hass: HomeAssistant) -> Any:
 
 
 def _mine(resources: Any) -> list[dict[str, Any]]:
-    return [i for i in resources.async_items() or [] if str(i.get("url", "")).split("?", 1)[0] == SCRIPT_PATH]
+    return [i for i in resources.async_items() or [] if str(i.get("url", "")).split("?", 1)[0] in SCRIPTS]
 
 
 async def async_sync_resource(hass: HomeAssistant, version: str) -> None:
-    """Keep one Lovelace resource for the script, at this version's address."""
+    """Keep one Lovelace resource for each script, at this version's address."""
     if (resources := _resources(hass)) is None:
         return
-    url = script_url(version)
+    wanted = {script_url(path, version) for path in SCRIPTS}
     try:
         await resources.async_get_info()
         mine = _mine(resources)
-        current = next((i for i in mine if i.get("url") == url), None)
+        have = {i.get("url") for i in mine}
         for item in mine:
-            if item is not current:
+            if item.get("url") not in wanted:
                 await resources.async_delete_item(item["id"])
-        if current is None:
+        for url in sorted(wanted - have):
             await resources.async_create_item({"res_type": "module", "url": url})
     except Exception as err:  # noqa: BLE001 - the page still loads the script without the resource
         _LOGGER.warning("Couldn't keep the dashboard script in the Lovelace resources: %s", err)

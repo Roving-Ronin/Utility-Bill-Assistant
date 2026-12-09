@@ -34,6 +34,7 @@ price sensors the user picks.
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
 | `sensor.py` | `FigureSensor` (6 figures x today / month / lifetime), `PaybackSensor` |
 | `dashboard.py` | `build_dashboard`: the Lovelace config (one Electricity view, sections) from the entry's entities by unique ID. Standard cards only |
+| `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
 | `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
 
 ## Commands
@@ -81,7 +82,7 @@ Tests never touch the network.
   (`recorded.async_power_history`, kept ~10 days), then the fixed limit, then its value now.
 - Supply: a running-total sensor adds its statistics change per interval; a rate or fixed figure adds once per local
   day (`supply_days`). "Same plan" mirrors the actual supply into the alternative.
-- **Dashboard**: standard cards only (a test checks the types); entities by unique ID, never hard-coded entity
+- **Dashboard**: standard cards and this integration's own (a test checks the types); entities by unique ID, never hard-coded entity
   IDs; a card for an entity that doesn't exist is left out. A gas or water view is a new view, not more sections.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 

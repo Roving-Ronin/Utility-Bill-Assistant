@@ -6,7 +6,8 @@ A dashboard whose whole configuration is
       type: custom:utility-bill-assistant
 
 asks for its cards each time it opens (`strategy.py` serves the script that asks). Entities are found by unique ID,
-so a renamed entity still shows. Every card is a standard one: nothing to install.
+so a renamed entity still shows. Every card is a standard one, or this integration's own (served by it, nothing to
+install).
 """
 
 from __future__ import annotations
@@ -53,7 +54,10 @@ def _cards(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
 
 
 def _savings_section(ids: _Ids) -> dict[str, Any]:
-    cards: list[dict[str, Any] | None] = [{"type": "heading", "heading": "What solar and the battery saved"}]
+    cards: list[dict[str, Any] | None] = [
+        {"type": "heading", "heading": "What solar and the battery saved"},
+        {"type": "custom:uba-savings-card", "period": "month", "grid_options": {"columns": "full"}},
+    ]
     for period, label in PERIODS:
         cards.append({"type": "heading", "heading": label, "heading_style": "subtitle"})
         cards += [_tile(ids(f"{key}_{period}"), name) for key, name in SAVINGS]
@@ -127,6 +131,19 @@ def _payback_section(ids: _Ids) -> dict[str, Any]:
             }
         )
     return {"type": "grid", "cards": _cards(cards)}
+
+
+def entity_ids(hass: HomeAssistant) -> dict[str, str]:
+    """The first loaded entry's entity IDs by key (`saving_solar_month`), as the registry has them now."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        return {}
+    prefix = f"{entries[0].entry_id}_{UTILITY_ELECTRICITY}_"
+    return {
+        entry.unique_id[len(prefix):]: entry.entity_id
+        for entry in er.async_entries_for_config_entry(er.async_get(hass), entries[0].entry_id)
+        if entry.unique_id.startswith(prefix)
+    }
 
 
 def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:

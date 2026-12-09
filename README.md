@@ -104,6 +104,7 @@ counting began):
 | Electricity Solar Saving | `sensor.uba_electricity_saving_solar_*` |
 | Electricity Battery Saving | `sensor.uba_electricity_saving_battery_*` |
 | Electricity Total Saving | `sensor.uba_electricity_saving_total_*` |
+| Electricity Feed-in Earned (what export actually paid; already in the savings, not added) | `sensor.uba_electricity_export_earned_*` |
 | Electricity Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
 
 The Bill sensors' attributes give the kWh behind them (home, grid, solar, battery), the energy cost and supply
@@ -120,10 +121,20 @@ strategy:
   type: custom:utility-bill-assistant
 ```
 
-It's built from your own entities each time it opens (renamed ones too), using only Home Assistant's standard cards,
-so there's nothing to install: what solar and the battery saved today, this month and since counting began; the
+It's built from your own entities each time it opens (renamed ones too), using Home Assistant's standard cards and
+the integration's own savings card, so there's nothing to install: what solar and the battery saved today, this month and since counting began; the
 bill three ways with a bar chart of each day; payback gauges with saved, cost and paid-off date, and the savings
 each month. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+
+**The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
+card picker, or
+
+```yaml
+type: custom:uba-savings-card
+period: month   # today, week (7 days), month, year (12 months) or lifetime
+```
+
+It shows solar saved, battery saved, the total and the feed-in you were paid, with buttons to change the period.
 
 ## What the figures can't know
 
@@ -145,6 +156,7 @@ each month. To change it, open the dashboard's menu and **Take control**: you ge
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) and
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (all MIT). Any code adapted from them is
   credited where it's used.
+- The savings card follows Home Energy Advisor's "What your installation earned" card (MIT).
 - The dashboard strategy script and its registration are adapted from
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) (MIT).
 - Tariff plans and prices: [Energy Tariff Assistant][eta-url].
