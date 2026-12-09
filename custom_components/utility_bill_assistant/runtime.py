@@ -36,6 +36,7 @@ from .const import (
     CONF_BATTERY_COST,
     CONF_BATTERY_INSTALLED,
     CONF_BATTERY_SAVED_BEFORE,
+    CONF_BILL_DAY,
     CONF_CHARGE,
     CONF_COUNT_FROM,
     CONF_DISCHARGE,
@@ -54,13 +55,15 @@ from .const import (
     CONF_SUPPLY_FIXED,
     DEFAULT_HISTORY_DAYS,
     DOMAIN,
+    ETA_DOMAIN,
     SAVE_DELAY,
     SETTLE,
     SHORT_TERM_DAYS,
     STORAGE_VERSION,
     UPDATE_INTERVAL,
 )
-from .engine.savings import Interval, Ledger, Payback, payback
+from .engine.billing import DAYS, MONTHLY, READS, BillCycle
+from .engine.savings import Day, Interval, Ledger, Payback, payback
 from .sources import eta_plan_sensors
 
 _LOGGER = logging.getLogger(__name__)
@@ -374,6 +377,67 @@ class Runtime:
             update()
 
     # Figures
+    def cycle(self) -> BillCycle:
+        """Bill periods: Energy Tariff Assistant's Active Tariff settings (read, not its code), else monthly on
+        this entry's bill day."""
+        for entry in self.hass.config_entries.async_entries(ETA_DOMAIN):
+            if entry.data.get("kind") == "active":
+                o = entry.options
+                mode = o.get("billing_mode") or MONTHLY
+                return BillCycle(
+                    mode=mode if mode in (MONTHLY, DAYS, READS) else MONTHLY,
+                    day=int(o.get("billing_day") or 1),
+                    every=int(o.get("billing_every") or 30),
+                    anchor=_date(o.get("billing_anchor")),
+                    starts=tuple(d for d in (_date(v) for v in o.get("billing_starts") or []) if d),
+                )
+        return BillCycle(day=int(self.entry.options.get(CONF_BILL_DAY) or 1))
+
+    def period(self, which: str) -> tuple[date | None, date]:
+        """(first day, last day) of today, the bill, the last bill, the month, the year or since counting began."""
+        today = dt_util.now().date()
+        if which == "today":
+            return today, today
+        if which == "month":
+            return today.replace(day=1), today
+        if which == "year":
+            return today.replace(month=1, day=1), today
+        if which in ("bill", "last_bill"):
+            cycle = self.cycle()
+            start = cycle.start(today)
+            if which == "bill":
+                return start, today
+            return cycle.previous_start(start), start - timedelta(days=1)
+        return self.started, today
+
+    def total(self, which: str) -> Day:
+        start, end = self.period(which)
+        return self.ledger.total(start=start, end=end)
+
+    def estimate(self) -> dict[str, Any]:
+        """This bill when it ends: what it's come to so far, carried on at the same rate a day."""
+        cycle = self.cycle()
+        now = dt_util.now()
+        start = cycle.start(now.date())
+        end = cycle.next_start(start) - timedelta(days=1)
+        days = (end - start).days + 1
+        so_far = self.total("bill").bill_actual
+        elapsed = (now.date() - start).days + (now.hour * 60 + now.minute) / 1440
+        estimate = so_far / elapsed * days if elapsed >= 1 else None
+        return {"estimate": estimate, "so_far": so_far, "start": start, "end": end, "days": days,
+                "elapsed": round(elapsed, 2), "last_bill": self.total("last_bill").bill_actual}
+
+    def year_forecast(self) -> dict[str, Any]:
+        """This calendar year: so far, plus the rest at the last year's average a day (up to yesterday)."""
+        today = dt_util.now().date()
+        so_far = self.total("year").bill_actual
+        recent = self.ledger.total(start=today - timedelta(days=365), end=today - timedelta(days=1))
+        counted = sum(1 for k in self.ledger.days if (today - timedelta(days=365)).isoformat() <= k < today.isoformat())
+        per_day = recent.bill_actual / counted if counted >= 7 else None
+        remaining = (date(today.year, 12, 31) - today).days + 1
+        forecast = None if per_day is None else so_far + per_day * remaining
+        return {"forecast": forecast, "so_far": so_far, "per_day": per_day, "days_left": remaining}
+
     def paybacks(self) -> dict[str, Payback]:
         s = self.settings
         today = dt_util.now().date()

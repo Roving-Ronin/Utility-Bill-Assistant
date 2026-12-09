@@ -203,3 +203,41 @@ async def test_solar_as_inverter_output(hass: HomeAssistant, setup) -> None:
     bill = hass.states.get("sensor.uba_electricity_bill_actual_lifetime")
     assert bill.attributes["solar_kwh"] == pytest.approx(4.0)
     assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 3 * 0.05)
+
+
+async def test_bill_periods_estimate_and_forecast(hass: HomeAssistant, setup) -> None:
+    """Monthly from the 15th (no Energy Tariff Assistant): this bill is 15 to 20 December, the last 15 November to
+    14 December (counted from the 1st)."""
+    OPTIONS["bill_day"] = 15
+    try:
+        await setup()
+    finally:
+        del OPTIONS["bill_day"]
+    bill = hass.states.get("sensor.uba_electricity_bill_actual_bill")
+    assert bill.attributes["start"] == "2026-12-15"
+    assert float(bill.state) == pytest.approx(1.2 * 6)
+    last = hass.states.get("sensor.uba_electricity_bill_actual_last_bill")
+    assert last.attributes["start"] == "2026-11-15"
+    assert float(last.state) == pytest.approx(1.2 * 14)  # 1 to 14 December counted
+    est = hass.states.get("sensor.uba_electricity_bill_estimate")
+    assert est.attributes["end"] == "2027-01-14"
+    assert est.attributes["days"] == 31
+    # 7.2 so far over 5.5 days (noon on the 6th day), carried to 31
+    assert float(est.state) == pytest.approx(1.2 * 6 / 5.5 * 31, rel=1e-3)
+    year = hass.states.get("sensor.uba_electricity_year_forecast")
+    assert year.attributes["days_left"] == 12
+    eff = hass.states.get("sensor.uba_electricity_average_rate")
+    assert eff.state == "unknown"  # no home use this bill
+
+
+async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None:
+    """Energy Tariff Assistant's Active Tariff bills every 28 days from 1 November: 29 Nov to 26 Dec."""
+    MockConfigEntry(
+        domain="energy_tariff_assistant", data={"kind": "active"},
+        options={"billing_mode": "days", "billing_every": 28, "billing_anchor": "2026-11-01"},
+    ).add_to_hass(hass)
+    await setup()
+    bill = hass.states.get("sensor.uba_electricity_bill_actual_bill")
+    assert bill.attributes["start"] == "2026-11-29"
+    est = hass.states.get("sensor.uba_electricity_bill_estimate")
+    assert est.attributes["end"] == "2026-12-26"

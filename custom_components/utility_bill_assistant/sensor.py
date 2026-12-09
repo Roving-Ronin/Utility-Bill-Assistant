@@ -3,7 +3,7 @@ how far each installation has paid for itself."""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -12,9 +12,20 @@ from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
+from .const import (
+    CONF_LOAD_KWH,
+    CONF_WINDOW_HOURS,
+    DEFAULT_LOAD_KWH,
+    DEFAULT_WINDOW_HOURS,
+    DOMAIN,
+    NAME,
+    UTILITY_ELECTRICITY,
+)
+from .engine.windows import cheapest, now_window
+from .sources import eta_entity, forecast_points
 from .engine.savings import Day
 from .runtime import Runtime
 
@@ -28,7 +39,14 @@ FIGURES: dict[str, tuple[str, str, str]] = {
     "saving_total": ("Total Saving", "mdi:piggy-bank", "saving_total"),
     "export_earned": ("Feed-in Earned", "mdi:transmission-tower-import", "export_earned"),
 }
-PERIODS = {"today": "Today", "month": "This Month", "lifetime": "Lifetime"}
+PERIODS = {
+    "today": "Today",
+    "bill": "This Bill",
+    "last_bill": "Last Bill",
+    "month": "This Month",
+    "year": "This Year",
+    "lifetime": "Lifetime",
+}
 PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}
 
 
@@ -40,6 +58,9 @@ async def async_setup_entry(
         FigureSensor(runtime, key, period) for key in FIGURES for period in PERIODS
     ]
     entities += [PaybackSensor(runtime, which) for which in PAYBACKS]
+    entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
+    best = BestTimeSensor(runtime)
+    entities += [best, SaveMoneySensor(runtime, best)]
     async_add_entities(entities)
 
 
@@ -82,15 +103,10 @@ class FigureSensor(UbaSensor):
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
 
     def _start(self) -> date | None:
-        today = dt_util.now().date()
-        if self.period == "today":
-            return today
-        if self.period == "month":
-            return today.replace(day=1)
-        return self.runtime.started
+        return self.runtime.period(self.period)[0]
 
     def _day(self) -> Day:
-        return self.runtime.ledger.total(start=self._start())
+        return self.runtime.total(self.period)
 
     @property
     def native_value(self) -> float:
@@ -106,7 +122,10 @@ class FigureSensor(UbaSensor):
         if self.key != "bill_actual":
             return {}
         d = self._day()
+        start, end = self.runtime.period(self.period)
         attrs: dict[str, Any] = {
+            "start": start.isoformat() if start else None,
+            "end": end.isoformat(),
             "home_kwh": round(d.home, 3),
             "grid_import_kwh": round(d.grid_in, 3),
             "grid_export_kwh": round(d.grid_out, 3),
@@ -153,3 +172,205 @@ class PaybackSensor(UbaSensor):
             "average_daily_saving": None if pb.per_day is None else round(pb.per_day, 2),
             "paid_off_date": pb.paid_on.isoformat() if pb.paid_on else None,
         }
+
+
+class _Money(UbaSensor):
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, runtime: Runtime, key: str, name: str, icon: str) -> None:
+        super().__init__(runtime, key)
+        self._attr_name = f"Electricity {name}"
+        self._attr_icon = icon
+        self._attr_native_unit_of_measurement = runtime.hass.config.currency
+
+
+def _iso(value: Any) -> Any:
+    return value.isoformat() if isinstance(value, date) else value
+
+
+class EstimateSensor(_Money):
+    """This bill when it ends, at the rate so far."""
+
+    def __init__(self, runtime: Runtime) -> None:
+        super().__init__(runtime, "bill_estimate", "Bill Estimate", "mdi:receipt-text-clock")
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.runtime.estimate()["estimate"]
+        return None if value is None else round(value, 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        e = self.runtime.estimate()
+        return {k: _iso(round(v, 2) if isinstance(v, float) else v) for k, v in e.items() if k != "estimate"}
+
+
+class YearForecastSensor(_Money):
+    """This calendar year: so far plus the rest at the last year's average a day."""
+
+    def __init__(self, runtime: Runtime) -> None:
+        super().__init__(runtime, "year_forecast", "Year Forecast", "mdi:calendar-clock")
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.runtime.year_forecast()["forecast"]
+        return None if value is None else round(value, 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        f = self.runtime.year_forecast()
+        return {k: round(v, 2) if isinstance(v, float) else v for k, v in f.items() if k != "forecast"}
+
+
+class EfficiencySensor(UbaSensor):
+    """What a kWh the home used really cost this bill (supply charge and feed-in included), where it came from, and
+    what's always on."""
+
+    _attr_suggested_display_precision = 3
+    _attr_icon = "mdi:scale-balance"
+
+    def __init__(self, runtime: Runtime) -> None:
+        super().__init__(runtime, "average_rate")
+        self._attr_name = "Electricity Average Cost per kWh"
+        self._attr_native_unit_of_measurement = f"{runtime.hass.config.currency}/kWh"
+
+    @property
+    def native_value(self) -> float | None:
+        d = self.runtime.total("bill")
+        return round(d.bill_actual / d.home, 4) if d.home > 0.01 else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.runtime.total("bill")
+        attrs: dict[str, Any] = {}
+        if d.home > 0.01:
+            from_grid = min(d.grid_in, d.home)
+            from_battery = min(d.discharge, d.home - from_grid)
+            attrs |= {
+                "from_grid_percent": round(100 * from_grid / d.home, 1),
+                "from_battery_percent": round(100 * from_battery / d.home, 1),
+                "from_solar_percent": round(100 * (d.home - from_grid - from_battery) / d.home, 1),
+                "home_kwh": round(d.home, 2),
+            }
+        always_on = self.runtime.ledger.always_on(dt_util.now().date() - timedelta(days=1))
+        attrs["always_on_kw"] = None if always_on is None else round(always_on, 3)
+        attrs["always_on_cost_a_year"] = (
+            None if always_on is None or not attrs.get("home_kwh") else round(always_on * 24 * 365 * self.native_value, 0)
+        )
+        return attrs
+
+
+class BestTimeSensor(UbaSensor):
+    """The cheapest time to run a load in the price forecast, and what it saves against starting now."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:clock-check"
+
+    def __init__(self, runtime: Runtime) -> None:
+        super().__init__(runtime, "best_time")
+        self._attr_name = "Electricity Best Time"
+        o = runtime.entry.options
+        self.hours = float(o.get(CONF_WINDOW_HOURS) or DEFAULT_WINDOW_HOURS)
+        self.load = float(o.get(CONF_LOAD_KWH) or DEFAULT_LOAD_KWH)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if price := self.runtime.settings.import_price:
+            self.async_on_remove(
+                async_track_state_change_event(self.hass, [price], lambda _e: self.async_write_ha_state())
+            )
+
+    def _figures(self) -> dict[str, Any] | None:
+        entity = self.runtime.settings.import_price
+        state = self.hass.states.get(entity) if entity and self.hass else None
+        if state is None or not (points := forecast_points(state)):
+            return None
+        now = dt_util.utcnow()
+        length = timedelta(hours=self.hours)
+        window = cheapest(points, now, length)
+        if window is None:
+            return None
+        now_price = now_window(points, now, length)
+        out: dict[str, Any] = {
+            "start": window.start,
+            "end": window.end.isoformat(),
+            "average_price": round(window.price, 4),
+            "load_kwh": self.load,
+            "hours": self.hours,
+            "cost_then": round(window.price * self.load, 2),
+        }
+        if now_price is not None:
+            out |= {"price_now": round(now_price, 4), "cost_now": round(now_price * self.load, 2),
+                    "saving": round((now_price - window.price) * self.load, 2)}
+        return out
+
+    @property
+    def native_value(self) -> datetime | None:
+        f = self._figures()
+        return f["start"] if f else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        f = self._figures()
+        return {k: v for k, v in f.items() if k != "start"} if f else {}
+
+
+class SaveMoneySensor(UbaSensor):
+    """Ways to pay less, each with what it's worth, from what's been counted. The state is how many there are."""
+
+    _attr_icon = "mdi:lightbulb-on"
+
+    def __init__(self, runtime: Runtime, best: BestTimeSensor) -> None:
+        super().__init__(runtime, "save_money")
+        self._attr_name = "Electricity Ways to Save"
+        self.best = best
+
+    def _tips(self) -> list[dict[str, Any]]:
+        tips: list[dict[str, Any]] = []
+        money = self.hass.config.currency if self.hass else "AUD"
+        # A cheaper plan (Energy Tariff Assistant ranks the plans you've added on your own usage)
+        if (cheapest_id := eta_entity(self.hass, "cheapest_plan")) and (st := self.hass.states.get(cheapest_id)):
+            saving = st.attributes.get("saving_this_bill")
+            if isinstance(saving, int | float) and saving > 1:
+                tips.append({"tip": f"{st.state} would have cost {saving:.2f} {money} less this bill so far.",
+                             "worth": round(saving, 2), "per": "this bill"})
+        today = dt_util.now().date()
+        recent = self.runtime.ledger.total(start=today - timedelta(days=30), end=today - timedelta(days=1))
+        # A battery losing money: charged dear, used cheap
+        if recent.charge > 1 and recent.saving_battery < -0.5:
+            tips.append({"tip": "Your battery cost more than it saved over the last 30 days: it charged when power "
+                         "was dearer than when it gave it back. Check its charging schedule.",
+                         "worth": round(-recent.saving_battery, 2), "per": "30 days"})
+        # Always-on use
+        always_on = self.runtime.ledger.always_on(today - timedelta(days=1))
+        bill = self.runtime.total("bill")
+        rate = bill.bill_actual / bill.home if bill.home > 1 else None
+        if always_on is not None and always_on > 0.2 and rate:
+            tips.append({"tip": f"Your home never uses less than {always_on * 1000:.0f} W, day or night. Each 100 W "
+                         f"less is worth about {0.1 * 24 * 30 * rate:.2f} {money} a month.",
+                         "worth": round(0.1 * 24 * 30 * rate, 2), "per": "month for each 100 W"})
+        # Exporting cheaply what the home buys back dearer
+        if recent.grid_out > 20 and recent.grid_in > 20 and recent.cost_actual > 0:
+            fit = recent.export_earned / recent.grid_out
+            bought = (recent.cost_actual + recent.export_earned) / recent.grid_in
+            if bought - fit > 0.1:
+                kwh = min(recent.grid_out, recent.grid_in)
+                tips.append({"tip": f"You exported {recent.grid_out:.0f} kWh in the last 30 days at {fit * 100:.1f}c and "
+                             f"bought {recent.grid_in:.0f} kWh at {bought * 100:.1f}c. Moving use into the sunny hours "
+                             "(or a battery) is worth up to the difference.",
+                             "worth": round(kwh * (bought - fit), 2), "per": "30 days"})
+        # The best time today
+        if (f := self.best._figures()) and (saving := f.get("saving")) and saving > 0.1:
+            start = dt_util.as_local(f["start"]).strftime("%H:%M")
+            tips.append({"tip": f"Run a {f['load_kwh']:g} kWh load at {start} rather than now: {saving:.2f} {money} less.",
+                         "worth": saving, "per": "load"})
+        return tips
+
+    @property
+    def native_value(self) -> int:
+        return len(self._tips())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"tips": self._tips()}

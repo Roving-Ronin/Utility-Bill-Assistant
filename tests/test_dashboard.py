@@ -1,11 +1,13 @@
 """The dashboard: built from this install's entities, served to the strategy script."""
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.utility_bill_assistant.const import DOMAIN
 from custom_components.utility_bill_assistant.strategy import SCRIPT_PATH, WS_TYPE
+from datetime import UTC
 
 OPTIONS = {"grid_in": ["sensor.grid_in"], "import_price": "sensor.price", "supply_fixed": 1.0, "count_from": "2026-12-01"}
 
@@ -49,7 +51,9 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert "sensor.uba_electricity_payback_solar" in used
     assert "sensor.uba_electricity_bill_without_solar_battery_lifetime" in used
     assert used <= set(hass.states.async_entity_ids("sensor"))
-    types = {c["type"] for s in config["views"][0]["sections"] for c in s["cards"]}
+    titles = [v["title"] for v in config["views"]]
+    assert titles == ["Savings", "This bill", "Efficiency", "Best time", "Save money"]  # no ETA plans, no price sensor
+    types = {c["type"] for v in config["views"] for s in v["sections"] for c in s["cards"]}
     # Standard cards, and this integration's own
     assert types <= {"heading", "tile", "gauge", "markdown", "statistics-graph", "custom:uba-savings-card"}
 
@@ -85,3 +89,36 @@ async def test_script_is_served(hass: HomeAssistant, hass_client_no_auth) -> Non
     response = await client.get("/utility_bill_assistant/uba-savings-card.js")
     assert response.status == 200
     assert "uba-savings-card" in await response.text()
+
+
+async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, freezer) -> None:
+    """The import price's forecast gives the best time; Energy Tariff Assistant's plans give the Plan view."""
+    from datetime import datetime, timedelta
+
+    client = await hass_ws_client(hass)  # before the clock moves: its token is checked against the time
+    now = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)
+    freezer.move_to(now)
+    forecast = [{"time": (now + timedelta(minutes=30 * i)).isoformat(), "value": 0.4 if i < 4 or i > 7 else 0.1}
+                for i in range(16)]
+    hass.states.async_set("sensor.price", "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
+    reg = er.async_get(hass)
+    plan = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
+    plan.add_to_hass(hass)
+    last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
+    hass.states.async_set(last.entity_id, "123.45")
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    best = hass.states.get("sensor.uba_electricity_best_time")
+    assert best.state == (now + timedelta(hours=2)).isoformat()
+    assert best.attributes["saving"] == pytest.approx((0.4 - 0.1) * 2)
+
+    await client.send_json({"id": 1, "type": "utility_bill_assistant/dashboard"})
+    config = (await client.receive_json())["result"]
+    views = {v["title"]: v for v in config["views"]}
+    assert "Plan" in views and "Tariff history" in views
+    assert "CovaU - SolarMax" in str(views["Plan"])
+    tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
+    assert any("rather than now" in t["tip"] for t in tips)

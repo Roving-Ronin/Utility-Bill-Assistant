@@ -182,3 +182,38 @@ async def async_known_suggestions(hass: HomeAssistant) -> tuple[dict[str, list[s
         _LOGGER.warning("Couldn't read the known systems list %s", KNOWN_SYSTEMS, exc_info=True)
         return {}, []
     return known_system_matches(hass, systems)
+
+
+def eta_plan_bills(hass: HomeAssistant) -> list[dict[str, str | None]]:
+    """Each Energy Tariff Assistant plan's bill estimates (this bill so far, the last bill): title and entities."""
+    return [
+        {
+            "title": title,
+            "last_bill": _by_unique_id(hass, f"{entry_id}_bill_estimate_last_bill"),
+            "this_bill": _by_unique_id(hass, f"{entry_id}_bill_estimate_total"),
+        }
+        for entry_id, title in eta_plans(hass).items()
+    ]
+
+
+def eta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
+    """One of Active Tariff's entities by its key (`cheapest_plan`, `active_plan`...)."""
+    return er.async_get(hass).async_get_entity_id(domain, ETA_DOMAIN, f"{ETA_ACTIVE}_{key}")
+
+
+def forecast_points(state: Any) -> list[tuple[Any, float]]:
+    """A price sensor's forecast: Energy Tariff Assistant's `forecast` ({time, value}) or Amber's `forecasts`
+    ({start_time, per_kwh})."""
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    out = []
+    for item in state.attributes.get("forecast") or []:
+        t, v = dt_util.parse_datetime(str(item.get("time", ""))), item.get("value")
+        if t is not None and isinstance(v, int | float):
+            out.append((t, float(v)))
+    if not out:
+        for item in state.attributes.get("forecasts") or []:
+            t, v = dt_util.parse_datetime(str(item.get("start_time", ""))), item.get("per_kwh")
+            if t is not None and isinstance(v, int | float):
+                out.append((t, float(v)))
+    return out

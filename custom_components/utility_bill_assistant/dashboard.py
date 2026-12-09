@@ -18,8 +18,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
+from .sources import eta_entity, eta_plan_bills
 
-PERIODS = (("today", "Today"), ("month", "This month"), ("lifetime", "Since counting began"))
+PERIODS = (("today", "Today"), ("bill", "This bill"), ("lifetime", "Since counting began"))
 SAVINGS = (("saving_total", "Total"), ("saving_solar", "Solar"), ("saving_battery", "Battery"))
 BILLS = (
     ("bill_actual", "Bill"),
@@ -146,24 +147,187 @@ def entity_ids(hass: HomeAssistant) -> dict[str, str]:
     }
 
 
+def _markdown(content: str) -> dict[str, Any]:
+    return {"type": "markdown", "content": content, "grid_options": {"columns": "full"}}
+
+
+def _section(heading: str, cards: list[dict[str, Any] | None]) -> dict[str, Any]:
+    return {"type": "grid", "cards": _cards([{"type": "heading", "heading": heading}, *cards])}
+
+
+def _view(title: str, path: str, icon: str, sections: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"title": title, "path": path, "icon": icon, "type": "sections", "max_columns": 3, "sections": sections}
+
+
+def _money(entity: str, attr: str | None = None) -> str:
+    value = f"state_attr('{entity}', '{attr}')" if attr else f"states('{entity}')"
+    return f"{{{{ '%.2f' | format({value} | float(0)) }}}}"
+
+
+def _this_bill_view(ids: _Ids) -> dict[str, Any] | None:
+    bill, estimate, last = ids("bill_actual_bill"), ids("bill_estimate"), ids("bill_actual_last_bill")
+    if not bill:
+        return None
+    summary = [
+        f"**{{{{ state_attr('{bill}', 'start') }}}} to today**",
+        "",
+        "| | |",
+        "|---|---:|",
+        f"| Energy (import less feed-in) | {_money(bill, 'energy_cost')} |",
+        f"| Supply charges | {_money(bill, 'supply_charge')} |",
+        f"| **So far** | **{_money(bill)}** |",
+    ]
+    if estimate:
+        summary += [
+            f"| Heading for, by {{{{ state_attr('{estimate}', 'end') }}}} | {_money(estimate)} |",
+        ]
+    if last:
+        summary += [f"| Last bill ({{{{ state_attr('{last}', 'start') }}}} to {{{{ state_attr('{last}', 'end') }}}}) "
+                    f"| {_money(last)} |"]
+    summary += [
+        "",
+        f"{{{{ state_attr('{bill}', 'home_kwh') }}}} kWh used at home: {{{{ state_attr('{bill}', 'grid_import_kwh') }}}} "
+        f"kWh bought, {{{{ state_attr('{bill}', 'grid_export_kwh') }}}} kWh exported, "
+        f"{{{{ state_attr('{bill}', 'solar_kwh') }}}} kWh of solar.",
+    ]
+    lifetime = ids("bill_actual_lifetime")
+    chart = {
+        "type": "statistics-graph", "title": "Each day", "entities": [lifetime], "stat_types": ["change"],
+        "period": "day", "days_to_show": 62, "chart_type": "bar", "grid_options": {"columns": "full"},
+    } if lifetime else None
+    months = {
+        "type": "statistics-graph", "title": "Each month", "entities": [lifetime], "stat_types": ["change"],
+        "period": "month", "days_to_show": 730, "chart_type": "bar", "grid_options": {"columns": "full"},
+    } if lifetime else None
+    return _view("This bill", "bill", "mdi:receipt-text", [
+        _section("This bill", [_tile(bill, "So far"), _tile(estimate, "Heading for"), _tile(last, "Last bill"),
+                               _tile(ids("year_forecast"), "This year, forecast"), _markdown("\n".join(summary))]),
+        _section("Day by day, bill by bill", [chart, months]),
+    ])
+
+
+def _plan_view(hass: HomeAssistant, ids: _Ids) -> dict[str, Any] | None:
+    plans = [p for p in eta_plan_bills(hass) if p["last_bill"] or p["this_bill"]]
+    if not plans:
+        return None
+    last = ids("bill_actual_last_bill")
+    rows = ["| Plan | Last bill | This bill so far |", "|---|---:|---:|"]
+    for plan in plans:
+        last_bill = _money(plan["last_bill"]) if plan["last_bill"] else "-"
+        this_bill = _money(plan["this_bill"]) if plan["this_bill"] else "-"
+        rows.append(f"| {plan['title']} | {last_bill} | {this_bill} |")
+    if last:
+        rows.append(f"| **What you paid** | **{_money(last)}** | **{_money(ids('bill_actual_bill') or last)}** |")
+    rows += ["", "Each plan priced on what your meters recorded (Energy Tariff Assistant). Add plans there to "
+             "compare more."]
+    return _view("Plan", "plan", "mdi:file-compare", [
+        _section("Your plans on your usage", [
+            _tile(eta_entity(hass, "cheapest_plan"), "Cheapest plan"),
+            _tile(eta_entity(hass, "active_plan", "select"), "Plan in use"),
+            _markdown("\n".join(rows)),
+        ])
+    ])
+
+
+def _efficiency_view(ids: _Ids) -> dict[str, Any] | None:
+    rate = ids("average_rate")
+    if not rate:
+        return None
+    a = f"state_attr('{rate}', "
+    text = "\n".join([
+        f"**A kWh at home costs you {{{{ '%.1f' | format(states('{rate}') | float(0) * 100) }}}}c** this bill, "
+        "supply charges and feed-in included.",
+        "",
+        "| Where the home's energy came from | |",
+        "|---|---:|",
+        f"| Your solar | {{{{ {a}'from_solar_percent') }}}} % |",
+        f"| Your battery | {{{{ {a}'from_battery_percent') }}}} % |",
+        f"| The grid | {{{{ {a}'from_grid_percent') }}}} % |",
+        "",
+        f"**Always on:** {{{{ ({a}'always_on_kw') | float(0) * 1000) | round(0) }}}} W, the quietest hour of each of "
+        f"the last 7 days, about {{{{ {a}'always_on_cost_a_year') }}}} a year.",
+    ])
+    return _view("Efficiency", "efficiency", "mdi:scale-balance", [
+        _section("Efficiency", [_tile(rate, "A kWh costs you"), _markdown(text)]),
+    ])
+
+
+def _best_time_view(ids: _Ids, price: str | None) -> dict[str, Any] | None:
+    best = ids("best_time")
+    if not best:
+        return None
+    a = f"state_attr('{best}', "
+    text = "\n".join([
+        f"{{% if states('{best}') not in ['unknown', 'unavailable'] %}}",
+        f"**Cheapest {{{{ {a}'hours') }}}} hours:** {{{{ as_timestamp(states('{best}')) | timestamp_custom('%a %H:%M') }}}}"
+        f" to {{{{ as_timestamp({a}'end')) | timestamp_custom('%H:%M') }}}}, at {{{{ '%.1f' | format({a}'average_price') "
+        "* 100) }}c a kWh.",
+        "",
+        f"A {{{{ {a}'load_kwh') }}}} kWh load then costs {{{{ {a}'cost_then') }}}}; started now, {{{{ {a}'cost_now') }}}} "
+        f"(saving {{{{ {a}'saving') }}}}). Change the load in the integration's options.",
+        "{% else %}",
+        "No price forecast yet: the import price sensor needs a `forecast` attribute (Energy Tariff Assistant and Amber "
+        "have one).",
+        "{% endif %}",
+    ])
+    cards: list[dict[str, Any] | None] = [_tile(best, "Best time"), _markdown(text)]
+    if price:
+        cards.append(_markdown("\n".join([
+            "| From | c/kWh |", "|---|---:|",
+            f"{{% for p in (state_attr('{price}', 'forecast') or [])[:48] %}}| {{{{ as_timestamp(p.time) | "
+            "timestamp_custom('%a %H:%M') }} | {{ '%.1f' | format(p.value * 100) }} |",
+            "{% endfor %}",
+        ])))
+    return _view("Best time", "best-time", "mdi:clock-check", [_section("Best time to use power", cards)])
+
+
+def _tariff_history_view(hass: HomeAssistant, prices: list[str]) -> dict[str, Any] | None:
+    if not prices:
+        return None
+    def chart(title: str, period: str, days: int) -> dict[str, Any]:
+        return {"type": "statistics-graph", "title": title, "entities": prices, "stat_types": ["mean"],
+                "period": period, "days_to_show": days, "chart_type": "line", "grid_options": {"columns": "full"}}
+    return _view("Tariff history", "tariff-history", "mdi:chart-timeline-variant", [
+        _section("Your prices over time", [
+            _tile(eta_entity(hass, "active_plan", "select"), "Plan in use"),
+            chart("The last 30 days", "hour", 30),
+            chart("Month by month", "month", 730),
+        ])
+    ])
+
+
+def _save_money_view(ids: _Ids) -> dict[str, Any] | None:
+    tips = ids("save_money")
+    if not tips:
+        return None
+    text = "\n".join([
+        f"{{% set tips = state_attr('{tips}', 'tips') or [] %}}",
+        "{% for t in tips %}- {{ t.tip }} *(worth about {{ t.worth }} a {{ t.per }})*",
+        "{% else %}Nothing to suggest yet: tips come from what's been counted (a month of history helps).",
+        "{% endfor %}",
+    ])
+    return _view("Save money", "save-money", "mdi:lightbulb-on", [_section("Ways to pay less", [_markdown(text)])])
+
+
 def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     """The dashboard for the first loaded entry, or None when there's none."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
         return None
-    ids = _Ids(hass, entries[0].entry_id)
+    entry = entries[0]
+    ids = _Ids(hass, entry.entry_id)
     if not ids("bill_actual_today"):
         return None
-    return {
-        "title": NAME,
-        "views": [
-            {
-                "title": "Electricity",
-                "path": "electricity",
-                "icon": "mdi:flash",
-                "type": "sections",
-                "max_columns": 3,
-                "sections": [_savings_section(ids), _bills_section(ids), _payback_section(ids)],
-            }
-        ],
-    }
+    runtime = entry.runtime_data
+    prices = [p for p in (runtime.settings.import_price, runtime.settings.export_price) if p and hass.states.get(p)]
+    views = [
+        _view("Savings", "savings", "mdi:piggy-bank",
+              [_savings_section(ids), _bills_section(ids), _payback_section(ids)]),
+        _this_bill_view(ids),
+        _plan_view(hass, ids),
+        _efficiency_view(ids),
+        _best_time_view(ids, runtime.settings.import_price),
+        _tariff_history_view(hass, prices),
+        _save_money_view(ids),
+    ]
+    return {"title": NAME, "views": [v for v in views if v]}

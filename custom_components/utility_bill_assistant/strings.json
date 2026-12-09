@@ -8,13 +8,17 @@
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
           "supply": "Supply charge sensor",
-          "supply_fixed": "Supply charge a day (no sensor)"
+          "supply_fixed": "Supply charge a day (no sensor)",
+          "window_hours": "Best time: how long a load runs",
+          "load_kwh": "Best time: the energy it uses"
         },
         "data_description": {
           "import_price": "$/kWh, e.g. Energy Tariff Assistant's Grid - Import Price.",
           "export_price": "$/kWh. Leave empty if you're not paid for export.",
           "supply": "A running total ($) or a rate ($ a day).",
-          "supply_fixed": "Used only when there's no supply charge sensor."
+          "supply_fixed": "Used only when there's no supply charge sensor.",
+          "window_hours": "For the cheapest time to run it in the price forecast (2 hours if empty).",
+          "load_kwh": "A dishwasher or wash is about 1-2 kWh (2 kWh if empty)."
         }
       },
       "energy": {
@@ -58,7 +62,11 @@
           "battery_cost": "Battery: cost ($)",
           "battery_installed": "Battery: installed on",
           "battery_saved_before": "Battery: saved before Home Assistant's history ($)",
-          "count_from": "Count from (optional)"
+          "count_from": "Count from (optional)",
+          "bill_day": "Bill period starts on day"
+        },
+        "data_description": {
+          "bill_day": "Only when Energy Tariff Assistant isn't installed: its billing settings (Active Tariff) are used when it is. Monthly on this day; leave empty for the 1st."
         }
       },
       "export_limit": {
@@ -86,13 +94,17 @@
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
           "supply": "Supply charge sensor",
-          "supply_fixed": "Supply charge a day (no sensor)"
+          "supply_fixed": "Supply charge a day (no sensor)",
+          "window_hours": "Best time: how long a load runs",
+          "load_kwh": "Best time: the energy it uses"
         },
         "data_description": {
           "import_price": "$/kWh, e.g. Energy Tariff Assistant's Grid - Import Price.",
           "export_price": "$/kWh. Leave empty if you're not paid for export.",
           "supply": "A running total ($) or a rate ($ a day).",
-          "supply_fixed": "Used only when there's no supply charge sensor."
+          "supply_fixed": "Used only when there's no supply charge sensor.",
+          "window_hours": "For the cheapest time to run it in the price forecast (2 hours if empty).",
+          "load_kwh": "A dishwasher or wash is about 1-2 kWh (2 kWh if empty)."
         }
       },
       "energy": {
@@ -136,7 +148,11 @@
           "battery_cost": "Battery: cost ($)",
           "battery_installed": "Battery: installed on",
           "battery_saved_before": "Battery: saved before Home Assistant's history ($)",
-          "count_from": "Count from (optional)"
+          "count_from": "Count from (optional)",
+          "bill_day": "Bill period starts on day"
+        },
+        "data_description": {
+          "bill_day": "Only when Energy Tariff Assistant isn't installed: its billing settings (Active Tariff) are used when it is. Monthly on this day; leave empty for the 1st."
         }
       },
       "export_limit": {

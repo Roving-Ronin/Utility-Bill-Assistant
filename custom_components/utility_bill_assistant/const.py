@@ -46,6 +46,14 @@ CONF_BATTERY_COST = "battery_cost"
 CONF_BATTERY_INSTALLED = "battery_installed"
 CONF_BATTERY_SAVED_BEFORE = "battery_saved_before"
 CONF_COUNT_FROM = "count_from"
+#: Best time: the length of a load and its energy (a dishwasher, a wash, an hour or two of car charging)
+CONF_WINDOW_HOURS = "window_hours"
+CONF_LOAD_KWH = "load_kwh"
+DEFAULT_WINDOW_HOURS = 2.0
+DEFAULT_LOAD_KWH = 2.0
+
+#: Bill periods: Energy Tariff Assistant's when it's installed, else monthly on this day
+CONF_BILL_DAY = "bill_day"
 
 #: How often the live count runs, and how far behind now it stays (statistics are compiled just after each 5 minutes)
 UPDATE_INTERVAL = timedelta(minutes=5)
