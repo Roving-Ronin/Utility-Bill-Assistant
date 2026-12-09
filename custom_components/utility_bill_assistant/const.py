@@ -22,6 +22,8 @@ CONF_GRID_OUT = "grid_out"
 CONF_SOLAR = "solar"
 CONF_CHARGE = "battery_charge"
 CONF_DISCHARGE = "battery_discharge"
+#: The solar sensor is the inverter's AC output (battery discharge in, charge out): solar = it + charge - discharge
+CONF_SOLAR_INCLUDES_BATTERY = "solar_includes_battery"
 ENERGY_KEYS = (CONF_GRID_IN, CONF_GRID_OUT, CONF_SOLAR, CONF_CHARGE, CONF_DISCHARGE)
 
 # Grid export limit (a fixed or dynamic connection's cap, e.g. CSIP-AUS): applies to "without battery"

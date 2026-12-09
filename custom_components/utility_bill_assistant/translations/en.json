@@ -25,7 +25,11 @@
           "grid_out": "Grid export",
           "solar": "Solar production",
           "battery_charge": "Battery charge (energy in)",
-          "battery_discharge": "Battery discharge (energy out)"
+          "battery_discharge": "Battery discharge (energy out)",
+          "solar_includes_battery": "Solar sensor includes the battery"
+        },
+        "data_description": {
+          "solar_includes_battery": "Tick when the solar sensor is the inverter's total output (battery discharge counted, charge not), as Huawei's Total yield is. Solar is then worked out as it + battery charge - battery discharge."
         }
       },
       "alternative": {
@@ -99,7 +103,11 @@
           "grid_out": "Grid export",
           "solar": "Solar production",
           "battery_charge": "Battery charge (energy in)",
-          "battery_discharge": "Battery discharge (energy out)"
+          "battery_discharge": "Battery discharge (energy out)",
+          "solar_includes_battery": "Solar sensor includes the battery"
+        },
+        "data_description": {
+          "solar_includes_battery": "Tick when the solar sensor is the inverter's total output (battery discharge counted, charge not), as Huawei's Total yield is. Solar is then worked out as it + battery charge - battery discharge."
         }
       },
       "alternative": {

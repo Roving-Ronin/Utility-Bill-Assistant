@@ -71,7 +71,10 @@ Tests never touch the network.
 - **Known systems**: a unique ID pattern goes in only with its source (repository and file) read: never guess one.
   Energy roles must be running totals (device class energy, total / total_increasing, Wh-GWh); export limit a
   power (W, kW, MW). Grid roles and the export limit need exactly one match in a system (two Fronius meters: none).
-  The Energy dashboard wins; known systems fill only the roles it leaves empty.
+  The Energy dashboard wins; known systems fill only the roles it leaves empty. A role can name a domain
+  (`{"unique_id": …, "domain": "sensor"}`) where two share a unique ID (FoxESS). `solar_is_inverter_output`
+  (Huawei) ticks `solar_includes_battery`: solar = it + charge - discharge, in `Runtime._count`. Every system gets
+  example unique IDs in `test_known_system_patterns_match_real_unique_ids`.
 - **Export limit** caps only "without battery" (the actual export is metered). It's read from state history
   (`recorded.async_power_history`, kept ~10 days), then the fixed limit, then its value now.
 - Supply: a running-total sensor adds its statistics change per interval; a rate or fixed figure adds once per local

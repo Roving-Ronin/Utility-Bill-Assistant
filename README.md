@@ -70,6 +70,17 @@ from what's there already:
 | Energy Manager | ✓ | ✓ | ✓ | Inverter Current Export Power Limit |
 | Tesla Powerwall | ✓ | ✓ | ✓ | |
 | Fronius | ✓ | ✓ | | |
+| Sungrow ([mkaiser Modbus package](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant)) | ✓ | ✓ | ✓ | Export power limit |
+| Huawei Solar | ✓ | ✓ ¹ | ✓ | EMMA Maximum feed grid power |
+| Solarman (Deye and others; both integrations) | ✓ | ✓ | ✓ | Grid Max Export power (Deye three-phase) |
+| FoxESS Modbus | ✓ | ✓ | ✓ | Export Power Limit |
+| AlphaESS | ² | ✓ | ✓ | |
+| GoodWe | ✓ | ✓ | ✓ | Grid export limit |
+
+¹ Huawei's Total yield is the inverter's output: it counts battery discharge and misses battery charge, so solar is
+worked out as yield + charge - discharge (the **Solar sensor includes the battery** box, ticked for you).
+² AlphaESS's grid figures don't say whether battery and grid-charging flows are in them, so pick the grid sensors
+yourself. The mySigen add-on adds no energy sensors: Sigenergy Local Modbus's are used.
 
 [open-dynamic-export](https://github.com/longzheng/open-dynamic-export) (CSIP-AUS) publishes its active limits
 to MQTT without discovery: make an MQTT sensor from its `opModExpLimW` value (W) and pick it.

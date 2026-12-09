@@ -29,7 +29,9 @@ from .const import (
     CONF_EXPORT_PRICE,
     CONF_GRID_IN,
     CONF_IMPORT_PRICE,
+    CONF_SOLAR,
     CONF_SOLAR_COST,
+    CONF_SOLAR_INCLUDES_BATTERY,
     CONF_SOLAR_INSTALLED,
     CONF_SOLAR_SAVED_BEFORE,
     CONF_SUPPLY,
@@ -81,6 +83,9 @@ def energy_schema(values: dict[str, Any]) -> vol.Schema:
     }
     for key in ENERGY_KEYS[1:]:
         fields[_opt(key, values)] = ENERGY_SENSORS
+    fields[vol.Optional(CONF_SOLAR_INCLUDES_BATTERY, default=bool(values.get(CONF_SOLAR_INCLUDES_BATTERY)))] = (
+        selector.BooleanSelector()
+    )
     return vol.Schema(fields)
 
 
@@ -155,9 +160,11 @@ class _Steps:
             self.values.update({k: v for k, v in energy.items() if v})
             energy_from.append("the Energy dashboard")
         known, systems = await async_known_suggestions(self.hass)
-        filled = [k for k, v in known.items() if v and not self.values.get(k)]
+        filled = [k for k, v in known.items() if v and not self.values.get(k) and k != CONF_SOLAR_INCLUDES_BATTERY]
         for key in filled:
             self.values[key] = known[key][0] if key == CONF_EXPORT_LIMIT else known[key]
+        if CONF_SOLAR in filled and known.get(CONF_SOLAR_INCLUDES_BATTERY):
+            self.values[CONF_SOLAR_INCLUDES_BATTERY] = True
         if filled:
             energy_from.append(", ".join(systems))
         self.found_energy = " and ".join(energy_from) or "nothing found: pick them below"
@@ -178,9 +185,11 @@ class _Steps:
 
     async def async_step_energy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            for key in ENERGY_KEYS:
+            for key in (*ENERGY_KEYS, CONF_SOLAR_INCLUDES_BATTERY):
                 self.values.pop(key, None)
             self.values.update(_clean(user_input))
+            if not self.values.get(CONF_SOLAR_INCLUDES_BATTERY):
+                self.values.pop(CONF_SOLAR_INCLUDES_BATTERY, None)
             return await self.async_step_export_limit()
         return self.async_show_form(
             step_id="energy",

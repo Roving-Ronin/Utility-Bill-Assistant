@@ -22,6 +22,7 @@ from .const import (
     CONF_GRID_IN,
     CONF_GRID_OUT,
     CONF_SOLAR,
+    CONF_SOLAR_INCLUDES_BATTERY,
     ETA_DOMAIN,
 )
 
@@ -125,20 +126,31 @@ def _fits(hass: HomeAssistant, entity_id: str, role: str) -> bool:
     )
 
 
-def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> tuple[dict[str, list[str]], list[str]]:
-    """Each role's entities from the known systems (first system with a match wins the role), and the systems used."""
+def _spec(value: str | dict[str, str]) -> tuple[str, str | None]:
+    """A role's pattern and, where two domains share a unique ID, the domain to take."""
+    if isinstance(value, dict):
+        return value["unique_id"], value.get("domain")
+    return value, None
+
+
+def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """Each role's entities from the known systems (first system with a match wins the role), and the systems used.
+    `found[SOLAR_IS_INVERTER_OUTPUT]` is set when the solar came from a system whose solar sensor is the inverter's
+    output."""
     registry = er.async_get(hass)
-    found: dict[str, list[str]] = {}
+    found: dict[str, Any] = {}
     used: list[str] = []
     for system in systems:
         parts = [{"platform": system["platform"], "roles": system.get("roles", {})}, *system.get("also", [])]
         hits: dict[str, list[str]] = {}
         for part in parts:
-            for role, pattern in part["roles"].items():
+            for role, value in part["roles"].items():
+                pattern, domain = _spec(value)
                 regex = re.compile(pattern)
                 for entry in registry.entities.values():
                     if (
                         entry.platform == part["platform"]
+                        and (domain is None or entry.domain == domain)
                         and not entry.disabled_by
                         and regex.fullmatch(entry.unique_id)
                         and _fits(hass, entry.entity_id, role)
@@ -152,6 +164,8 @@ def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> 
                 continue
             found[role] = sorted(ids)
             took = True
+            if role == CONF_SOLAR and system.get("solar_is_inverter_output"):
+                found[CONF_SOLAR_INCLUDES_BATTERY] = True
         if took:
             used.append(system["name"])
     return found, used

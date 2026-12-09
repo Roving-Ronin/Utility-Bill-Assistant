@@ -138,7 +138,7 @@ async def test_known_systems_file_is_well_formed() -> None:
     import re
 
     from custom_components.utility_bill_assistant.const import CONF_EXPORT_LIMIT, ENERGY_KEYS
-    from custom_components.utility_bill_assistant.sources import load_known_systems
+    from custom_components.utility_bill_assistant.sources import _spec, load_known_systems
 
     roles = {*ENERGY_KEYS, CONF_EXPORT_LIMIT}
     for system in load_known_systems():
@@ -146,4 +146,87 @@ async def test_known_systems_file_is_well_formed() -> None:
         for part in [system, *system.get("also", [])]:
             for role, pattern in part["roles"].items():
                 assert role in roles
-                re.compile(pattern)
+                re.compile(_spec(pattern)[0])
+
+
+# Unique IDs as each integration builds them (see each system's source in known_systems.json)
+EXAMPLES = {
+    "Sigenergy Local Modbus": ("sigen", {
+        "grid_in": "01J9ABC_plant_accumulated_grid_import_energy", "solar": "01J9ABC_plant_accumulated_pv_energy",
+        "export_limit": "01J9ABC_plant_grid_point_maximum_export_limitation"}),
+    "sigenergy2mqtt": ("mqtt", {
+        "grid_in": "sigen_0_grid_sensor_lifetime_import_energy", "solar": "sigen_0_lifetime_pv_energy",
+        "battery_charge": "sigen_0_accumulated_charge_energy", "export_limit": "sigen_0_247_40038"}),
+    "Energy Manager": ("integration", {"grid_in": "imported_energy_total", "solar": "pv_energy_total"}),
+    "Tesla Powerwall": ("powerwall", {"grid_in": "1232100-00-E--TG123_site_import", "solar": "1232100-00-E--TG123_solar_export",
+                                      "battery_charge": "1232100-00-E--TG123_battery_import"}),
+    "Fronius": ("fronius", {"grid_in": "1234567-energy_real_consumed", "solar": "34567-energy_total"}),
+    "Sungrow (mkaiser Modbus package)": ("modbus", {
+        "grid_in": "sg_total_imported_energy", "solar": "sg_total_pv_generation_inv_2",
+        "export_limit": "sg_export_power_limit"}),
+    "Huawei Solar": ("huawei_solar", {
+        "grid_in": "HV2150000001_grid_accumulated_energy", "solar": "HV2150000001_accumulated_yield_energy",
+        "battery_discharge": "HV2150000002_storage_total_discharge"}),
+    "Solarman (Deye and others, davidrapan/ha-solarman)": ("solarman", {
+        "grid_in": "01j9abc_total_energy_import_sensor", "solar": "01j9abc_total_production_sensor",
+        "export_limit": "01j9abc_grid_max_export_power_number"}),
+    "Solarman (Deye, StephanJoubert/home_assistant_solarman)": ("solarman", {
+        "grid_in": "Inverter_2712345678_Total Energy Bought", "solar": "Inverter_2712345678_Total Production"}),
+    "FoxESS Modbus": ("foxess_modbus", {
+        "grid_in": "foxess_modbus_grid_consumption_energy_total", "solar": "foxess_modbus_inv1_solar_energy_total",
+        "export_limit": "foxess_modbus_export_power_limit"}),
+    "AlphaESS": ("alphaess", {"solar": "01J9ABC_AL7011234 - Solar Production", "battery_charge": "01J9ABC_AL7011234 - Charge"}),
+    "GoodWe": ("goodwe", {
+        "grid_in": "goodwe-meter_e_total_imp-9010KETU123", "solar": "goodwe-e_total-9010KETU123",
+        "export_limit": "goodwe-grid_export_limit-9010KETU123"}),
+}
+NOT = {
+    # Daily counters, the inverter's AC side, the power flow total: never the role
+    "Fronius": {"solar": "solar_net_1234-power_flow-energy_total"},
+    "GoodWe": {"grid_in": "goodwe-e_total_imp-9010KETU123"},
+    "AlphaESS": {"battery_charge": "01J9ABC_AL7011234 - Daily Battery Charge"},
+    "Sungrow (mkaiser Modbus package)": {"battery_charge": "sg_total_battery_charge_from_pv"},
+}
+
+
+async def test_known_system_patterns_match_real_unique_ids() -> None:
+    import re
+
+    from custom_components.utility_bill_assistant.sources import _spec, load_known_systems
+
+    systems = {s["name"]: s for s in load_known_systems()}
+    assert set(EXAMPLES) <= set(systems)
+    for name, (platform, roles) in EXAMPLES.items():
+        system = systems[name]
+        assert system["platform"] == platform
+        for role, unique_id in roles.items():
+            assert re.fullmatch(_spec(system["roles"][role])[0], unique_id), (name, role, unique_id)
+    for name, roles in NOT.items():
+        for role, unique_id in roles.items():
+            assert not re.fullmatch(_spec(systems[name]["roles"][role])[0], unique_id), (name, role, unique_id)
+
+
+async def test_huawei_solar_is_the_inverter_output(hass: HomeAssistant) -> None:
+    reg = er.async_get(hass)
+    energy = {"device_class": "energy", "state_class": "total", "unit_of_measurement": "kWh"}
+    yield_id = reg.async_get_or_create("sensor", "huawei_solar", "HV1_accumulated_yield_energy").entity_id
+    hass.states.async_set(yield_id, "100", energy)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"import_price": "sensor.price"})
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert schema["solar"].description["suggested_value"] == [yield_id]
+    assert schema["solar_includes_battery"].default() is True
+
+
+async def test_foxess_export_limit_takes_the_sensor(hass: HomeAssistant) -> None:
+    """FoxESS gives its export limit as a sensor and a number with one unique ID: the sensor is suggested."""
+    reg = er.async_get(hass)
+    sensor = reg.async_get_or_create("sensor", "foxess_modbus", "foxess_modbus_export_power_limit").entity_id
+    number = reg.async_get_or_create("number", "foxess_modbus", "foxess_modbus_export_power_limit").entity_id
+    for e in (sensor, number):
+        hass.states.async_set(e, "5000", {"unit_of_measurement": "W"})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"import_price": "sensor.price"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"grid_in": ["sensor.g"]})
+    schema = {str(k): k.description for k in result["data_schema"].schema}
+    assert schema["export_limit"]["suggested_value"] == sensor

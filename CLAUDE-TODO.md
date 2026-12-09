@@ -36,13 +36,13 @@ tests it on a live Home Assistant:
 - Tier-aware pricing would need ETA's plan file (read, not its code).
 
 ### More known systems
-**Status (2026-12-10):** in `data/known_systems.json` (read from source): Sigenergy Local Modbus, sigenergy2mqtt,
-Energy Manager, Tesla Powerwall, Fronius. Still to read and add, with sources (maintainer 2026-12-10: inverter and
-battery integrations and CSIP-AUS export limits):
+**Status (2026-12-10):** in `data/known_systems.json` (read from source, each with example IDs in
+`tests/test_config_flow.py`): Sigenergy Local Modbus, sigenergy2mqtt, Energy Manager, Tesla Powerwall, Fronius,
+Sungrow (mkaiser package), Huawei Solar, Solarman (davidrapan and StephanJoubert), FoxESS Modbus, AlphaESS (solar
+and battery only), GoodWe. mySigen adds no energy sensors (nothing to add). Still to read and add, with sources:
 - SolarEdge Modbus Multi (WillCodeForCats; energy unique IDs carry serials and meter ids; Site Limit number),
-  Enphase Envoy (core; `uid_base` scheme, CT meters for grid), Huawei Solar (wlcrs), SolaX Modbus (wills106),
-  GoodWe (core; export limit number was removed in a 2026 release, check), FoxESS Modbus, AlphaESS, Sungrow,
-  Deye/Sunsynk (Solarman), the Sigenergy mySigen variant (TypQxQ/Sigenergy-Local-Modbus-mySigen: check its platform).
+  Enphase Envoy (core; `uid_base` scheme, CT meters for grid), SolaX Modbus (wills106).
+- AlphaESS grid: find what eInput / eOutput hold (alphaess API docs) before adding them.
 - CSIP-AUS: open-dynamic-export has no HA discovery (user MQTT sensor, documented); look for Tesla Powerwall 3,
   Sigenergy, SolarEdge or Fronius exposing the DNSP's dynamic limit as an entity.
 

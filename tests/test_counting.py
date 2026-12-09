@@ -183,3 +183,23 @@ async def test_recalculate_gives_the_same(hass: HomeAssistant, setup) -> None:
     await hass.services.async_call(DOMAIN, "recalculate", blocking=True)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert value(hass, "sensor.uba_electricity_saving_total_lifetime") == pytest.approx(before)
+
+
+async def test_solar_as_inverter_output(hass: HomeAssistant, setup) -> None:
+    """Huawei-style: the solar sensor counts battery discharge and misses charge. The same day, recorded that way,
+    gives the same figures once solar = output + charge - discharge."""
+    OPTIONS["solar_includes_battery"] = True
+    try:
+        # Output at 10:00 = 4 solar - 3 charged = 1; at 19:00 = 3 discharged
+        await _energy(
+            hass, "sensor.solar_out", local(1, 0) - timedelta(days=1), local(20, 12),
+            {local(2, 10): 1.0, local(2, 19): 3.0}, Statistics,
+        )
+        OPTIONS["solar"] = ["sensor.solar_out"]
+        await setup()
+    finally:
+        del OPTIONS["solar_includes_battery"]
+        OPTIONS["solar"] = [SOLAR]
+    bill = hass.states.get("sensor.uba_electricity_bill_actual_lifetime")
+    assert bill.attributes["solar_kwh"] == pytest.approx(4.0)
+    assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 3 * 0.05)

@@ -47,6 +47,7 @@ from .const import (
     CONF_IMPORT_PRICE,
     CONF_SOLAR,
     CONF_SOLAR_COST,
+    CONF_SOLAR_INCLUDES_BATTERY,
     CONF_SOLAR_INSTALLED,
     CONF_SOLAR_SAVED_BEFORE,
     CONF_SUPPLY,
@@ -88,6 +89,8 @@ class Settings:
     grid_in: list[str] = field(default_factory=list)
     grid_out: list[str] = field(default_factory=list)
     solar: list[str] = field(default_factory=list)
+    #: The solar sensor is the inverter's output (Huawei): solar = it + charge - discharge
+    solar_includes_battery: bool = False
     charge: list[str] = field(default_factory=list)
     discharge: list[str] = field(default_factory=list)
     import_price: str | None = None
@@ -116,6 +119,7 @@ class Settings:
             grid_in=list(options.get(CONF_GRID_IN) or []),
             grid_out=list(options.get(CONF_GRID_OUT) or []),
             solar=list(options.get(CONF_SOLAR) or []),
+            solar_includes_battery=bool(options.get(CONF_SOLAR_INCLUDES_BATTERY)),
             charge=list(options.get(CONF_CHARGE) or []),
             discharge=list(options.get(CONF_DISCHARGE) or []),
             import_price=options.get(CONF_IMPORT_PRICE) or None,
@@ -279,13 +283,17 @@ class Runtime:
             local_day = dt_util.as_local(t).date()
             day = self.ledger.day(local_day)
             import_price = price(s.import_price, ts)
+            charge, discharge = change(s.charge, ts), change(s.discharge, ts)
+            solar = change(s.solar, ts)
+            if s.solar_includes_battery:
+                solar = max(0.0, solar + charge - discharge)
             day.add(
                 Interval(
                     grid_in=change(s.grid_in, ts),
                     grid_out=change(s.grid_out, ts),
-                    solar=change(s.solar, ts),
-                    charge=change(s.charge, ts),
-                    discharge=change(s.discharge, ts),
+                    solar=solar,
+                    charge=charge,
+                    discharge=discharge,
                     import_price=import_price,
                     export_price=price(s.export_price, ts),
                     alt_import_price=None if s.alt_same else price(s.alt_import_price, ts),

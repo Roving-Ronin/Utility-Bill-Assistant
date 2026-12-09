@@ -1,7 +1,7 @@
 {
   "format": "uba_known_systems",
   "version": 1,
-  "description": "Sensors setup suggests when the Energy dashboard doesn't name them, and the grid export limit (the Energy dashboard has none). Each system: the Home Assistant platform that makes the entity, and for each role a pattern its unique ID must match in full (Python regular expression). Energy roles must be running energy totals; export_limit a power (W or kW) sensor or number. Add a system with a PR, giving the source (repository and file) of every unique ID: never guess one.",
+  "description": "Sensors setup suggests when the Energy dashboard doesn't name them, and the grid export limit (the Energy dashboard has none). Each system: the Home Assistant platform that makes the entity, and for each role a pattern its unique ID must match in full (Python regular expression), or {\"unique_id\": pattern, \"domain\": \"sensor\"} where two domains share a unique ID. Energy roles must be running energy totals; export_limit a power (W or kW) sensor or number. \"solar_is_inverter_output\": the solar sensor is the inverter's AC output, battery discharge included and charge left out (solar = it + charge - discharge). Add a system with a PR, giving the source (repository and file) of every unique ID: never guess one.",
   "systems": [
     {
       "name": "Sigenergy Local Modbus",
@@ -41,7 +41,12 @@
         "battery_discharge": "batt_discharge_energy_total"
       },
       "also": [
-        {"platform": "mqtt", "roles": {"export_limit": "inverter_current_export_power_limit_mqtt"}}
+        {
+          "platform": "mqtt",
+          "roles": {
+            "export_limit": "inverter_current_export_power_limit_mqtt"
+          }
+        }
       ]
     },
     {
@@ -64,6 +69,97 @@
         "grid_in": ".+-energy_real_consumed",
         "grid_out": ".+-energy_real_produced",
         "solar": "(?!solar_net_).+-energy_total"
+      }
+    },
+    {
+      "name": "Sungrow (mkaiser Modbus package)",
+      "source": "https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant: modbus_sungrow.yaml (Total imported / exported energy, Total PV generation, Total battery charge / discharge, kWh; Export power limit, holding 13073, W); modbus_sungrow_multiple_inverters_*.yaml add _inv_<n>",
+      "platform": "modbus",
+      "roles": {
+        "grid_in": "sg_total_imported_energy(_inv_\\d+)?",
+        "grid_out": "sg_total_exported_energy(_inv_\\d+)?",
+        "solar": "sg_total_pv_generation(_inv_\\d+)?",
+        "battery_charge": "sg_total_battery_charge(_inv_\\d+)?",
+        "battery_discharge": "sg_total_battery_discharge(_inv_\\d+)?",
+        "export_limit": "sg_export_power_limit(_inv_\\d+)?"
+      }
+    },
+    {
+      "name": "Huawei Solar",
+      "source": "https://github.com/wlcrs/huawei_solar: sensor.py (unique ID <serial>_<key>, key = huawei-solar register name: grid_accumulated_energy, grid_exported_energy, accumulated_yield_energy, storage_total_charge, storage_total_discharge), number.py (emma_maximum_feed_grid_power_watt, W, EMMA only). README: the total yield is the inverter's output, battery discharge included and charge left out",
+      "platform": "huawei_solar",
+      "solar_is_inverter_output": true,
+      "roles": {
+        "grid_in": ".+_grid_accumulated_energy",
+        "grid_out": ".+_grid_exported_energy",
+        "solar": ".+_accumulated_yield_energy",
+        "battery_charge": ".+_storage_total_charge",
+        "battery_discharge": ".+_storage_total_discharge",
+        "export_limit": ".+_emma_maximum_feed_grid_power_watt"
+      }
+    },
+    {
+      "name": "Solarman (Deye and others, davidrapan/ha-solarman)",
+      "source": "https://github.com/davidrapan/ha-solarman: entity.py (unique ID slugify(entry_id, key)), common.py (key = slugify(name, platform)), inverter_definitions/deye_hybrid.yaml and deye_p3.yaml (Total Energy Import / Export, Total Production, Total Battery Charge / Discharge; deye_p3 Grid Max Export power, number, W)",
+      "platform": "solarman",
+      "roles": {
+        "grid_in": ".+_total_energy_import_sensor",
+        "grid_out": ".+_total_energy_export_sensor",
+        "solar": ".+_total_production_sensor",
+        "battery_charge": ".+_total_battery_charge_sensor",
+        "battery_discharge": ".+_total_battery_discharge_sensor",
+        "export_limit": ".+_grid_max_export_power_number"
+      }
+    },
+    {
+      "name": "Solarman (Deye, StephanJoubert/home_assistant_solarman)",
+      "source": "https://github.com/StephanJoubert/home_assistant_solarman: sensor.py (unique ID <inverter name>_<serial>_<field name>), inverter_definitions/deye_hybrid.yaml (Total Energy Bought / Sold, Total Production, Total Battery Charge / Discharge)",
+      "platform": "solarman",
+      "roles": {
+        "grid_in": ".+_\\d+_Total Energy Bought",
+        "grid_out": ".+_\\d+_Total Energy Sold",
+        "solar": ".+_\\d+_Total Production",
+        "battery_charge": ".+_\\d+_Total Battery Charge",
+        "battery_discharge": ".+_\\d+_Total Battery Discharge"
+      }
+    },
+    {
+      "name": "FoxESS Modbus",
+      "source": "https://github.com/nathanmarlor/foxess_modbus: entities/modbus_entity_mixin.py (unique ID foxess_modbus_[<prefix>_]<key>), entities/entity_descriptions.py (grid_consumption_energy_total, feed_in_energy_total, solar_energy_total, battery_charge_total, battery_discharge_total; export_power_limit, W, a sensor and a number with one key: the sensor is used)",
+      "platform": "foxess_modbus",
+      "roles": {
+        "grid_in": "foxess_modbus_(.+_)?grid_consumption_energy_total",
+        "grid_out": "foxess_modbus_(.+_)?feed_in_energy_total",
+        "solar": "foxess_modbus_(.+_)?solar_energy_total",
+        "battery_charge": "foxess_modbus_(.+_)?battery_charge_total",
+        "battery_discharge": "foxess_modbus_(.+_)?battery_discharge_total",
+        "export_limit": {
+          "unique_id": "foxess_modbus_(.+_)?export_power_limit",
+          "domain": "sensor"
+        }
+      }
+    },
+    {
+      "name": "AlphaESS",
+      "source": "https://github.com/CharlesGillanders/homeassistant-alphaESS: sensor.py (unique ID <entry_id>_<serial> - <name>), enums.py / sensorlist.py (Solar Production, Charge, Discharge: the day's counters from getOneDateEnergyBySn, total_increasing). Grid left out: 'Grid to Load' / 'Solar to Grid' (eInput / eOutput) don't say whether battery and grid-charging flows are in them",
+      "platform": "alphaess",
+      "roles": {
+        "solar": ".+ - Solar Production",
+        "battery_charge": ".+ - Charge",
+        "battery_discharge": ".+ - Discharge"
+      }
+    },
+    {
+      "name": "GoodWe",
+      "source": "Home Assistant core: homeassistant/components/goodwe/sensor.py (unique ID goodwe-<sensor id>-<serial>), number.py (goodwe-grid_export_limit-<serial>, W; a % version is left out). Sensor ids from goodwe 0.4.8 et.py / dt.py: meter_e_total_imp / meter_e_total_exp (the grid meter; e_total_imp / _exp are the inverter's AC side), e_total (PV), e_bat_charge_total / e_bat_discharge_total",
+      "platform": "goodwe",
+      "roles": {
+        "grid_in": "goodwe-meter_e_total_imp-.+",
+        "grid_out": "goodwe-meter_e_total_exp-.+",
+        "solar": "goodwe-e_total-.+",
+        "battery_charge": "goodwe-e_bat_charge_total-.+",
+        "battery_discharge": "goodwe-e_bat_discharge_total-.+",
+        "export_limit": "goodwe-grid_export_limit-.+"
       }
     }
   ]
