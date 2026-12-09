@@ -27,12 +27,15 @@ price sensors the user picks.
 | File | Role |
 |---|---|
 | `engine/savings.py` | **The maths**: `Interval` (one interval's kWh and prices; `home`, `without_battery`), `Day` (a local day's totals, the bill three ways, the savings), `Ledger` (days by ISO date), `payback`. Pure |
+| `engine/billing.py` | `BillCycle`: monthly on a day (clamped), every N days from an anchor, meter reads; hand starts win. Pure |
+| `engine/windows.py` | `cheapest` / `now_window`: the cheapest stretch of a length in a price forecast (half-hour starts). Pure |
+| `invoices.py` | Bills entered (`add_invoice` …, checked against the ledger for exactly their days, `check`), instalments and reminders, `export_csv`, notifications. After Utility Costs (MIT, credited) |
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
 | `runtime.py` | `Settings` (options + Energy Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
 | `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price` / `_supply_charge_lifetime`; plan entries `{entry_id}_import_price` / `_supply_charge`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
-| `sensor.py` | `FigureSensor` (6 figures x today / month / lifetime), `PaybackSensor` |
+| `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`, `LastInvoiceSensor`, `NextInstalmentSensor` |
 | `dashboard.py` | `build_dashboard`: the Lovelace config (one Electricity view, sections) from the entry's entities by unique ID. Standard cards only |
 | `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
 | `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
@@ -84,6 +87,11 @@ Tests never touch the network.
   day (`supply_days`). "Same plan" mirrors the actual supply into the alternative.
 - **Dashboard**: standard cards and this integration's own (a test checks the types); entities by unique ID, never hard-coded entity
   IDs; a card for an entity that doesn't exist is left out. A gas or water view is a new view, not more sections.
+- **Bill periods** come from Energy Tariff Assistant's Active Tariff **options** (`billing_mode`, `billing_day`,
+  `billing_every`, `billing_anchor`, `billing_starts`: read, its code isn't used), else `bill_day`. Read each time
+  (`Runtime.cycle`), never stored, so changing ETA's billing day moves UBA's periods with no recount.
+- **Bills entered and instalments** live in the Store beside the ledger and survive a recount. An invoice is only
+  "complete" when every one of its days was counted; a notification only for complete ones.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 
 ## Releases and changelog

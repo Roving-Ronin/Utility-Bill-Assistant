@@ -309,6 +309,35 @@ def _save_money_view(ids: _Ids) -> dict[str, Any] | None:
     return _view("Save money", "save-money", "mdi:lightbulb-on", [_section("Ways to pay less", [_markdown(text)])])
 
 
+def _bills_entered_view(ids: _Ids) -> dict[str, Any] | None:
+    last, instalment = ids("last_invoice"), ids("next_instalment")
+    if not last:
+        return None
+    table = "\n".join([
+        f"{{% set bills = state_attr('{last}', 'invoices') or [] %}}",
+        "{% if bills %}| Bill | Amount | Meters | Difference | |",
+        "|---|---:|---:|---:|---|",
+        "{% for b in bills %}| {{ b.start }} to {{ b.end }} | {{ '%.2f' | format(b.amount) }} | "
+        "{{ '%.2f' | format(b.counted) }} | {{ '%+.2f' | format(b.difference) }}"
+        "{% if b.difference_percent is not none %} ({{ '%+.1f' | format(b.difference_percent) }} %){% endif %} | "
+        "{% if not b.complete %}part counted{% endif %} |",
+        "{% endfor %}{% else %}No bills entered yet. Add one with the **Add a bill** action "
+        "(`utility_bill_assistant.add_invoice`): its days are checked against your meters.{% endif %}",
+    ])
+    cards: list[dict[str, Any] | None] = [_tile(last, "Last bill entered"), _tile(instalment, "Next instalment"),
+                                          _markdown(table)]
+    if instalment:
+        cards.append(_markdown("\n".join([
+            f"{{% set due = state_attr('{instalment}', 'unpaid') or [] %}}",
+            "{% if due %}| Due | Amount | |", "|---|---:|---|",
+            "{% for i in due %}| {{ i.due }} | {{ '%.2f' | format(i.amount) }} | {{ i.note }} |",
+            "{% endfor %}{% else %}No instalments due.{% endif %}",
+        ])))
+    cards.append(_markdown("**A spreadsheet:** the **Export to CSV** action writes a row a day to "
+                           "`utility_bill_assistant/` in your config folder."))
+    return _view("Bills", "bills", "mdi:file-document-multiple", [_section("Your bills against your meters", cards)])
+
+
 def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     """The dashboard for the first loaded entry, or None when there's none."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
@@ -329,5 +358,6 @@ def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
         _best_time_view(ids, runtime.settings.import_price),
         _tariff_history_view(hass, prices),
         _save_money_view(ids),
+        _bills_entered_view(ids),
     ]
     return {"title": NAME, "views": [v for v in views if v]}

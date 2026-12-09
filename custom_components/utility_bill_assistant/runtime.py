@@ -184,6 +184,9 @@ class Runtime:
         #: The day counting started
         self.started: date | None = None
         self.backfilling = False
+        #: Bills entered by hand and instalments (kept through a recount)
+        self.invoices: list[dict[str, Any]] = []
+        self.instalments: list[dict[str, Any]] = []
         self._lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self._unsub: CALLBACK_TYPE | None = None
@@ -192,6 +195,8 @@ class Runtime:
     # Lifecycle
     async def async_start(self) -> None:
         saved = await self._store.async_load() or {}
+        self.invoices = list(saved.get("invoices", []))
+        self.instalments = list(saved.get("instalments", []))
         if saved.get("signature") == self.settings.signature():
             self.ledger = Ledger.from_dict(saved.get("ledger", {}))
             self.pointer = dt_util.parse_datetime(saved["pointer"]) if saved.get("pointer") else None
@@ -369,7 +374,15 @@ class Runtime:
             "prices": self.last_price,
             "supply_days": sorted(self.supply_days),
             "started": self.started.isoformat() if self.started else None,
+            "invoices": self.invoices,
+            "instalments": self.instalments,
         }
+
+    @callback
+    def saved(self) -> None:
+        """Something entered by hand changed: save soon and update the sensors."""
+        self._store.async_delay_save(self._data, SAVE_DELAY)
+        self._changed()
 
     @callback
     def _changed(self) -> None:

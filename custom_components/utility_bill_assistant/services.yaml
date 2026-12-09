@@ -1,1 +1,79 @@
 recalculate:
+add_invoice:
+  fields:
+    start:
+      required: true
+      selector:
+        date:
+    end:
+      required: true
+      selector:
+        date:
+    amount:
+      required: true
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: 0.01
+          mode: box
+    import_kwh:
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 0.01
+          mode: box
+    export_kwh:
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 0.01
+          mode: box
+    note:
+      selector:
+        text:
+remove_invoice:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+add_instalment:
+  fields:
+    due:
+      required: true
+      selector:
+        date:
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+          mode: box
+    note:
+      selector:
+        text:
+remove_instalment:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+instalment_paid:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+export_csv:
+  fields:
+    year:
+      selector:
+        number:
+          min: 2000
+          max: 2100
+          mode: box

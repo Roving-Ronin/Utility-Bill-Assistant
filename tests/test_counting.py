@@ -241,3 +241,44 @@ async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None
     assert bill.attributes["start"] == "2026-11-29"
     est = hass.states.get("sensor.uba_electricity_bill_estimate")
     assert est.attributes["end"] == "2026-12-26"
+
+
+async def test_bills_entered_instalments_and_csv(hass: HomeAssistant, setup, tmp_path) -> None:
+    await setup()
+    # 1 to 10 December was counted at the supply charge alone: 12.00. A bill of 14.50 is 2.50 (20.8 %) over.
+    reply = await hass.services.async_call(
+        DOMAIN, "add_invoice", {"start": "2026-12-01", "end": "2026-12-10", "amount": 14.5},
+        blocking=True, return_response=True,
+    )
+    assert reply["counted"] == pytest.approx(12.0)
+    assert reply["difference"] == pytest.approx(2.5)
+    assert reply["complete"] is True
+    await hass.async_block_till_done()
+    from homeassistant.components.persistent_notification import _async_get_or_create_notifications
+
+    assert any("doesn't match" in n["title"] for n in _async_get_or_create_notifications(hass).values())
+    last = hass.states.get("sensor.uba_electricity_last_invoice")
+    assert float(last.state) == pytest.approx(14.5)
+    assert last.attributes["difference_percent"] == pytest.approx(20.8)
+    # A bill before counting began is "part counted"
+    reply = await hass.services.async_call(
+        DOMAIN, "add_invoice", {"start": "2026-11-20", "end": "2026-12-01", "amount": 20},
+        blocking=True, return_response=True,
+    )
+    assert reply["complete"] is False
+
+    item = await hass.services.async_call(
+        DOMAIN, "add_instalment", {"due": "2026-12-22", "amount": 150}, blocking=True, return_response=True,
+    )
+    await hass.async_block_till_done()
+    nxt = hass.states.get("sensor.uba_electricity_next_instalment")
+    assert nxt.state == "2026-12-22"
+    await hass.services.async_call(DOMAIN, "instalment_paid", {"id": item["id"]}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.uba_electricity_next_instalment").state == "unknown"
+
+    hass.config.config_dir = str(tmp_path)
+    out = await hass.services.async_call(DOMAIN, "export_csv", {"year": 2026}, blocking=True, return_response=True)
+    text = (tmp_path / "utility_bill_assistant" / "utility-bill-assistant-2026.csv").read_text()
+    assert out["rows"] == 20  # 1 to 20 December
+    assert "2026-12-02" in text and text.splitlines()[0].startswith("date,home_kwh")

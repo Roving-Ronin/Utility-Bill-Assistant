@@ -13,6 +13,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, SERVICE_RECALCULATE
+from . import invoices
 from .runtime import Runtime
 from .strategy import async_register_strategy, async_remove_resource
 
@@ -30,6 +31,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             entry.async_create_background_task(hass, entry.runtime_data.async_rebuild(), f"{DOMAIN} recalculate")
 
     hass.services.async_register(DOMAIN, SERVICE_RECALCULATE, recalculate)
+    invoices.async_register(hass)
     return True
 
 
@@ -40,6 +42,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> bool:
     await runtime.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    entry.async_on_unload(invoices.async_track_reminders(hass, runtime))
     await async_register_strategy(hass)
     return True
 

@@ -25,6 +25,7 @@ from .const import (
     UTILITY_ELECTRICITY,
 )
 from .engine.windows import cheapest, now_window
+from .invoices import check, next_instalment
 from .sources import eta_entity, forecast_points
 from .engine.savings import Day
 from .runtime import Runtime
@@ -60,7 +61,7 @@ async def async_setup_entry(
     entities += [PaybackSensor(runtime, which) for which in PAYBACKS]
     entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
     best = BestTimeSensor(runtime)
-    entities += [best, SaveMoneySensor(runtime, best)]
+    entities += [best, SaveMoneySensor(runtime, best), LastInvoiceSensor(runtime), NextInstalmentSensor(runtime)]
     async_add_entities(entities)
 
 
@@ -374,3 +375,48 @@ class SaveMoneySensor(UbaSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"tips": self._tips()}
+
+
+class LastInvoiceSensor(_Money):
+    """The latest bill entered (the add_invoice action), beside what the meters recorded for its days."""
+
+    def __init__(self, runtime: Runtime) -> None:
+        super().__init__(runtime, "last_invoice", "Last Bill Entered", "mdi:file-document-check")
+
+    def _checked(self) -> list[dict[str, Any]]:
+        ordered = sorted(self.runtime.invoices, key=lambda i: i["end"], reverse=True)
+        return [check(self.runtime, i) for i in ordered]
+
+    @property
+    def native_value(self) -> float | None:
+        checked = self._checked()
+        return checked[0]["amount"] if checked else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        checked = self._checked()
+        attrs = dict(checked[0]) if checked else {}
+        attrs["invoices"] = checked[:24]
+        return attrs
+
+
+class NextInstalmentSensor(UbaSensor):
+    """The next unpaid instalment (the add_instalment action)."""
+
+    _attr_device_class = SensorDeviceClass.DATE
+    _attr_icon = "mdi:calendar-cash"
+
+    def __init__(self, runtime: Runtime) -> None:
+        super().__init__(runtime, "next_instalment")
+        self._attr_name = "Electricity Next Instalment"
+
+    @property
+    def native_value(self) -> date | None:
+        item = next_instalment(self.runtime)
+        return date.fromisoformat(item["due"]) if item else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        item = next_instalment(self.runtime)
+        upcoming = sorted((i for i in self.runtime.instalments if not i.get("paid")), key=lambda i: i["due"])
+        return {**({k: v for k, v in item.items() if k != "reminded"} if item else {}), "unpaid": upcoming[:12]}

@@ -52,7 +52,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert "sensor.uba_electricity_bill_without_solar_battery_lifetime" in used
     assert used <= set(hass.states.async_entity_ids("sensor"))
     titles = [v["title"] for v in config["views"]]
-    assert titles == ["Savings", "This bill", "Efficiency", "Best time", "Save money"]  # no ETA plans, no price sensor
+    assert titles == ["Savings", "This bill", "Efficiency", "Best time", "Save money", "Bills"]  # no ETA plans, no price sensor
     types = {c["type"] for v in config["views"] for s in v["sections"] for c in s["cards"]}
     # Standard cards, and this integration's own
     assert types <= {"heading", "tile", "gauge", "markdown", "statistics-graph", "custom:uba-savings-card"}

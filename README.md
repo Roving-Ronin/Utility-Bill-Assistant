@@ -91,10 +91,29 @@ It then counts back through Home Assistant's history from the earliest install d
 give), hour by hour, then carries on every 5 minutes. Changing a setting recounts everything; so does the
 **Recalculate** action (`utility_bill_assistant.recalculate`).
 
+## Bills, the estimate and ways to save
+
+- **Bill periods** follow Energy Tariff Assistant's billing settings (monthly, every N days, or meter reads) when
+  it's installed; otherwise monthly on the day you give. Every figure also comes for **This Bill**, **Last Bill** and
+  **This Year**.
+- **Bill Estimate**: where this bill is heading at the rate so far. **Year Forecast**: this year so far, plus the rest
+  at the last year's average a day.
+- **Average Cost per kWh** (this bill, supply and feed-in included), with where the home's energy came from (solar,
+  battery, grid) and what's always on (the quietest hour of each of the last 7 days) and what that costs a year.
+- **Best Time**: the cheapest time in the price forecast to run a load (2 hours and 2 kWh unless you set others),
+  with what it saves against starting now. Needs a price sensor with a forecast (Energy Tariff Assistant, Amber).
+- **Ways to Save**: a cheaper plan (from Energy Tariff Assistant's ranking), a battery that's costing money,
+  always-on use, cheap export you buy back dearer, the best time today, each with what it's worth.
+- **Your bills**: enter each bill with the **Add a bill** action (`utility_bill_assistant.add_invoice`: dates and
+  amount, kWh if you like). It's checked against what the meters recorded for exactly its days, and a bill 10 % or
+  more off raises a notification. **Instalments** (`add_instalment`, `instalment_paid`): the next one is a sensor,
+  with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
+  your config folder.
+
 ## The sensors
 
-All on the **Utility Bill Assistant - Electricity** device, each **Today**, **This Month** and **Lifetime** (since
-counting began):
+All on the **Utility Bill Assistant - Electricity** device, each **Today**, **This Bill**, **Last Bill**, **This
+Month**, **This Year** and **Lifetime** (since counting began):
 
 | Sensor | Entity ID |
 |---|---|
@@ -106,6 +125,10 @@ counting began):
 | Electricity Total Saving | `sensor.uba_electricity_saving_total_*` |
 | Electricity Feed-in Earned (what export actually paid; already in the savings, not added) | `sensor.uba_electricity_export_earned_*` |
 | Electricity Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
+| Electricity Bill Estimate, Year Forecast | `sensor.uba_electricity_bill_estimate`, `_year_forecast` |
+| Electricity Average Cost per kWh | `sensor.uba_electricity_average_rate` |
+| Electricity Best Time, Ways to Save | `sensor.uba_electricity_best_time`, `_save_money` |
+| Electricity Last Bill Entered, Next Instalment | `sensor.uba_electricity_last_invoice`, `_next_instalment` |
 
 The Bill sensors' attributes give the kWh behind them (home, grid, solar, battery), the energy cost and supply
 charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
@@ -122,9 +145,11 @@ strategy:
 ```
 
 It's built from your own entities each time it opens (renamed ones too), using Home Assistant's standard cards and
-the integration's own savings card, so there's nothing to install: what solar and the battery saved today, this month and since counting began; the
-bill three ways with a bar chart of each day; payback gauges with saved, cost and paid-off date, and the savings
-each month. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+the integration's own savings card, so there's nothing to install. Its pages, after Utility Tariffs' bill dashboard and Utility Costs' panel:
+**Savings** (what solar and the battery saved, the bill three ways, payback), **This bill** (so far, heading for,
+last bill, day by day and month by month), **Plan** (your Energy Tariff Assistant plans priced on your usage),
+**Efficiency**, **Best time** (with the price forecast), **Tariff history** (your prices over time), **Save money**
+and **Bills** (bills entered against your meters, instalments). To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
 card picker, or
@@ -156,6 +181,9 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) and
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (all MIT). Any code adapted from them is
   credited where it's used.
+- Bills checked against the meters, instalments and the CSV export follow
+  [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (MIT); the bill, plan, efficiency, best-time,
+  tariff-history and save-money pages follow Utility Tariffs' bill dashboard.
 - The savings card follows Home Energy Advisor's "What your installation earned" card (MIT).
 - The dashboard strategy script and its registration are adapted from
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) (MIT).

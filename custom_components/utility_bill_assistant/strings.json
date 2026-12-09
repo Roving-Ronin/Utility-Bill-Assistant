@@ -172,6 +172,94 @@
     "recalculate": {
       "name": "Recalculate",
       "description": "Counts everything again from the start, from the history Home Assistant has."
+    },
+    "add_invoice": {
+      "name": "Add a bill",
+      "description": "Adds a bill from your retailer, checked against what the meters recorded for exactly its days. Returns the comparison.",
+      "fields": {
+        "start": {
+          "name": "From",
+          "description": "The first day the bill covers."
+        },
+        "end": {
+          "name": "To",
+          "description": "The last day the bill covers."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "The bill's total, GST included (negative for a credit)."
+        },
+        "import_kwh": {
+          "name": "kWh bought",
+          "description": "The usage on the bill, to compare with the meters."
+        },
+        "export_kwh": {
+          "name": "kWh exported",
+          "description": "The feed-in on the bill."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Anything to remember, e.g. an estimated read."
+        }
+      }
+    },
+    "remove_invoice": {
+      "name": "Remove a bill",
+      "description": "Removes a bill entered with Add a bill.",
+      "fields": {
+        "id": {
+          "name": "Id",
+          "description": "The bill's id (in Last Bill Entered's invoices)."
+        }
+      }
+    },
+    "add_instalment": {
+      "name": "Add an instalment",
+      "description": "Adds a payment due on a day (a payment plan, smoothing, a quarterly bill).",
+      "fields": {
+        "due": {
+          "name": "Due",
+          "description": "The day it's due."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "How much."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Anything to remember."
+        }
+      }
+    },
+    "remove_instalment": {
+      "name": "Remove an instalment",
+      "description": "Removes an instalment.",
+      "fields": {
+        "id": {
+          "name": "Id",
+          "description": "The instalment's id (in Next Instalment's unpaid)."
+        }
+      }
+    },
+    "instalment_paid": {
+      "name": "Instalment paid",
+      "description": "Marks an instalment paid.",
+      "fields": {
+        "id": {
+          "name": "Id",
+          "description": "The instalment's id."
+        }
+      }
+    },
+    "export_csv": {
+      "name": "Export to CSV",
+      "description": "Writes a row a day (energy, the bill three ways, savings) to utility_bill_assistant/ in the config folder, for a spreadsheet. Returns the file's path.",
+      "fields": {
+        "year": {
+          "name": "Year",
+          "description": "One year only; leave empty for everything."
+        }
+      }
     }
   }
 }
