@@ -120,3 +120,21 @@ def test_paid_for_already() -> None:
     pb = payback(ledger, "total", cost=35.0, installed=None, today=today)
     assert pb.paid_on == date(2026, 12, 4)
     assert pb.remaining == 0
+
+
+def test_export_limit_curtails_without_battery() -> None:
+    """A 5 kW limit over an hour: 5 kWh can go out; the battery took 3 kWh the grid couldn't."""
+    day = Day()
+    day.add(priced(solar=9.0, charge=3.0, grid_out=5.0, export_cap=5.0))  # home 1, 8 spare, 3 into the battery
+    day.add(priced(discharge=3.0, export_cap=5.0))
+    assert day.curtailed_no_battery == pytest.approx(3.0)
+    # Without the battery: 5 exported (3 curtailed, earning nothing), 3 bought in the evening
+    assert day.cost_no_battery == pytest.approx(3 * PEAK - 5 * FEED_IN)
+    assert day.saving_battery == pytest.approx(day.cost_no_battery - day.cost_actual)
+    assert day.cost_actual == pytest.approx(-5 * FEED_IN)
+    assert day.saving_battery == pytest.approx(3 * PEAK)
+
+
+def test_zero_export_limit() -> None:
+    iv = Interval(solar=2.0, grid_out=2.0, export_cap=0.0)
+    assert iv.without_battery() == (0.0, 0.0, 2.0)

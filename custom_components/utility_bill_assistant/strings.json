@@ -19,7 +19,7 @@
       },
       "energy": {
         "title": "Energy sensors",
-        "description": "Running totals (kWh, Wh or MWh), as the Energy dashboard uses. Add more than one where you have several (two import registers, two solar inverters, two batteries). The home's own use is worked out from these: grid import + solar + battery discharge - export - battery charge.",
+        "description": "Suggested from: {found}.\n\nRunning totals (kWh, Wh or MWh), as the Energy dashboard uses. Add more than one where you have several (two import registers, two solar inverters, two batteries). The home's own use is worked out from these: grid import + solar + battery discharge - export - battery charge.",
         "data": {
           "grid_in": "Grid import",
           "grid_out": "Grid export",
@@ -55,6 +55,17 @@
           "battery_installed": "Battery: installed on",
           "battery_saved_before": "Battery: saved before Home Assistant's history ($)",
           "count_from": "Count from (optional)"
+        }
+      },
+      "export_limit": {
+        "title": "Grid export limit",
+        "description": "How much your connection lets you export: a fixed limit (often 5 kW, or 1.5 kW in some areas) or a dynamic one your network sets through CSIP-AUS. It's used for the bill without a battery: solar over the limit would have been curtailed, earning nothing, where your battery soaked it up. Pick a sensor or number that shows the limit in W or kW (Sigenergy's Grid Export Limitation, Energy Manager's Inverter Current Export Power Limit, or an MQTT sensor from open-dynamic-export), or type a fixed limit. Leave both empty for no limit.\n\nHome Assistant keeps a sensor's history for about 10 days; before that, its value now (or the fixed limit) is used.",
+        "data": {
+          "export_limit": "Export limit sensor or number",
+          "export_limit_fixed": "Fixed export limit"
+        },
+        "data_description": {
+          "export_limit_fixed": "Used when there's no sensor, and for days older than its history."
         }
       }
     },
@@ -82,7 +93,7 @@
       },
       "energy": {
         "title": "Energy sensors",
-        "description": "Running totals (kWh, Wh or MWh), as the Energy dashboard uses. Add more than one where you have several (two import registers, two solar inverters, two batteries). The home's own use is worked out from these: grid import + solar + battery discharge - export - battery charge.",
+        "description": "Suggested from: {found}.\n\nRunning totals (kWh, Wh or MWh), as the Energy dashboard uses. Add more than one where you have several (two import registers, two solar inverters, two batteries). The home's own use is worked out from these: grid import + solar + battery discharge - export - battery charge.",
         "data": {
           "grid_in": "Grid import",
           "grid_out": "Grid export",
@@ -118,6 +129,17 @@
           "battery_installed": "Battery: installed on",
           "battery_saved_before": "Battery: saved before Home Assistant's history ($)",
           "count_from": "Count from (optional)"
+        }
+      },
+      "export_limit": {
+        "title": "Grid export limit",
+        "description": "How much your connection lets you export: a fixed limit (often 5 kW, or 1.5 kW in some areas) or a dynamic one your network sets through CSIP-AUS. It's used for the bill without a battery: solar over the limit would have been curtailed, earning nothing, where your battery soaked it up. Pick a sensor or number that shows the limit in W or kW (Sigenergy's Grid Export Limitation, Energy Manager's Inverter Current Export Power Limit, or an MQTT sensor from open-dynamic-export), or type a fixed limit. Leave both empty for no limit.\n\nHome Assistant keeps a sensor's history for about 10 days; before that, its value now (or the fixed limit) is used.",
+        "data": {
+          "export_limit": "Export limit sensor or number",
+          "export_limit_fixed": "Fixed export limit"
+        },
+        "data_description": {
+          "export_limit_fixed": "Used when there's no sensor, and for days older than its history."
         }
       }
     }

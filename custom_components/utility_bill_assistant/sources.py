@@ -6,15 +6,32 @@ code of it is used here (it is GPL-3.0, this integration MIT).
 
 from __future__ import annotations
 
+import json
 import logging
+import re
+from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_CHARGE, CONF_DISCHARGE, CONF_GRID_IN, CONF_GRID_OUT, CONF_SOLAR, ETA_DOMAIN
+from .const import (
+    CONF_CHARGE,
+    CONF_DISCHARGE,
+    CONF_EXPORT_LIMIT,
+    CONF_GRID_IN,
+    CONF_GRID_OUT,
+    CONF_SOLAR,
+    ETA_DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
+
+KNOWN_SYSTEMS = Path(__file__).parent / "data" / "known_systems.json"
+ENERGY_UNITS = ("Wh", "kWh", "MWh", "GWh")
+POWER_UNITS = ("W", "kW", "MW")
+#: Grid meters are one per house: several matches in one system mean it can't tell which is the grid
+SINGLE_ROLES = (CONF_GRID_IN, CONF_GRID_OUT)
 
 # Energy Tariff Assistant's unique IDs (its CLAUDE.md lists them; renaming one there breaks users' dashboards, so
 # they stay put).
@@ -86,3 +103,64 @@ def eta_plan_sensors(hass: HomeAssistant, entry_id: str) -> dict[str, str | None
         "import_price": _by_unique_id(hass, f"{entry_id}_import_price"),
         "supply": _by_unique_id(hass, f"{entry_id}_supply_charge"),
     }
+
+
+def load_known_systems() -> list[dict[str, Any]]:
+    """The shipped list of known systems (file I/O: call in the executor)."""
+    return json.loads(KNOWN_SYSTEMS.read_text(encoding="utf-8"))["systems"]
+
+
+def _fits(hass: HomeAssistant, entity_id: str, role: str) -> bool:
+    """An energy role needs a running energy total; the export limit a power."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return False
+    unit = state.attributes.get("unit_of_measurement")
+    if role == CONF_EXPORT_LIMIT:
+        return unit in POWER_UNITS
+    return (
+        state.attributes.get("device_class") == "energy"
+        and state.attributes.get("state_class") in ("total", "total_increasing")
+        and unit in ENERGY_UNITS
+    )
+
+
+def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> tuple[dict[str, list[str]], list[str]]:
+    """Each role's entities from the known systems (first system with a match wins the role), and the systems used."""
+    registry = er.async_get(hass)
+    found: dict[str, list[str]] = {}
+    used: list[str] = []
+    for system in systems:
+        parts = [{"platform": system["platform"], "roles": system.get("roles", {})}, *system.get("also", [])]
+        hits: dict[str, list[str]] = {}
+        for part in parts:
+            for role, pattern in part["roles"].items():
+                regex = re.compile(pattern)
+                for entry in registry.entities.values():
+                    if (
+                        entry.platform == part["platform"]
+                        and not entry.disabled_by
+                        and regex.fullmatch(entry.unique_id)
+                        and _fits(hass, entry.entity_id, role)
+                    ):
+                        hits.setdefault(role, []).append(entry.entity_id)
+        took = False
+        for role, ids in hits.items():
+            if role in found:
+                continue
+            if role in SINGLE_ROLES + (CONF_EXPORT_LIMIT,) and len(ids) > 1:
+                continue
+            found[role] = sorted(ids)
+            took = True
+        if took:
+            used.append(system["name"])
+    return found, used
+
+
+async def async_known_suggestions(hass: HomeAssistant) -> tuple[dict[str, list[str]], list[str]]:
+    try:
+        systems = await hass.async_add_executor_job(load_known_systems)
+    except (OSError, ValueError, KeyError):
+        _LOGGER.warning("Couldn't read the known systems list %s", KNOWN_SYSTEMS, exc_info=True)
+        return {}, []
+    return known_system_matches(hass, systems)

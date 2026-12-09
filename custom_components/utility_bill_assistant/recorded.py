@@ -75,6 +75,34 @@ async def async_daily_values(hass: HomeAssistant, entity_id: str, first: date, l
     return out
 
 
+POWER_TO_KW = {"W": 0.001, "kW": 1.0, "MW": 1000.0}
+
+
+def _kw(state: Any) -> float | None:
+    value = _number(state.state)
+    factor = POWER_TO_KW.get(state.attributes.get("unit_of_measurement", "kW"))
+    return None if value is None or factor is None else value * factor
+
+
+async def async_power_history(
+    hass: HomeAssistant, entity_id: str, start: datetime, end: datetime
+) -> list[tuple[datetime, float]]:
+    """A power sensor's or number's values (kW) from `start` to `end`, with the one in force at `start` first. The
+    recorder keeps states for about 10 days: further back there are none."""
+    changes = await get_instance(hass).async_add_executor_job(
+        lambda: history.state_changes_during_period(hass, start, end, entity_id, include_start_time_state=True)
+    )
+    out = [(s.last_updated, kw) for s in changes.get(entity_id, []) if (kw := _kw(s)) is not None]
+    return sorted(out)
+
+
+def power_now(hass: HomeAssistant, entity_id: str | None) -> float | None:
+    """An entity's power now, in kW."""
+    if not entity_id or (state := hass.states.get(entity_id)) is None:
+        return None
+    return _kw(state)
+
+
 def state_number(hass: HomeAssistant, entity_id: str | None) -> float | None:
     """An entity's current numeric state."""
     if not entity_id or (state := hass.states.get(entity_id)) is None:

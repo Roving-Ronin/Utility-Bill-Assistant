@@ -16,6 +16,10 @@ Battery saving = without battery - actual (same plan, same supply charge). Solar
 (with that plan's supply charge) - without battery (with the actual supply charge). They add up to the total saving,
 so the bill without solar or battery is always the actual bill plus the total saving.
 
+A grid export limit (a fixed cap, or a dynamic one under CSIP-AUS) caps what "without battery" can export: the
+rest of the spare solar is curtailed and earns nothing. Where the battery soaked up solar the limit would have
+spilled, that's part of the battery's saving. The actual bill needs no cap: the meters already show it.
+
 Interval-level only: the battery is judged by what the grid would have done in the same interval without it. At an
 hour's resolution, solar that covered the home in one half of the hour and was exported in the other counts as having
 covered it, so backfilled hours slightly favour solar. Tiered prices and caps are priced at the rate the price
@@ -45,6 +49,8 @@ class Interval:
     export_price: float | None = None
     #: The plan without solar or battery; None = the plan in use
     alt_import_price: float | None = None
+    #: kWh the grid connection could take in this interval (the export limit x its length); None = no limit
+    export_cap: float | None = None
 
     @property
     def home(self) -> float:
@@ -57,10 +63,16 @@ class Interval:
         raw = self.grid_in + self.solar + self.discharge - self.grid_out - self.charge
         return -raw if raw < 0 else 0.0
 
-    def without_battery(self) -> tuple[float, float]:
-        """(grid import, grid export) with the same solar and no battery."""
+    def without_battery(self) -> tuple[float, float, float]:
+        """(grid import, grid export, solar curtailed) with the same solar and no battery."""
         net = self.home - self.solar
-        return (net, 0.0) if net >= 0 else (0.0, -net)
+        if net >= 0:
+            return net, 0.0, 0.0
+        spare = -net
+        if self.export_cap is None or spare <= self.export_cap:
+            return 0.0, spare, 0.0
+        cap = max(0.0, self.export_cap)
+        return 0.0, cap, spare - cap
 
 
 @dataclass
@@ -83,6 +95,8 @@ class Day:
     #: kWh in intervals with no price recorded (left out of the costs), and meter disagreement
     unpriced: float = 0.0
     mismatch: float = 0.0
+    #: Solar the export limit would have curtailed without the battery (kWh)
+    curtailed_no_battery: float = 0.0
 
     def add(self, iv: Interval) -> None:
         """Count one interval."""
@@ -94,12 +108,13 @@ class Day:
         self.charge += iv.charge
         self.discharge += iv.discharge
         self.mismatch += iv.mismatch if iv.mismatch > HOME_TOLERANCE else 0.0
+        nb_in, nb_out, curtailed = iv.without_battery()
+        self.curtailed_no_battery += curtailed
         if iv.import_price is None:
             self.unpriced += home
             return
         export = iv.export_price or 0.0
         alt = iv.import_price if iv.alt_import_price is None else iv.alt_import_price
-        nb_in, nb_out = iv.without_battery()
         self.cost_actual += iv.grid_in * iv.import_price - iv.grid_out * export
         self.cost_no_battery += nb_in * iv.import_price - nb_out * export
         self.cost_no_solar += home * alt

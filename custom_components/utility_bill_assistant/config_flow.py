@@ -24,6 +24,8 @@ from .const import (
     CONF_BATTERY_INSTALLED,
     CONF_BATTERY_SAVED_BEFORE,
     CONF_COUNT_FROM,
+    CONF_EXPORT_LIMIT,
+    CONF_EXPORT_LIMIT_FIXED,
     CONF_EXPORT_PRICE,
     CONF_GRID_IN,
     CONF_IMPORT_PRICE,
@@ -36,7 +38,7 @@ from .const import (
     ENERGY_KEYS,
     NAME,
 )
-from .sources import async_energy_suggestions, eta_active_prices, eta_plans
+from .sources import async_energy_suggestions, async_known_suggestions, eta_active_prices, eta_plans
 
 SENSOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
 SENSORS = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", multiple=True))
@@ -46,6 +48,10 @@ ENERGY_SENSORS = selector.EntitySelector(
 MONEY = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step=0.01, mode=selector.NumberSelectorMode.BOX))
 RATE = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX))
 DATE = selector.DateSelector()
+LIMIT = selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "number", "input_number"]))
+KW = selector.NumberSelector(
+    selector.NumberSelectorConfig(min=0, step=0.1, unit_of_measurement="kW", mode=selector.NumberSelectorMode.BOX)
+)
 
 
 def _opt(key: str, values: dict[str, Any]) -> vol.Optional:
@@ -76,6 +82,10 @@ def energy_schema(values: dict[str, Any]) -> vol.Schema:
     for key in ENERGY_KEYS[1:]:
         fields[_opt(key, values)] = ENERGY_SENSORS
     return vol.Schema(fields)
+
+
+def limit_schema(values: dict[str, Any]) -> vol.Schema:
+    return vol.Schema({_opt(CONF_EXPORT_LIMIT, values): LIMIT, _opt(CONF_EXPORT_LIMIT_FIXED, values): KW})
 
 
 def alt_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
@@ -126,6 +136,7 @@ class _Steps:
     hass: HomeAssistant
     values: dict[str, Any]
     found: str
+    found_energy: str = ""
 
     async def _suggest(self) -> None:
         """Fill blanks from Energy Tariff Assistant and the Energy dashboard."""
@@ -134,11 +145,22 @@ class _Steps:
         if eta["import_price"] and not self.values.get(CONF_IMPORT_PRICE):
             self.values.update({k: v for k, v in eta.items() if v})
             sources.append("Energy Tariff Assistant (prices and supply charge)")
-        energy = await async_energy_suggestions(self.hass)
-        if any(energy.values()) and not self.values.get(CONF_GRID_IN):
-            self.values.update({k: v for k, v in energy.items() if v})
-            sources.append("the Energy dashboard (grid, solar and battery sensors)")
         self.found = ", ".join(sources) or "nothing found: pick them below"
+        if self.values.get(CONF_GRID_IN):
+            return
+        # Energy sensors: the Energy dashboard first, then known systems for what it doesn't name
+        energy_from = []
+        energy = await async_energy_suggestions(self.hass)
+        if any(energy.values()):
+            self.values.update({k: v for k, v in energy.items() if v})
+            energy_from.append("the Energy dashboard")
+        known, systems = await async_known_suggestions(self.hass)
+        filled = [k for k, v in known.items() if v and not self.values.get(k)]
+        for key in filled:
+            self.values[key] = known[key][0] if key == CONF_EXPORT_LIMIT else known[key]
+        if filled:
+            energy_from.append(", ".join(systems))
+        self.found_energy = " and ".join(energy_from) or "nothing found: pick them below"
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -159,8 +181,20 @@ class _Steps:
             for key in ENERGY_KEYS:
                 self.values.pop(key, None)
             self.values.update(_clean(user_input))
+            return await self.async_step_export_limit()
+        return self.async_show_form(
+            step_id="energy",
+            data_schema=energy_schema(self.values),
+            description_placeholders={"found": self.found_energy or "your current settings"},
+        )
+
+    async def async_step_export_limit(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            for key in (CONF_EXPORT_LIMIT, CONF_EXPORT_LIMIT_FIXED):
+                self.values.pop(key, None)
+            self.values.update(_clean(user_input))
             return await self.async_step_alternative()
-        return self.async_show_form(step_id="energy", data_schema=energy_schema(self.values))
+        return self.async_show_form(step_id="export_limit", data_schema=limit_schema(self.values))
 
     async def async_step_alternative(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:

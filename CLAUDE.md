@@ -29,7 +29,8 @@ price sensors the user picks.
 | `engine/savings.py` | **The maths**: `Interval` (one interval's kWh and prices; `home`, `without_battery`), `Day` (a local day's totals, the bill three ways, the savings), `Ledger` (days by ISO date), `payback`. Pure |
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
 | `runtime.py` | `Settings` (options + Energy Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
-| `sources.py` | Suggestions: Energy dashboard sensors, Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price` / `_supply_charge_lifetime`; plan entries `{entry_id}_import_price` / `_supply_charge`) |
+| `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
+| `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price` / `_supply_charge_lifetime`; plan entries `{entry_id}_import_price` / `_supply_charge`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
 | `sensor.py` | `FigureSensor` (6 figures x today / month / lifetime), `PaybackSensor` |
 
@@ -67,6 +68,12 @@ Tests never touch the network.
 - **Counting follows the statistics**: hourly rows further back than `SHORT_TERM_DAYS`, 5-minute ones after, both
   aligned to UTC (`_floor`). Never read a sensor's state for energy or prices; only daily supply rates come from
   state history. The pointer only moves forward; a settings change (`Settings.signature`, not costs) recounts.
+- **Known systems**: a unique ID pattern goes in only with its source (repository and file) read: never guess one.
+  Energy roles must be running totals (device class energy, total / total_increasing, Wh-GWh); export limit a
+  power (W, kW, MW). Grid roles and the export limit need exactly one match in a system (two Fronius meters: none).
+  The Energy dashboard wins; known systems fill only the roles it leaves empty.
+- **Export limit** caps only "without battery" (the actual export is metered). It's read from state history
+  (`recorded.async_power_history`, kept ~10 days), then the fixed limit, then its value now.
 - Supply: a running-total sensor adds its statistics change per interval; a rate or fixed figure adds once per local
   day (`supply_days`). "Same plan" mirrors the actual supply into the alternative.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).

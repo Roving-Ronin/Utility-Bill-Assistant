@@ -34,7 +34,7 @@ ways:
 | | How it's priced |
 |---|---|
 | **Bill** | Your grid import and export as metered, at your plan, plus its supply charge |
-| **Bill Without Battery** | The same solar, no battery: solar covers the home first, the rest is exported |
+| **Bill Without Battery** | The same solar, no battery: solar covers the home first, the rest is exported up to your grid export limit; above it, it's curtailed and earns nothing |
 | **Bill Without Solar or Battery** | Everything from the grid, on the plan you'd be on without them (pick it from your Energy Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
 
 From those: **Battery Saving** (without battery less actual), **Solar Saving** (without either less without
@@ -52,10 +52,27 @@ from what's there already:
 
 1. **Prices**: Energy Tariff Assistant's Grid - Import Price, Grid - Export Price and Supply Charge - Lifetime when
    it's installed; otherwise pick your price sensors, and a supply charge sensor or a daily figure.
-2. **Energy sensors**: suggested from the Energy dashboard. Several of each are fine (two inverters, two batteries).
-3. **Without solar or a battery**: the plan you'd be on. Add it in Energy Tariff Assistant to pick it here, or pick
+2. **Energy sensors**: suggested from the Energy dashboard; for anything it doesn't name, from the systems
+   Utility Bill Assistant knows (below). Several of each are fine (two inverters, two batteries).
+3. **Grid export limit**: a fixed limit (often 5 kW), or a sensor or number showing a dynamic one (CSIP-AUS).
+   Suggested from the systems below.
+4. **Without solar or a battery**: the plan you'd be on. Add it in Energy Tariff Assistant to pick it here, or pick
    other price sensors, or keep your current plan.
-4. **Your installations**: costs, install dates, savings before Home Assistant's history.
+5. **Your installations**: costs, install dates, savings before Home Assistant's history.
+
+**Systems it recognises** (by the integration and the entity's unique ID, so renamed entities still match;
+`custom_components/utility_bill_assistant/data/known_systems.json`, add yours with a PR):
+
+| System | Grid | Solar | Battery | Export limit |
+|---|:-:|:-:|:-:|:-:|
+| Sigenergy Local Modbus | ✓ | ✓ | ✓ | Grid Export Limitation (enable it first) |
+| sigenergy2mqtt | ✓ | ✓ | ✓ | Grid Max Export Limit, cloud Grid Export Limit |
+| Energy Manager | ✓ | ✓ | ✓ | Inverter Current Export Power Limit |
+| Tesla Powerwall | ✓ | ✓ | ✓ | |
+| Fronius | ✓ | ✓ | | |
+
+[open-dynamic-export](https://github.com/longzheng/open-dynamic-export) (CSIP-AUS) publishes its active limits
+to MQTT without discovery: make an MQTT sensor from its `opModExpLimW` value (W) and pick it.
 
 It then counts back through Home Assistant's history from the earliest install date (or a year back, or the date you
 give), hour by hour, then carries on every 5 minutes. Changing a setting recounts everything; so does the
@@ -89,7 +106,9 @@ charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the m
   your actual usage was, not as the "without" usage would have been. Supply charges are exact.
 - **A supply charge rate sensor's history** (Energy Tariff Assistant's plan Supply Charge sensors) is kept for about
   10 days; older days use today's figure.
-- **Export limits** aren't known: "without battery" assumes all spare solar could be exported.
+- **Export limit history** is kept for about 10 days (it's a state, not a statistic). Before that, the fixed limit
+  is used if you gave one, else the limit's value now. With no limit set, "without battery" assumes all spare solar
+  could be exported.
 
 ## Credits
 

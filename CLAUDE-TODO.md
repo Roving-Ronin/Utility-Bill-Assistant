@@ -33,7 +33,18 @@ bill three ways, savings, payback per installation, hourly backfill + 5-minute l
 tests it on a live Home Assistant:
 - What-if on several plans at once (today one "without" plan; ETA already ranks plans on actual usage).
 - A dashboard card (cost without vs with, savings over time, payback line).
-- Export limit option for "without battery"; tier-aware pricing would need ETA's plan file (read, not its code).
+- Tier-aware pricing would need ETA's plan file (read, not its code).
+
+### More known systems
+**Status (2026-12-10):** in `data/known_systems.json` (read from source): Sigenergy Local Modbus, sigenergy2mqtt,
+Energy Manager, Tesla Powerwall, Fronius. Still to read and add, with sources (maintainer 2026-12-10: inverter and
+battery integrations and CSIP-AUS export limits):
+- SolarEdge Modbus Multi (WillCodeForCats; energy unique IDs carry serials and meter ids; Site Limit number),
+  Enphase Envoy (core; `uid_base` scheme, CT meters for grid), Huawei Solar (wlcrs), SolaX Modbus (wills106),
+  GoodWe (core; export limit number was removed in a 2026 release, check), FoxESS Modbus, AlphaESS, Sungrow,
+  Deye/Sunsynk (Solarman), the Sigenergy mySigen variant (TypQxQ/Sigenergy-Local-Modbus-mySigen: check its platform).
+- CSIP-AUS: open-dynamic-export has no HA discovery (user MQTT sensor, documented); look for Tesla Powerwall 3,
+  Sigenergy, SolarEdge or Fronius exposing the DNSP's dynamic limit as an entity.
 
 ### Gas, then water
 **Status (2026-12-10):** after electricity, and waits on ETA: gas plans from EME, then water charges per

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from bisect import bisect_right
 import json
 import logging
 from collections.abc import Callable
@@ -38,6 +39,8 @@ from .const import (
     CONF_CHARGE,
     CONF_COUNT_FROM,
     CONF_DISCHARGE,
+    CONF_EXPORT_LIMIT,
+    CONF_EXPORT_LIMIT_FIXED,
     CONF_EXPORT_PRICE,
     CONF_GRID_IN,
     CONF_GRID_OUT,
@@ -91,6 +94,9 @@ class Settings:
     export_price: str | None = None
     supply: str | None = None
     supply_fixed: float = 0.0
+    #: Grid export limit: an entity (W or kW, from state history), else a fixed kW; None = no limit
+    export_limit: str | None = None
+    export_limit_fixed: float | None = None
     #: The plan without solar or battery: same as the plan in use, or its own price and supply charge
     alt_same: bool = True
     alt_import_price: str | None = None
@@ -116,6 +122,10 @@ class Settings:
             export_price=options.get(CONF_EXPORT_PRICE) or None,
             supply=options.get(CONF_SUPPLY) or None,
             supply_fixed=_float(options.get(CONF_SUPPLY_FIXED)),
+            export_limit=options.get(CONF_EXPORT_LIMIT) or None,
+            export_limit_fixed=(
+                _float(options[CONF_EXPORT_LIMIT_FIXED]) if options.get(CONF_EXPORT_LIMIT_FIXED) not in (None, "") else None
+            ),
             solar_cost=_float(options.get(CONF_SOLAR_COST)),
             solar_installed=_date(options.get(CONF_SOLAR_INSTALLED)),
             solar_saved_before=_float(options.get(CONF_SOLAR_SAVED_BEFORE)),
@@ -249,6 +259,8 @@ class Runtime:
             ids.append(supply_total)
         rows = await recorded.async_statistics(self.hass, start, end, ids, period)
         rates = await self._daily_rates(start, end, actual=supply_total is None)
+        limit_at = await self._export_limits(start, end)
+        hours = step.total_seconds() / 3600
 
         def change(keys: list[str], ts: float) -> float:
             return sum(max(0.0, (rows.get(k, {}).get(ts) or {}).get("change") or 0.0) for k in keys)
@@ -277,6 +289,7 @@ class Runtime:
                     import_price=import_price,
                     export_price=price(s.export_price, ts),
                     alt_import_price=None if s.alt_same else price(s.alt_import_price, ts),
+                    export_cap=None if (kw := limit_at(t)) is None else kw * hours,
                 )
             )
             if supply_total:
@@ -292,6 +305,28 @@ class Runtime:
                 day.supply_alt += actual if s.alt_same else alt
             t += step
         self.pointer = end
+
+    async def _export_limits(self, start: datetime, end: datetime) -> Callable[[datetime], float | None]:
+        """The export limit (kW) in force at each moment: the entity's recorded value, else the fixed figure, else
+        the entity's value now. None: no limit set."""
+        s = self.settings
+        if not s.export_limit:
+            fixed = s.export_limit_fixed
+            return lambda _t: fixed
+        values = await recorded.async_power_history(self.hass, s.export_limit, start, end)
+        # Before its history: the fixed limit when one is given, else its value now
+        fallback = s.export_limit_fixed
+        if fallback is None:
+            fallback = recorded.power_now(self.hass, s.export_limit)
+        times = [t for t, _ in values]
+
+        def at(moment: datetime) -> float | None:
+            i = bisect_right(times, moment) - 1
+            if i >= 0:
+                return values[i][1]
+            return values[0][1] if values else fallback
+
+        return at
 
     async def _daily_rates(self, start: datetime, end: datetime, actual: bool) -> dict[date, tuple[float, float]]:
         """Each day's supply charge (plan in use, plan without solar or battery) where it's a rate or a fixed figure:

@@ -24,6 +24,10 @@ CONF_CHARGE = "battery_charge"
 CONF_DISCHARGE = "battery_discharge"
 ENERGY_KEYS = (CONF_GRID_IN, CONF_GRID_OUT, CONF_SOLAR, CONF_CHARGE, CONF_DISCHARGE)
 
+# Grid export limit (a fixed or dynamic connection's cap, e.g. CSIP-AUS): applies to "without battery"
+CONF_EXPORT_LIMIT = "export_limit"  # a power sensor or number (W or kW)
+CONF_EXPORT_LIMIT_FIXED = "export_limit_fixed"  # kW, when there's no entity
+
 # The plan without solar or battery
 CONF_ALT_PLAN = "alt_plan"  # ALT_SAME, ALT_SENSORS, or an Energy Tariff Assistant plan entry's id
 ALT_SAME = "same"

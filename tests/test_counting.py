@@ -147,6 +147,28 @@ async def test_live_five_minutes(hass: HomeAssistant, setup) -> None:
     assert value(hass, "sensor.uba_electricity_bill_actual_month") == pytest.approx(0.04 + 1.2 * 20)
 
 
+async def test_export_limit_makes_the_battery_worth_more(hass: HomeAssistant, setup) -> None:
+    """With a 2 kW limit, 3 kWh spare at 10:00 can't all go out without the battery: 1 kWh is curtailed."""
+    OPTIONS["export_limit_fixed"] = 2
+    try:
+        await setup()
+    finally:
+        del OPTIONS["export_limit_fixed"]
+    # Without the battery: 2 kWh exported (5c), 3 bought at 19:00 (50c)
+    assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 2 * 0.05)
+
+
+async def test_export_limit_from_an_entity(hass: HomeAssistant, setup) -> None:
+    """A limit entity in W: before its history, its value now is used."""
+    hass.states.async_set("number.export_limit", "2000", {"unit_of_measurement": "W"})
+    OPTIONS["export_limit"] = "number.export_limit"
+    try:
+        await setup()
+    finally:
+        del OPTIONS["export_limit"]
+    assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 2 * 0.05)
+
+
 async def test_restart_carries_on_without_counting_twice(hass: HomeAssistant, setup) -> None:
     entry = await setup()
     before = value(hass, "sensor.uba_electricity_bill_actual_lifetime")
