@@ -171,7 +171,9 @@
         "menu_options": {
           "settings": "Settings (prices, sensors, plans, installations)",
           "add_bill": "Add a bill from your retailer",
-          "add_instalment": "Add an instalment"
+          "add_instalment": "Add an instalment",
+          "add_investment": "Add an investment (an EV, a heat pump)",
+          "remove_investment": "Remove an investment"
         }
       },
       "add_bill": {
@@ -194,6 +196,24 @@
           "amount": "Amount",
           "note": "Note"
         }
+      },
+      "add_investment": {
+        "title": "Add an investment",
+        "description": "Something that runs on electricity in place of something else: an EV instead of petrol, a heat pump instead of gas. Its saving is what each kWh replaced, less what the kWh cost (the export price when spare solar ran it, else the import price), counted back to the install date. Saving the investment recounts from the start.\n\nWhat a kWh replaced, for example:\n- An EV instead of a car using 7 L/100 km at $2.00/L that does 6.5 km a kWh: 7 x 2.00 / 100 x 6.5 = $0.91.\n- A heat pump (COP 3.5) instead of gas at 4c/MJ in an 85 % boiler: 3.5 x 3.6 MJ x $0.04 / 0.85 = $0.59.",
+        "data": {
+          "name": "Name",
+          "sensor": "Its electricity meter (kWh)",
+          "replaced_per_kwh": "What each of its kWh replaced ($)",
+          "cost": "Cost ($)",
+          "installed": "Installed on",
+          "saved_before": "Saved before Home Assistant's history ($)"
+        }
+      },
+      "remove_investment": {
+        "title": "Remove an investment",
+        "data": {
+          "id": "Investment"
+        }
       }
     },
     "error": {
@@ -201,7 +221,8 @@
     },
     "abort": {
       "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}",
-      "instalment_added": "Instalment added."
+      "instalment_added": "Instalment added.",
+      "no_investments": "There are no investments to remove."
     }
   },
   "services": {

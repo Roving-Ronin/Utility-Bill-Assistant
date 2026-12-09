@@ -52,6 +52,9 @@ CONF_LOAD_KWH = "load_kwh"
 DEFAULT_WINDOW_HOURS = 2.0
 DEFAULT_LOAD_KWH = 2.0
 
+#: Investments that replace something: [{id, name, cost, installed, sensor, replaced_per_kwh}]
+CONF_INVESTMENTS = "investments"
+
 #: Bill periods: Energy Tariff Assistant's when it's installed, else monthly on this day
 CONF_BILL_DAY = "bill_day"
 

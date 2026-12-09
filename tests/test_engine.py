@@ -1,6 +1,6 @@
 """The savings engine on its own (no Home Assistant)."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -139,3 +139,15 @@ def test_export_limit_curtails_without_battery() -> None:
 def test_zero_export_limit() -> None:
     iv = Interval(solar=2.0, grid_out=2.0, export_cap=0.0)
     assert iv.without_battery() == (0.0, 0.0, 2.0)
+
+
+def test_investment_extras_and_payback() -> None:
+    ledger = Ledger()
+    for n in range(10):
+        ledger.day(date(2026, 12, 1 + n)).add_extra("ev", 10.0, 1.5)
+    again = Ledger.from_dict(ledger.as_dict())
+    assert again.total().extras["ev"] == [pytest.approx(100.0), pytest.approx(15.0)]
+    pb = payback(again, "ev", cost=150.0, installed=None, today=date(2026, 12, 11))
+    assert pb.saved == pytest.approx(15.0)
+    assert pb.per_day == pytest.approx(1.5)
+    assert pb.paid_on == date(2026, 12, 11) + timedelta(days=90)

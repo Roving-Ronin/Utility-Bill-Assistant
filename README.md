@@ -136,6 +136,17 @@ The Bill sensors' attributes give the kWh behind them (home, grid, solar, batter
 charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
 (`meter_mismatch_kwh`).
 
+## Other investments: an EV, a heat pump
+
+Anything that runs on electricity in place of something else: **Configure** > **Add an investment**. Give its
+electricity meter, what each of its kWh replaced, and (for payback) its cost and install date. Each kWh's saving is
+what it replaced less what it cost: the export price when the home was exporting at the time (spare solar ran it),
+else the import price. You get **<name> Payback** (share paid off, saved, projected paid-off date), counted back to
+the install date, and a gauge on the dashboard. What a kWh replaced, for example:
+
+- **An EV** instead of a car using 7 L/100 km at $2.00/L, the EV doing 6.5 km a kWh: 7 × 2.00 ÷ 100 × 6.5 = **$0.91**.
+- **A heat pump** (COP 3.5) instead of gas at 4c/MJ in an 85 % efficient heater: 3.5 × 3.6 × 0.04 ÷ 0.85 = **$0.59**.
+
 ## The dashboard
 
 **Settings** > **Dashboards** > **Add dashboard** > **Community dashboards** > **Utility Bill Assistant**. Or make a
@@ -183,7 +194,7 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) and
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (all MIT). Any code adapted from them is
   credited where it's used.
-- Bills checked against the meters, instalments and the CSV export follow
+- Bills checked against the meters, instalments, the CSV export and import, and other investments follow
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (MIT); the bill, plan, efficiency, best-time,
   tariff-history and save-money pages follow Utility Tariffs' bill dashboard.
 - The savings card follows Home Energy Advisor's "What your installation earned" card (MIT).

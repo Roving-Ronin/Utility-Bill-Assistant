@@ -43,8 +43,8 @@ Best time, Tariff history, Save money, Year forecast, bills entered vs meters, i
 export, notifications, CSV import, bill and instalment forms in the options menu. Not yet:
 - **AI bill reading** (Utility Costs: a photo or PDF read by an `ai_task` entity into the form). Needs a way to
   upload the file (a panel or media source) and HA's `ai_task.generate_data` with an attachment.
-- **Heat pump and EV payback** (Utility Costs' investments: gas not burnt, fuel not bought): needs gas and fuel
-  prices and the meters for each.
+- Investments: Utility Costs' heat pump simulation (moving gas heating to heat pumps by outdoor temperature
+  and SCOP, before they're installed) isn't done; built investments count measured kWh only.
 - **Gas and water** bills: wait on Energy Tariff Assistant's gas plans, then water.
 - **Printable bill summary** (Utility Tariffs' HTML summary): This bill's markdown covers the figures.
 - Save money's rules are a first set: check them against real households and add (e.g. a controlled load window).

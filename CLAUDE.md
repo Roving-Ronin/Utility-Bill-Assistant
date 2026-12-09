@@ -92,6 +92,9 @@ Tests never touch the network.
   (`Runtime.cycle`), never stored, so changing ETA's billing day moves UBA's periods with no recount.
 - **Bills entered and instalments** live in the Store beside the ledger and survive a recount. An invoice is only
   "complete" when every one of its days was counted; a notification only for complete ones.
+- **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =
+  `replaced_per_kwh` - the export price when the interval exported, else the import price (`_count_investments`,
+  `Day.extras` id -> [kWh, saving]). Adding or removing one changes the options: a recount.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 
 ## Releases and changelog

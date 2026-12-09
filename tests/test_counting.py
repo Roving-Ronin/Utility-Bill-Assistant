@@ -303,3 +303,18 @@ async def test_import_csv(hass: HomeAssistant, setup, tmp_path) -> None:
     assert len(out["skipped"]) == 2
     with pytest.raises(Exception, match="inside the config folder"):
         await hass.services.async_call(DOMAIN, "import_csv", {"file": "/etc/passwd"}, blocking=True, return_response=True)
+
+
+async def test_an_ev_instead_of_petrol(hass: HomeAssistant, setup) -> None:
+    """10 kWh into the car at 19:00 on 2 December (bought at 50c): each kWh replaced 91c of petrol."""
+    await _energy(hass, "sensor.ev", local(1, 0) - timedelta(days=1), local(20, 12), {local(2, 19): 10.0}, Statistics)
+    OPTIONS["investments"] = [{"id": "ev1", "name": "Tesla", "sensor": "sensor.ev", "replaced_per_kwh": 0.91,
+                               "cost": 20, "installed": "2026-12-01"}]
+    try:
+        await setup()
+    finally:
+        del OPTIONS["investments"]
+    pb = hass.states.get("sensor.uba_tesla_payback")
+    assert pb.attributes["kwh"] == pytest.approx(10.0)
+    assert pb.attributes["saved"] == pytest.approx(10 * (0.91 - 0.5))
+    assert float(pb.state) == pytest.approx(100 * 4.1 / 20)

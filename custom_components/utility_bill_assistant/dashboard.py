@@ -87,9 +87,10 @@ def _bills_section(ids: _Ids) -> dict[str, Any]:
     return {"type": "grid", "cards": _cards(cards)}
 
 
-def _payback_section(ids: _Ids) -> dict[str, Any]:
+def _payback_section(ids: _Ids, investments: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     cards: list[dict[str, Any] | None] = [{"type": "heading", "heading": "Payback"}]
-    for key, name in PAYBACKS:
+    paybacks = [*PAYBACKS, *((f"investment_{i['id']}", i["name"]) for i in investments or [])]
+    for key, name in paybacks:
         if entity := ids(key):
             cards.append(
                 {
@@ -102,7 +103,7 @@ def _payback_section(ids: _Ids) -> dict[str, Any]:
                     "severity": {"red": 0, "yellow": 50, "green": 100},
                 }
             )
-    rows = [(entity, name) for key, name in PAYBACKS if (entity := ids(key))]
+    rows = [(entity, name) for key, name in paybacks if (entity := ids(key))]
     if rows:
         lines = ["| | Saved | Cost | Paid off |", "|---|---:|---:|---|"]
         for entity, name in rows:
@@ -351,7 +352,7 @@ def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     prices = [p for p in (runtime.settings.import_price, runtime.settings.export_price) if p and hass.states.get(p)]
     views = [
         _view("Savings", "savings", "mdi:piggy-bank",
-              [_savings_section(ids), _bills_section(ids), _payback_section(ids)]),
+              [_savings_section(ids), _bills_section(ids), _payback_section(ids, runtime.settings.investments)]),
         _this_bill_view(ids),
         _plan_view(hass, ids),
         _efficiency_view(ids),

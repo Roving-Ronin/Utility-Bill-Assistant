@@ -62,6 +62,7 @@ async def async_setup_entry(
     entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
     best = BestTimeSensor(runtime)
     entities += [best, SaveMoneySensor(runtime, best), LastInvoiceSensor(runtime), NextInstalmentSensor(runtime)]
+    entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
     async_add_entities(entities)
 
 
@@ -420,3 +421,39 @@ class NextInstalmentSensor(UbaSensor):
         item = next_instalment(self.runtime)
         upcoming = sorted((i for i in self.runtime.instalments if not i.get("paid")), key=lambda i: i["due"])
         return {**({k: v for k, v in item.items() if k != "reminded"} if item else {}), "unpaid": upcoming[:12]}
+
+
+class InvestmentSensor(UbaSensor):
+    """An investment that replaces something (an EV for petrol, a heat pump for gas): how far it's paid for itself."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:cash-check"
+
+    def __init__(self, runtime: Runtime, investment: dict[str, Any]) -> None:
+        super().__init__(runtime, f"investment_{investment['id']}")
+        from homeassistant.util import slugify  # noqa: PLC0415
+
+        self.investment = investment
+        self.entity_id = f"sensor.uba_{slugify(investment['name'])}_payback"
+        self._attr_name = f"{investment['name']} Payback"
+
+    @property
+    def native_value(self) -> float | None:
+        pct = self.runtime.investment_paybacks()[self.investment["id"]].percent
+        return None if pct is None else round(pct, 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        pb = self.runtime.investment_paybacks()[self.investment["id"]]
+        kwh, saving = self.runtime.ledger.total().extras.get(self.investment["id"], [0.0, 0.0])
+        return {
+            "cost": round(pb.cost, 2),
+            "saved": round(pb.saved, 2),
+            "remaining": round(pb.remaining, 2),
+            "average_daily_saving": None if pb.per_day is None else round(pb.per_day, 2),
+            "paid_off_date": pb.paid_on.isoformat() if pb.paid_on else None,
+            "kwh": round(kwh, 2),
+            "replaced_per_kwh": self.investment.get("replaced_per_kwh"),
+        }

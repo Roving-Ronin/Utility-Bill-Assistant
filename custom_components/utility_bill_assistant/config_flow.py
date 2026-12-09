@@ -32,6 +32,7 @@ from .const import (
     CONF_EXPORT_LIMIT_FIXED,
     CONF_EXPORT_PRICE,
     CONF_GRID_IN,
+    CONF_INVESTMENTS,
     CONF_IMPORT_PRICE,
     CONF_SOLAR,
     CONF_SOLAR_COST,
@@ -286,6 +287,16 @@ BILL_FORM = vol.Schema(
         vol.Optional("note"): selector.TextSelector(),
     }
 )
+INVESTMENT_FORM = vol.Schema(
+    {
+        vol.Required("name"): selector.TextSelector(),
+        vol.Required("sensor"): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="energy")),
+        vol.Required("replaced_per_kwh"): RATE,
+        vol.Optional("cost"): MONEY,
+        vol.Optional("installed"): DATE,
+        vol.Optional("saved_before"): MONEY,
+    }
+)
 INSTALMENT_FORM = vol.Schema(
     {
         vol.Required("due"): DATE,
@@ -300,7 +311,34 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
     instalment entered in a form."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["settings", "add_bill", "add_instalment"])
+        return self.async_show_menu(
+            step_id="init", menu_options=["settings", "add_bill", "add_instalment", "add_investment", "remove_investment"]
+        )
+
+    async def async_step_add_investment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        import uuid  # noqa: PLC0415
+
+        if user_input is not None:
+            item = {"id": uuid.uuid4().hex[:8], **user_input}
+            options = dict(self.config_entry.options)
+            options[CONF_INVESTMENTS] = [*options.get(CONF_INVESTMENTS, []), item]
+            return self.async_create_entry(data=options)
+        return self.async_show_form(step_id="add_investment", data_schema=INVESTMENT_FORM)
+
+    async def async_step_remove_investment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        current = self.config_entry.options.get(CONF_INVESTMENTS, [])
+        if not current:
+            return self.async_abort(reason="no_investments")
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            options[CONF_INVESTMENTS] = [i for i in current if i["id"] != user_input["id"]]
+            return self.async_create_entry(data=options)
+        choices = [selector.SelectOptionDict(value=i["id"], label=i["name"]) for i in current]
+        return self.async_show_form(
+            step_id="remove_investment",
+            data_schema=vol.Schema({vol.Required("id"): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=choices, mode=selector.SelectSelectorMode.LIST))}),
+        )
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self.values = dict(self.config_entry.options)

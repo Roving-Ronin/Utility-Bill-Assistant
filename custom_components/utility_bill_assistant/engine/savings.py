@@ -102,6 +102,12 @@ class Day:
     export_earned: float = 0.0
     #: The home's use in each local hour (kWh), for the always-on use
     hours: list[float] = field(default_factory=lambda: [0.0] * 24)
+    #: Investments that replace something (an EV for petrol, a heat pump for gas): id -> [kWh used, saving]
+    extras: dict[str, list[float]] = field(default_factory=dict)
+
+    def add_extra(self, key: str, kwh: float, saving: float) -> None:
+        kwh_so_far, saving_so_far = self.extras.get(key, [0.0, 0.0])
+        self.extras[key] = [kwh_so_far + kwh, saving_so_far + saving]
 
     def add(self, iv: Interval, hour: int | None = None) -> None:
         """Count one interval (`hour`: the local hour it starts in)."""
@@ -156,6 +162,9 @@ class Day:
         for f in fields(self):
             if f.name == "hours":
                 self.hours = [a + b for a, b in zip(self.hours, other.hours, strict=True)]
+            elif f.name == "extras":
+                for key, (kwh, saving) in other.extras.items():
+                    self.add_extra(key, kwh, saving)
             else:
                 setattr(self, f.name, getattr(self, f.name) + getattr(other, f.name))
 
@@ -166,17 +175,20 @@ class Day:
         return min(counted) if len(counted) == 24 else None
 
     def as_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {k: round(v, 6) for k, v in asdict(self).items() if k != "hours"}
+        out: dict[str, Any] = {k: round(v, 6) for k, v in asdict(self).items() if k not in ("hours", "extras")}
         out["hours"] = [round(h, 6) for h in self.hours]
+        if self.extras:
+            out["extras"] = {k: [round(a, 6), round(b, 6)] for k, (a, b) in self.extras.items()}
         return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Day:
-        names = {f.name for f in fields(cls)} - {"hours"}
+        names = {f.name for f in fields(cls)} - {"hours", "extras"}
         day = cls(**{k: float(v) for k, v in data.items() if k in names})
         hours = data.get("hours")
         if isinstance(hours, list) and len(hours) == 24:
             day.hours = [float(h) for h in hours]
+        day.extras = {k: [float(v[0]), float(v[1])] for k, v in (data.get("extras") or {}).items()}
         return day
 
 
@@ -253,12 +265,17 @@ def payback(
     today: date,
     saved_before: float = 0.0,
 ) -> Payback:
-    """Payback of `which` ("solar", "battery" or "total") from its install date: saved so far (plus what it saved
+    """Payback of `which` ("solar", "battery", "total", or an investment's id) from its install date: saved so far (plus what it saved
     before the history starts) and the projected date, from the average of the last `PAYBACK_WINDOW` days counted
     (up to yesterday, as today is still running)."""
-    attr = SAVINGS[which]
+    attr = SAVINGS.get(which)
+    def value(d: Day) -> float:
+        if attr:
+            return getattr(d, attr)
+        return d.extras.get(which, [0.0, 0.0])[1]
+
     counted = [
-        (date.fromisoformat(k), getattr(d, attr))
+        (date.fromisoformat(k), value(d))
         for k, d in ledger.days.items()
         if installed is None or k >= installed.isoformat()
     ]

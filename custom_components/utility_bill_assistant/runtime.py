@@ -45,6 +45,7 @@ from .const import (
     CONF_EXPORT_PRICE,
     CONF_GRID_IN,
     CONF_GRID_OUT,
+    CONF_INVESTMENTS,
     CONF_IMPORT_PRICE,
     CONF_SOLAR,
     CONF_SOLAR_COST,
@@ -115,6 +116,8 @@ class Settings:
     battery_installed: date | None = None
     battery_saved_before: float = 0.0
     count_from: date | None = None
+    #: Investments that replace something (an EV, a heat pump): each with its meter and what a kWh replaced
+    investments: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_options(cls, hass: HomeAssistant, options: dict[str, Any]) -> Settings:
@@ -140,6 +143,7 @@ class Settings:
             battery_installed=_date(options.get(CONF_BATTERY_INSTALLED)),
             battery_saved_before=_float(options.get(CONF_BATTERY_SAVED_BEFORE)),
             count_from=_date(options.get(CONF_COUNT_FROM)),
+            investments=[i for i in options.get(CONF_INVESTMENTS) or [] if i.get("sensor") and i.get("id")],
         )
         alt = options.get(CONF_ALT_PLAN) or ALT_SAME
         if alt == ALT_SENSORS:
@@ -267,6 +271,7 @@ class Runtime:
         supply_total = s.supply if recorded.is_running_total(self.hass, s.supply) else None
         prices = [p for p in (s.import_price, s.export_price, s.alt_import_price) if p]
         ids = [*s.grid_in, *s.grid_out, *s.solar, *s.charge, *s.discharge, *prices]
+        ids += [i["sensor"] for i in s.investments]
         if supply_total:
             ids.append(supply_total)
         rows = await recorded.async_statistics(self.hass, start, end, ids, period)
@@ -309,6 +314,7 @@ class Runtime:
                     export_cap=None if (kw := limit_at(t)) is None else kw * hours,
                 ),
             )
+            self._count_investments(day, change, ts, import_price, price(s.export_price, ts))
             if supply_total:
                 running = change([supply_total], ts)
                 day.supply_actual += running
@@ -322,6 +328,21 @@ class Runtime:
                 day.supply_alt += actual if s.alt_same else alt
             t += step
         self.pointer = end
+
+    def _count_investments(
+        self, day: Day, change: Callable[[list[str], float], float], ts: float,
+        import_price: float | None, export_price: float | None,
+    ) -> None:
+        """What each investment's kWh replaced, less what the kWh cost: at the export price in an interval the home
+        exported (spare solar ran it), else the import price."""
+        if import_price is None:
+            return
+        exported = change(self.settings.grid_out, ts) > 0
+        rate = (export_price or 0.0) if exported else import_price
+        for inv in self.settings.investments:
+            kwh = change([inv["sensor"]], ts)
+            if kwh:
+                day.add_extra(inv["id"], kwh, kwh * (float(inv.get("replaced_per_kwh") or 0) - rate))
 
     async def _export_limits(self, start: datetime, end: datetime) -> Callable[[datetime], float | None]:
         """The export limit (kW) in force at each moment: the entity's recorded value, else the fixed figure, else
@@ -450,6 +471,14 @@ class Runtime:
         remaining = (date(today.year, 12, 31) - today).days + 1
         forecast = None if per_day is None else so_far + per_day * remaining
         return {"forecast": forecast, "so_far": so_far, "per_day": per_day, "days_left": remaining}
+
+    def investment_paybacks(self) -> dict[str, Payback]:
+        today = dt_util.now().date()
+        return {
+            inv["id"]: payback(self.ledger, inv["id"], float(inv.get("cost") or 0), _date(inv.get("installed")), today,
+                               float(inv.get("saved_before") or 0))
+            for inv in self.settings.investments
+        }
 
     def paybacks(self) -> dict[str, Payback]:
         s = self.settings
