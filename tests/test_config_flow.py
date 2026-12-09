@@ -164,7 +164,10 @@ EXAMPLES = {
     "Sungrow (mkaiser Modbus package)": ("modbus", {
         "grid_in": "sg_total_imported_energy", "solar": "sg_total_pv_generation_inv_2",
         "export_limit": "sg_export_power_limit"}),
-    "Huawei Solar": ("huawei_solar", {
+    "Huawei Solar (EMMA)": ("huawei_solar", {
+        "grid_in": "EM2210000001_total_supply_from_grid", "solar": "EM2210000001_total_pv_energy_yield",
+        "battery_charge": "EM2210000001_total_charged_energy", "export_limit": "EM2210000001_emma_maximum_feed_grid_power_watt"}),
+    "Huawei Solar (no EMMA)": ("huawei_solar", {
         "grid_in": "HV2150000001_grid_accumulated_energy", "solar": "HV2150000001_accumulated_yield_energy",
         "battery_discharge": "HV2150000002_storage_total_discharge",
         "export_limit": "HV2150000001_active_power_control_mode"}),
@@ -253,3 +256,18 @@ async def test_huawei_inverter_limit_as_text(hass: HomeAssistant) -> None:
     assert power_now(hass, ent) == float("inf")
     hass.states.async_set(ent, "Limited to 60%", {})
     assert power_now(hass, ent) is None
+
+
+async def test_huawei_emma_pv_yield_wins(hass: HomeAssistant) -> None:
+    """With an EMMA, its PV yield is the solar (no battery correction); the inverter's yield is left alone."""
+    reg = er.async_get(hass)
+    energy = {"device_class": "energy", "state_class": "total", "unit_of_measurement": "kWh"}
+    pv = reg.async_get_or_create("sensor", "huawei_solar", "EM1_total_pv_energy_yield").entity_id
+    inv = reg.async_get_or_create("sensor", "huawei_solar", "HV1_accumulated_yield_energy").entity_id
+    for e in (pv, inv):
+        hass.states.async_set(e, "100", energy)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"import_price": "sensor.price"})
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert schema["solar"].description["suggested_value"] == [pv]
+    assert schema["solar_includes_battery"].default() is False

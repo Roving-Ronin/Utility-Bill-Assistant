@@ -85,7 +85,20 @@
       }
     },
     {
-      "name": "Huawei Solar",
+      "name": "Huawei Solar (EMMA)",
+      "source": "https://github.com/wlcrs/huawei_solar: sensor.py EMMA_SENSOR_DESCRIPTIONS (total_supply_from_grid, total_feed_in_to_grid, total_pv_energy_yield: the PV yield, not the inverter's output) and EMMA_BATTERY_SENSOR_DESCRIPTIONS (total_charged_energy, total_discharged_energy), unique ID <EMMA serial>_<key> (HuaweiSolarSensorEntity); number.py emma_maximum_feed_grid_power_watt (W). Before the inverter-only entry, so an EMMA's figures win",
+      "platform": "huawei_solar",
+      "roles": {
+        "grid_in": ".+_total_supply_from_grid",
+        "grid_out": ".+_total_feed_in_to_grid",
+        "solar": ".+_total_pv_energy_yield",
+        "battery_charge": ".+_total_charged_energy",
+        "battery_discharge": ".+_total_discharged_energy",
+        "export_limit": ".+_emma_maximum_feed_grid_power_watt"
+      }
+    },
+    {
+      "name": "Huawei Solar (no EMMA)",
       "source": "https://github.com/wlcrs/huawei_solar: sensor.py (unique ID <serial>_<key>, key = huawei-solar register name: grid_accumulated_energy, grid_exported_energy, accumulated_yield_energy, storage_total_charge, storage_total_discharge), number.py (emma_maximum_feed_grid_power_watt, W, EMMA only). README: the total yield is the inverter's output, battery discharge included and charge left out; inverters without an EMMA: sensor.py HuaweiSolarActivePowerControlModeEntity (<serial>_active_power_control_mode, diagnostic, disabled by default), a text state: 'Unlimited', 'Limited to <n>W', 'Limited to <n>%', 'Zero Power'",
       "platform": "huawei_solar",
       "solar_is_inverter_output": true,
@@ -94,8 +107,7 @@
         "grid_out": ".+_grid_exported_energy",
         "solar": ".+_accumulated_yield_energy",
         "battery_charge": ".+_storage_total_charge",
-        "battery_discharge": ".+_storage_total_discharge",
-        "export_limit": ".+_emma_maximum_feed_grid_power_watt"
+        "battery_discharge": ".+_storage_total_discharge"
       },
       "also": [
         {

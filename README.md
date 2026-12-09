@@ -71,14 +71,16 @@ from what's there already:
 | Tesla Powerwall | ✓ | ✓ | ✓ | |
 | Fronius | ✓ | ✓ | | |
 | Sungrow ([mkaiser Modbus package](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant)) | ✓ | ✓ | ✓ | Export power limit |
-| Huawei Solar | ✓ | ✓ ¹ | ✓ | EMMA Maximum feed grid power; without an EMMA, the inverter's Active power control (enable it first) |
+| Huawei Solar with an EMMA | ✓ | ✓ (PV yield) | ✓ | Maximum feed grid power |
+| Huawei Solar without an EMMA | ✓ | ✓ ¹ | ✓ | Active power control (enable it first) |
 | Solarman (Deye and others; both integrations) | ✓ | ✓ | ✓ | Grid Max Export power (Deye three-phase) |
 | FoxESS Modbus | ✓ | ✓ | ✓ | Export Power Limit |
 | AlphaESS | ² | ✓ | ✓ | |
 | GoodWe | ✓ | ✓ | ✓ | Grid export limit |
 
-¹ Huawei's Total yield is the inverter's output: it counts battery discharge and misses battery charge, so solar is
-worked out as yield + charge - discharge (the **Solar sensor includes the battery** box, ticked for you).
+¹ Without an EMMA, the inverter's Total yield is its output: it counts battery discharge and misses battery charge,
+so solar is worked out as yield + charge - discharge (the **Solar sensor includes the battery** box, ticked for you).
+With an EMMA, its own PV yield is used as it is.
 ² AlphaESS's grid figures don't say whether battery and grid-charging flows are in them, so pick the grid sensors
 yourself. The mySigen add-on adds no energy sensors: Sigenergy Local Modbus's are used.
 
