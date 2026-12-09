@@ -14,6 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, SERVICE_RECALCULATE
 from .runtime import Runtime
+from .strategy import async_register_strategy, async_remove_resource
 
 PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -39,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> bool:
     await runtime.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    await async_register_strategy(hass)
     return True
 
 
@@ -52,3 +54,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> bool
     if unloaded:
         await entry.runtime_data.async_stop()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> None:
+    """Removing the integration takes the dashboard script out of the Lovelace resources."""
+    await async_remove_resource(hass)

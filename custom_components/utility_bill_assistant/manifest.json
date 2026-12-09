@@ -2,14 +2,18 @@
   "domain": "utility_bill_assistant",
   "name": "Utility Bill Assistant",
   "after_dependencies": [
-    "energy"
+    "energy",
+    "frontend",
+    "http",
+    "lovelace"
   ],
   "codeowners": [
     "@Roving-Ronin"
   ],
   "config_flow": true,
   "dependencies": [
-    "recorder"
+    "recorder",
+    "websocket_api"
   ],
   "documentation": "https://github.com/Roving-Ronin/Utility-Bill-Assistant",
   "integration_type": "service",

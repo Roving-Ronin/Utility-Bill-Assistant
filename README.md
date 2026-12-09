@@ -110,6 +110,21 @@ The Bill sensors' attributes give the kWh behind them (home, grid, solar, batter
 charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
 (`meter_mismatch_kwh`).
 
+## The dashboard
+
+**Settings** > **Dashboards** > **Add dashboard** > **Community dashboards** > **Utility Bill Assistant**. Or make a
+dashboard whose whole configuration is:
+
+```yaml
+strategy:
+  type: custom:utility-bill-assistant
+```
+
+It's built from your own entities each time it opens (renamed ones too), using only Home Assistant's standard cards,
+so there's nothing to install: what solar and the battery saved today, this month and since counting began; the
+bill three ways with a bar chart of each day; payback gauges with saved, cost and paid-off date, and the savings
+each month. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+
 ## What the figures can't know
 
 - **History older than about 10 days is hourly.** Solar that covered the home in one half of an hour and was exported
@@ -130,6 +145,8 @@ charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the m
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) and
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (all MIT). Any code adapted from them is
   credited where it's used.
+- The dashboard strategy script and its registration are adapted from
+  [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) (MIT).
 - Tariff plans and prices: [Energy Tariff Assistant][eta-url].
 
 ## Licence

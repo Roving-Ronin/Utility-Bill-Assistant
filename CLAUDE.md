@@ -33,6 +33,8 @@ price sensors the user picks.
 | `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price` / `_supply_charge_lifetime`; plan entries `{entry_id}_import_price` / `_supply_charge`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
 | `sensor.py` | `FigureSensor` (6 figures x today / month / lifetime), `PaybackSensor` |
+| `dashboard.py` | `build_dashboard`: the Lovelace config (one Electricity view, sections) from the entry's entities by unique ID. Standard cards only |
+| `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
 
 ## Commands
 
@@ -79,6 +81,8 @@ Tests never touch the network.
   (`recorded.async_power_history`, kept ~10 days), then the fixed limit, then its value now.
 - Supply: a running-total sensor adds its statistics change per interval; a rate or fixed figure adds once per local
   day (`supply_days`). "Same plan" mirrors the actual supply into the alternative.
+- **Dashboard**: standard cards only (a test checks the types); entities by unique ID, never hard-coded entity
+  IDs; a card for an entity that doesn't exist is left out. A gas or water view is a new view, not more sections.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 
 ## Releases and changelog
