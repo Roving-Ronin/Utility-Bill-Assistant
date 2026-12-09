@@ -22,6 +22,17 @@ price sensors the user picks.
 - MIT code from `macuistin/ha-utility-tariffs` and `kakaki/ha-utility-costs` may be adapted, with credit in the
   file and the README. `macuistin/utility-tariff-data` is "All rights reserved": never use it.
 
+## Module map
+
+| File | Role |
+|---|---|
+| `engine/savings.py` | **The maths**: `Interval` (one interval's kWh and prices; `home`, `without_battery`), `Day` (a local day's totals, the bill three ways, the savings), `Ledger` (days by ISO date), `payback`. Pure |
+| `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
+| `runtime.py` | `Settings` (options + Energy Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
+| `sources.py` | Suggestions: Energy dashboard sensors, Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price` / `_supply_charge_lifetime`; plan entries `{entry_id}_import_price` / `_supply_charge`) |
+| `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
+| `sensor.py` | `FigureSensor` (6 figures x today / month / lifetime), `PaybackSensor` |
+
 ## Commands
 
 ```bash
@@ -51,6 +62,13 @@ Tests never touch the network.
   old-format entry.
 - Entity IDs and unique IDs come from the entry, never from a plan's content. **Renaming one breaks users'
   dashboards and history**: avoid it, or migrate the registry entry.
+- **The home is derived**, never read: grid in + solar + discharge - grid out - charge, clamped at 0 (the clamp
+  is `meter_mismatch_kwh`). The three scenarios must always add up: total saving = solar + battery saving.
+- **Counting follows the statistics**: hourly rows further back than `SHORT_TERM_DAYS`, 5-minute ones after, both
+  aligned to UTC (`_floor`). Never read a sensor's state for energy or prices; only daily supply rates come from
+  state history. The pointer only moves forward; a settings change (`Settings.signature`, not costs) recounts.
+- Supply: a running-total sensor adds its statistics change per interval; a rate or fixed figure adds once per local
+  day (`supply_days`). "Same plan" mirrors the actual supply into the alternative.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 
 ## Releases and changelog

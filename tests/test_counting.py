@@ -1,0 +1,163 @@
+"""Counting from real recorder statistics (a real test Home Assistant and recorder, no mocks)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+import pytest
+from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder.db_schema import Statistics, StatisticsShortTerm
+from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+from custom_components.utility_bill_assistant.const import DOMAIN
+
+TZ = "Australia/Sydney"
+GRID_IN, GRID_OUT, SOLAR = "sensor.grid_in", "sensor.grid_out", "sensor.solar"
+CHARGE, DISCHARGE = "sensor.batt_in", "sensor.batt_out"
+IMPORT, EXPORT, ALT = "sensor.import_price", "sensor.export_price", "sensor.alt_price"
+
+OPTIONS = {
+    "grid_in": [GRID_IN],
+    "grid_out": [GRID_OUT],
+    "solar": [SOLAR],
+    "battery_charge": [CHARGE],
+    "battery_discharge": [DISCHARGE],
+    "import_price": IMPORT,
+    "export_price": EXPORT,
+    "supply_fixed": 1.2,
+    "alt_plan": "sensors",
+    "alt_import_price": ALT,
+    "alt_supply_fixed": 0.9,
+    "count_from": "2026-12-01",
+    "solar_cost": 5000,
+    "solar_installed": "2026-12-01",
+}
+
+
+def local(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, day, hour, minute, tzinfo=dt_util.get_time_zone(TZ))
+
+
+async def _energy(hass: HomeAssistant, sid: str, start: datetime, end: datetime, used: dict[datetime, float], table):
+    """A running total from `start` to `end` with `used` kWh in the intervals given."""
+    step = timedelta(hours=1) if table is Statistics else timedelta(minutes=5)
+    meta = {
+        "has_mean": False,
+        "mean_type": StatisticMeanType.NONE,
+        "has_sum": True,
+        "name": sid,
+        "source": "recorder",
+        "statistic_id": sid,
+        "unit_class": "energy",
+        "unit_of_measurement": "kWh",
+    }
+    rows, total, t = [], 0.0, start
+    while t < end:
+        total += used.get(t, 0.0)
+        rows.append({"start": t.astimezone(dt_util.UTC), "state": total, "sum": total})
+        t += step
+    get_instance(hass).async_import_statistics(meta, rows, table)
+
+
+async def _price(hass: HomeAssistant, sid: str, prices: dict[datetime, float], table):
+    meta = {
+        "has_mean": True,
+        "mean_type": StatisticMeanType.ARITHMETIC,
+        "has_sum": False,
+        "name": sid,
+        "source": "recorder",
+        "statistic_id": sid,
+        "unit_class": None,
+        "unit_of_measurement": "AUD/kWh",
+    }
+    rows = [{"start": t.astimezone(dt_util.UTC), "mean": v, "min": v, "max": v} for t, v in sorted(prices.items())]
+    get_instance(hass).async_import_statistics(meta, rows, table)
+
+
+@pytest.fixture
+async def setup(hass: HomeAssistant, freezer):
+    await hass.config.async_set_time_zone(TZ)
+    hass.config.currency = "AUD"
+    freezer.move_to(local(20, 12, 0))
+
+    async def go(extra_live: bool = False):
+        # A sunny day on 2 December: 4 kWh of solar at 10:00 (1 used, 3 into the battery), 3 out at 19:00
+        h_start, h_end = local(1, 0) - timedelta(days=1), local(20, 12)
+        await _energy(hass, SOLAR, h_start, h_end, {local(2, 10): 4.0}, Statistics)
+        await _energy(hass, CHARGE, h_start, h_end, {local(2, 10): 3.0}, Statistics)
+        await _energy(hass, DISCHARGE, h_start, h_end, {local(2, 19): 3.0}, Statistics)
+        await _energy(hass, GRID_IN, h_start, h_end, {}, Statistics)
+        await _energy(hass, GRID_OUT, h_start, h_end, {}, Statistics)
+        hours = {local(2, 10): None, local(2, 19): None}
+        await _price(hass, IMPORT, {t: 0.5 for t in hours}, Statistics)
+        await _price(hass, EXPORT, {t: 0.05 for t in hours}, Statistics)
+        await _price(hass, ALT, {t: 0.3 for t in hours}, Statistics)
+        if extra_live:
+            # Today, 10:00-10:05: 0.1 kWh imported at 40c
+            s_start, s_end = local(20, 9), local(20, 11)
+            await _energy(hass, GRID_IN, s_start, s_end, {local(20, 10): 0.1}, StatisticsShortTerm)
+            for sid in (GRID_OUT, SOLAR, CHARGE, DISCHARGE):
+                await _energy(hass, sid, s_start, s_end, {}, StatisticsShortTerm)
+            await _price(hass, IMPORT, {local(20, 10): 0.4}, StatisticsShortTerm)
+        await async_wait_recording_done(hass)
+        entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return entry
+
+    return go
+
+
+def value(hass: HomeAssistant, entity_id: str) -> float:
+    return float(hass.states.get(entity_id).state)
+
+
+async def test_backfill_prices_the_three_ways(hass: HomeAssistant, setup) -> None:
+    await setup()
+    days = 20  # 1 to 20 December, each with its supply charge
+    # Actual: no energy bought or sold, so the bill is the supply charge
+    assert value(hass, "sensor.uba_electricity_bill_actual_lifetime") == pytest.approx(1.2 * days)
+    # Without the battery: 3 kWh exported at 10:00 (5c), 3 bought at 19:00 (50c)
+    assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 3 * 0.05)
+    # Without either, on the other plan: 4 kWh at 30c and its own supply charge
+    no_solar = 4 * 0.3 + 0.9 * days
+    assert value(hass, "sensor.uba_electricity_bill_without_solar_battery_lifetime") == pytest.approx(no_solar)
+    assert value(hass, "sensor.uba_electricity_saving_total_lifetime") == pytest.approx(no_solar - 1.2 * days)
+    assert value(hass, "sensor.uba_electricity_saving_solar_lifetime") == pytest.approx(
+        no_solar - (1.35 + 1.2 * days)
+    )
+    bill = hass.states.get("sensor.uba_electricity_bill_actual_lifetime")
+    assert bill.attributes["solar_kwh"] == pytest.approx(4.0)
+    assert bill.attributes["home_kwh"] == pytest.approx(4.0)
+    assert bill.attributes["counting_from"] == "2026-12-01"
+    assert bill.attributes["unit_of_measurement"] == "AUD"
+    payback = hass.states.get("sensor.uba_electricity_payback_solar")
+    assert payback.attributes["cost"] == 5000
+
+
+async def test_live_five_minutes(hass: HomeAssistant, setup) -> None:
+    await setup(extra_live=True)
+    # Today: 0.1 kWh at 40c, plus today's supply charge
+    assert value(hass, "sensor.uba_electricity_bill_actual_today") == pytest.approx(0.04 + 1.2)
+    assert value(hass, "sensor.uba_electricity_bill_actual_month") == pytest.approx(0.04 + 1.2 * 20)
+
+
+async def test_restart_carries_on_without_counting_twice(hass: HomeAssistant, setup) -> None:
+    entry = await setup()
+    before = value(hass, "sensor.uba_electricity_bill_actual_lifetime")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert value(hass, "sensor.uba_electricity_bill_actual_lifetime") == pytest.approx(before)
+
+
+async def test_recalculate_gives_the_same(hass: HomeAssistant, setup) -> None:
+    await setup()
+    before = value(hass, "sensor.uba_electricity_saving_total_lifetime")
+    await hass.services.async_call(DOMAIN, "recalculate", blocking=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert value(hass, "sensor.uba_electricity_saving_total_lifetime") == pytest.approx(before)

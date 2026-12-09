@@ -1,0 +1,237 @@
+"""What solar and a battery saved: the same home priced three ways.
+
+Each interval (5 minutes live, an hour in a backfill) has the energy the meters recorded and the prices in force.
+The home's own use is what came in less what went out:
+
+    home = grid import + solar + battery discharge - grid export - battery charge
+
+and it is priced three ways:
+
+- **actual**: grid import and export as metered, at the plan in use;
+- **without battery**: the same solar, no battery. Solar covers the home first and the rest is exported;
+- **without solar or battery**: everything the home used comes from the grid, at the plan the household would be on
+  without them (often a different plan: no feed-in, maybe a flat rate), which defaults to the plan in use.
+
+Battery saving = without battery - actual (same plan, same supply charge). Solar saving = without solar or battery
+(with that plan's supply charge) - without battery (with the actual supply charge). They add up to the total saving,
+so the bill without solar or battery is always the actual bill plus the total saving.
+
+Interval-level only: the battery is judged by what the grid would have done in the same interval without it. At an
+hour's resolution, solar that covered the home in one half of the hour and was exported in the other counts as having
+covered it, so backfilled hours slightly favour solar. Tiered prices and caps are priced at the rate the price
+sensors showed for the actual usage.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, field, fields
+from datetime import date, timedelta
+
+#: Readings this far below zero (in kWh) are meter timing, not a household exporting more than it has.
+HOME_TOLERANCE = 0.05
+
+
+@dataclass(frozen=True)
+class Interval:
+    """One interval's energy (kWh) and prices ($/kWh, None when no price was recorded)."""
+
+    grid_in: float = 0.0
+    grid_out: float = 0.0
+    solar: float = 0.0
+    charge: float = 0.0
+    discharge: float = 0.0
+    import_price: float | None = None
+    export_price: float | None = None
+    #: The plan without solar or battery; None = the plan in use
+    alt_import_price: float | None = None
+
+    @property
+    def home(self) -> float:
+        """What the home used. Clamped at zero: meters reporting at slightly different moments can dip below it."""
+        return max(0.0, self.grid_in + self.solar + self.discharge - self.grid_out - self.charge)
+
+    @property
+    def mismatch(self) -> float:
+        """kWh the meters disagree by, when the home would come out negative."""
+        raw = self.grid_in + self.solar + self.discharge - self.grid_out - self.charge
+        return -raw if raw < 0 else 0.0
+
+    def without_battery(self) -> tuple[float, float]:
+        """(grid import, grid export) with the same solar and no battery."""
+        net = self.home - self.solar
+        return (net, 0.0) if net >= 0 else (0.0, -net)
+
+
+@dataclass
+class Day:
+    """One local day's totals. Energy in kWh, money in the plan's currency."""
+
+    home: float = 0.0
+    grid_in: float = 0.0
+    grid_out: float = 0.0
+    solar: float = 0.0
+    charge: float = 0.0
+    discharge: float = 0.0
+    #: Energy cost (import less feed-in), no supply charge
+    cost_actual: float = 0.0
+    cost_no_battery: float = 0.0
+    cost_no_solar: float = 0.0
+    #: Daily supply charge: the plan in use, and the plan without solar or battery
+    supply_actual: float = 0.0
+    supply_alt: float = 0.0
+    #: kWh in intervals with no price recorded (left out of the costs), and meter disagreement
+    unpriced: float = 0.0
+    mismatch: float = 0.0
+
+    def add(self, iv: Interval) -> None:
+        """Count one interval."""
+        home = iv.home
+        self.home += home
+        self.grid_in += iv.grid_in
+        self.grid_out += iv.grid_out
+        self.solar += iv.solar
+        self.charge += iv.charge
+        self.discharge += iv.discharge
+        self.mismatch += iv.mismatch if iv.mismatch > HOME_TOLERANCE else 0.0
+        if iv.import_price is None:
+            self.unpriced += home
+            return
+        export = iv.export_price or 0.0
+        alt = iv.import_price if iv.alt_import_price is None else iv.alt_import_price
+        nb_in, nb_out = iv.without_battery()
+        self.cost_actual += iv.grid_in * iv.import_price - iv.grid_out * export
+        self.cost_no_battery += nb_in * iv.import_price - nb_out * export
+        self.cost_no_solar += home * alt
+
+    # Bills and savings
+    @property
+    def bill_actual(self) -> float:
+        return self.cost_actual + self.supply_actual
+
+    @property
+    def bill_no_battery(self) -> float:
+        return self.cost_no_battery + self.supply_actual
+
+    @property
+    def bill_no_solar(self) -> float:
+        return self.cost_no_solar + self.supply_alt
+
+    @property
+    def saving_battery(self) -> float:
+        return self.bill_no_battery - self.bill_actual
+
+    @property
+    def saving_solar(self) -> float:
+        return self.bill_no_solar - self.bill_no_battery
+
+    @property
+    def saving_total(self) -> float:
+        return self.bill_no_solar - self.bill_actual
+
+    def merge(self, other: Day) -> None:
+        for f in fields(self):
+            setattr(self, f.name, getattr(self, f.name) + getattr(other, f.name))
+
+    def as_dict(self) -> dict[str, float]:
+        return {k: round(v, 6) for k, v in asdict(self).items()}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, float]) -> Day:
+        names = {f.name for f in fields(cls)}
+        return cls(**{k: float(v) for k, v in data.items() if k in names})
+
+
+@dataclass
+class Ledger:
+    """Day totals by local date (ISO string keys, so it saves as JSON as it is)."""
+
+    days: dict[str, Day] = field(default_factory=dict)
+
+    def day(self, day: date) -> Day:
+        return self.days.setdefault(day.isoformat(), Day())
+
+    def total(self, start: date | None = None, end: date | None = None) -> Day:
+        """Sum of the days from `start` to `end`, both included (None = open)."""
+        out = Day()
+        for key, d in self.days.items():
+            if (start is None or key >= start.isoformat()) and (end is None or key <= end.isoformat()):
+                out.merge(d)
+        return out
+
+    def first_day(self) -> date | None:
+        return date.fromisoformat(min(self.days)) if self.days else None
+
+    def as_dict(self) -> dict[str, dict[str, float]]:
+        return {k: self.days[k].as_dict() for k in sorted(self.days)}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, dict[str, float]]) -> Ledger:
+        return cls({k: Day.from_dict(v) for k, v in data.items()})
+
+
+SAVINGS = {"solar": "saving_solar", "battery": "saving_battery", "total": "saving_total"}
+
+
+@dataclass(frozen=True)
+class Payback:
+    """How far an installation has paid for itself."""
+
+    cost: float
+    saved: float
+    #: Average saving a day over the recent stretch (None: too little history)
+    per_day: float | None
+    #: Projected date it's paid for (None: not paying back, or no estimate)
+    paid_on: date | None
+
+    @property
+    def percent(self) -> float | None:
+        return None if self.cost <= 0 else 100 * self.saved / self.cost
+
+    @property
+    def remaining(self) -> float:
+        return max(0.0, self.cost - self.saved)
+
+
+#: Days of history the payback projection averages over, and the fewest it needs
+PAYBACK_WINDOW = 365
+PAYBACK_MIN_DAYS = 7
+
+
+def payback(
+    ledger: Ledger,
+    which: str,
+    cost: float,
+    installed: date | None,
+    today: date,
+    saved_before: float = 0.0,
+) -> Payback:
+    """Payback of `which` ("solar", "battery" or "total") from its install date: saved so far (plus what it saved
+    before the history starts) and the projected date, from the average of the last `PAYBACK_WINDOW` days counted
+    (up to yesterday, as today is still running)."""
+    attr = SAVINGS[which]
+    counted = [
+        (date.fromisoformat(k), getattr(d, attr))
+        for k, d in ledger.days.items()
+        if installed is None or k >= installed.isoformat()
+    ]
+    saved = saved_before + sum(v for _, v in counted)
+    recent = [v for day, v in counted if today - timedelta(days=PAYBACK_WINDOW) <= day < today]
+    per_day = sum(recent) / len(recent) if len(recent) >= PAYBACK_MIN_DAYS else None
+    paid_on: date | None = None
+    if cost > 0 and per_day is not None:
+        if saved >= cost:
+            paid_on = _paid_on(counted, cost - saved_before)
+        elif per_day > 0:
+            paid_on = today + timedelta(days=int(-(-(cost - saved) // per_day)))
+    return Payback(cost=cost, saved=saved, per_day=per_day, paid_on=paid_on)
+
+
+def _paid_on(counted: Iterable[tuple[date, float]], cost: float) -> date | None:
+    """The day the running total first reached `cost` (an installation that has already paid for itself)."""
+    running = 0.0
+    for day, value in sorted(counted):
+        running += value
+        if running >= cost:
+            return day
+    return None

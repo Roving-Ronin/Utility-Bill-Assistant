@@ -26,11 +26,14 @@ they're released. Newest decisions win: date each status line.
 - This bill so far, its estimate, the last bill; the parts (usage by period, supply charges, demand, feed-in).
 - Look at ha-utility-tariffs / ha-utility-costs (MIT) for what to adapt, with credit.
 
-### Solar and battery savings
-**Status (2026-12-10):** agreed with the maintainer; design not started.
-- A "plan I'd be on without solar/battery" (any ETA plan entry) plus a home consumption sensor: price the home's
-  whole consumption on that plan, compare with the actual bill (and, optionally, the installation's cost for
-  payback). The idea was also offered to consultingtedds/ha-home-energy-advisor.
+### Solar and battery savings and payback
+**Status (2026-12-10):** first version built (maintainer: "tracking savings, ROI and comparing energy plans for what
+if / total saved / saving vs if I had no solar or battery", the part of HEA wanted). Own engine (no code copied):
+bill three ways, savings, payback per installation, hourly backfill + 5-minute live. Next, after the maintainer
+tests it on a live Home Assistant:
+- What-if on several plans at once (today one "without" plan; ETA already ranks plans on actual usage).
+- A dashboard card (cost without vs with, savings over time, payback line).
+- Export limit option for "without battery"; tier-aware pricing would need ETA's plan file (read, not its code).
 
 ### Gas, then water
 **Status (2026-12-10):** after electricity, and waits on ETA: gas plans from EME, then water charges per

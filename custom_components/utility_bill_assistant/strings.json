@@ -1,13 +1,131 @@
 {
   "config": {
     "step": {
-      "user": {
-        "title": "Utility Bill Assistant",
-        "description": "Adds Utility Bill Assistant. Bills and savings are still being built: this version sets up nothing yet."
+      "prices": {
+        "title": "Prices: the plan you're on",
+        "description": "Suggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Energy Tariff Assistant's Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "data": {
+          "import_price": "Import price",
+          "export_price": "Export (feed-in) price",
+          "supply": "Supply charge sensor",
+          "supply_fixed": "Supply charge a day (no sensor)"
+        },
+        "data_description": {
+          "import_price": "$/kWh, e.g. Energy Tariff Assistant's Grid - Import Price.",
+          "export_price": "$/kWh. Leave empty if you're not paid for export.",
+          "supply": "A running total ($) or a rate ($ a day).",
+          "supply_fixed": "Used only when there's no supply charge sensor."
+        }
+      },
+      "energy": {
+        "title": "Energy sensors",
+        "description": "Running totals (kWh, Wh or MWh), as the Energy dashboard uses. Add more than one where you have several (two import registers, two solar inverters, two batteries). The home's own use is worked out from these: grid import + solar + battery discharge - export - battery charge.",
+        "data": {
+          "grid_in": "Grid import",
+          "grid_out": "Grid export",
+          "solar": "Solar production",
+          "battery_charge": "Battery charge (energy in)",
+          "battery_discharge": "Battery discharge (energy out)"
+        }
+      },
+      "alternative": {
+        "title": "Without solar or a battery",
+        "description": "Which plan would you be on without solar or a battery? Many households would pick a different one (no feed-in, a cheaper flat rate). Add it in Energy Tariff Assistant to pick it here.",
+        "data": {
+          "alt_plan": "Plan without solar or battery"
+        }
+      },
+      "alt_sensors": {
+        "title": "Plan without solar or battery: sensors",
+        "description": "The import price and supply charge of the plan you'd be on without solar or a battery.",
+        "data": {
+          "alt_import_price": "Import price",
+          "alt_supply": "Supply charge sensor",
+          "alt_supply_fixed": "Supply charge a day (no sensor)"
+        }
+      },
+      "installations": {
+        "title": "Your installations",
+        "description": "For the payback figures: what each cost and when it went in. Savings are counted from history Home Assistant still has; add what they saved before that if you know it. Counting starts on the earliest install date (or the date below, or a year ago).",
+        "data": {
+          "solar_cost": "Solar: cost ($)",
+          "solar_installed": "Solar: installed on",
+          "solar_saved_before": "Solar: saved before Home Assistant's history ($)",
+          "battery_cost": "Battery: cost ($)",
+          "battery_installed": "Battery: installed on",
+          "battery_saved_before": "Battery: saved before Home Assistant's history ($)",
+          "count_from": "Count from (optional)"
+        }
       }
     },
     "abort": {
       "already_configured": "Utility Bill Assistant is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "prices": {
+        "title": "Prices: the plan you're on",
+        "description": "Suggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Energy Tariff Assistant's Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "data": {
+          "import_price": "Import price",
+          "export_price": "Export (feed-in) price",
+          "supply": "Supply charge sensor",
+          "supply_fixed": "Supply charge a day (no sensor)"
+        },
+        "data_description": {
+          "import_price": "$/kWh, e.g. Energy Tariff Assistant's Grid - Import Price.",
+          "export_price": "$/kWh. Leave empty if you're not paid for export.",
+          "supply": "A running total ($) or a rate ($ a day).",
+          "supply_fixed": "Used only when there's no supply charge sensor."
+        }
+      },
+      "energy": {
+        "title": "Energy sensors",
+        "description": "Running totals (kWh, Wh or MWh), as the Energy dashboard uses. Add more than one where you have several (two import registers, two solar inverters, two batteries). The home's own use is worked out from these: grid import + solar + battery discharge - export - battery charge.",
+        "data": {
+          "grid_in": "Grid import",
+          "grid_out": "Grid export",
+          "solar": "Solar production",
+          "battery_charge": "Battery charge (energy in)",
+          "battery_discharge": "Battery discharge (energy out)"
+        }
+      },
+      "alternative": {
+        "title": "Without solar or a battery",
+        "description": "Which plan would you be on without solar or a battery? Many households would pick a different one (no feed-in, a cheaper flat rate). Add it in Energy Tariff Assistant to pick it here.",
+        "data": {
+          "alt_plan": "Plan without solar or battery"
+        }
+      },
+      "alt_sensors": {
+        "title": "Plan without solar or battery: sensors",
+        "description": "The import price and supply charge of the plan you'd be on without solar or a battery.",
+        "data": {
+          "alt_import_price": "Import price",
+          "alt_supply": "Supply charge sensor",
+          "alt_supply_fixed": "Supply charge a day (no sensor)"
+        }
+      },
+      "installations": {
+        "title": "Your installations",
+        "description": "For the payback figures: what each cost and when it went in. Savings are counted from history Home Assistant still has; add what they saved before that if you know it. Counting starts on the earliest install date (or the date below, or a year ago).",
+        "data": {
+          "solar_cost": "Solar: cost ($)",
+          "solar_installed": "Solar: installed on",
+          "solar_saved_before": "Solar: saved before Home Assistant's history ($)",
+          "battery_cost": "Battery: cost ($)",
+          "battery_installed": "Battery: installed on",
+          "battery_saved_before": "Battery: saved before Home Assistant's history ($)",
+          "count_from": "Count from (optional)"
+        }
+      }
+    }
+  },
+  "services": {
+    "recalculate": {
+      "name": "Recalculate",
+      "description": "Counts everything again from the start, from the history Home Assistant has."
     }
   }
 }

@@ -1,23 +1,228 @@
-"""Config flow for Utility Bill Assistant."""
+"""Setup and options: prices, energy sensors, the plan without solar or battery, and the installations.
+
+Suggestions come from Energy Tariff Assistant (its Active Tariff prices and supply charge) and the Energy dashboard
+(grid, solar and battery sensors). The options flow walks the same steps with the current settings filled in.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import selector
 
-from .const import DOMAIN, NAME
+from .const import (
+    ALT_SAME,
+    ALT_SENSORS,
+    CONF_ALT_IMPORT_PRICE,
+    CONF_ALT_PLAN,
+    CONF_ALT_SUPPLY,
+    CONF_ALT_SUPPLY_FIXED,
+    CONF_BATTERY_COST,
+    CONF_BATTERY_INSTALLED,
+    CONF_BATTERY_SAVED_BEFORE,
+    CONF_COUNT_FROM,
+    CONF_EXPORT_PRICE,
+    CONF_GRID_IN,
+    CONF_IMPORT_PRICE,
+    CONF_SOLAR_COST,
+    CONF_SOLAR_INSTALLED,
+    CONF_SOLAR_SAVED_BEFORE,
+    CONF_SUPPLY,
+    CONF_SUPPLY_FIXED,
+    DOMAIN,
+    ENERGY_KEYS,
+    NAME,
+)
+from .sources import async_energy_suggestions, eta_active_prices, eta_plans
+
+SENSOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+SENSORS = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", multiple=True))
+ENERGY_SENSORS = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain="sensor", device_class="energy", multiple=True)
+)
+MONEY = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step=0.01, mode=selector.NumberSelectorMode.BOX))
+RATE = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX))
+DATE = selector.DateSelector()
 
 
-class UtilityBillAssistantConfigFlow(ConfigFlow, domain=DOMAIN):
+def _opt(key: str, values: dict[str, Any]) -> vol.Optional:
+    """An optional field showing `values[key]` (suggested, so clearing it really clears it)."""
+    value = values.get(key)
+    return vol.Optional(key, description={"suggested_value": value} if value not in (None, "", []) else None)
+
+
+def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in user_input.items() if v not in (None, "", [])}
+
+
+def prices_schema(values: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_IMPORT_PRICE, description={"suggested_value": values.get(CONF_IMPORT_PRICE)}): SENSOR,
+            _opt(CONF_EXPORT_PRICE, values): SENSOR,
+            _opt(CONF_SUPPLY, values): SENSOR,
+            _opt(CONF_SUPPLY_FIXED, values): RATE,
+        }
+    )
+
+
+def energy_schema(values: dict[str, Any]) -> vol.Schema:
+    fields: dict[Any, Any] = {
+        vol.Required(CONF_GRID_IN, description={"suggested_value": values.get(CONF_GRID_IN)}): ENERGY_SENSORS
+    }
+    for key in ENERGY_KEYS[1:]:
+        fields[_opt(key, values)] = ENERGY_SENSORS
+    return vol.Schema(fields)
+
+
+def alt_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
+    options = [selector.SelectOptionDict(value=ALT_SAME, label="The plan I'm on now")]
+    options += [
+        selector.SelectOptionDict(value=entry_id, label=f"Energy Tariff Assistant: {title}")
+        for entry_id, title in eta_plans(hass).items()
+    ]
+    options.append(selector.SelectOptionDict(value=ALT_SENSORS, label="Other price sensors"))
+    return vol.Schema(
+        {
+            vol.Required(CONF_ALT_PLAN, default=values.get(CONF_ALT_PLAN, ALT_SAME)): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
+            )
+        }
+    )
+
+
+def alt_sensors_schema(values: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_ALT_IMPORT_PRICE, description={"suggested_value": values.get(CONF_ALT_IMPORT_PRICE)}
+            ): SENSOR,
+            _opt(CONF_ALT_SUPPLY, values): SENSOR,
+            _opt(CONF_ALT_SUPPLY_FIXED, values): RATE,
+        }
+    )
+
+
+def installs_schema(values: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            _opt(CONF_SOLAR_COST, values): MONEY,
+            _opt(CONF_SOLAR_INSTALLED, values): DATE,
+            _opt(CONF_SOLAR_SAVED_BEFORE, values): MONEY,
+            _opt(CONF_BATTERY_COST, values): MONEY,
+            _opt(CONF_BATTERY_INSTALLED, values): DATE,
+            _opt(CONF_BATTERY_SAVED_BEFORE, values): MONEY,
+            _opt(CONF_COUNT_FROM, values): DATE,
+        }
+    )
+
+
+class _Steps:
+    """The steps both flows walk, filling `self.values`."""
+
+    hass: HomeAssistant
+    values: dict[str, Any]
+    found: str
+
+    async def _suggest(self) -> None:
+        """Fill blanks from Energy Tariff Assistant and the Energy dashboard."""
+        sources = []
+        eta = eta_active_prices(self.hass)
+        if eta["import_price"] and not self.values.get(CONF_IMPORT_PRICE):
+            self.values.update({k: v for k, v in eta.items() if v})
+            sources.append("Energy Tariff Assistant (prices and supply charge)")
+        energy = await async_energy_suggestions(self.hass)
+        if any(energy.values()) and not self.values.get(CONF_GRID_IN):
+            self.values.update({k: v for k, v in energy.items() if v})
+            sources.append("the Energy dashboard (grid, solar and battery sensors)")
+        self.found = ", ".join(sources) or "nothing found: pick them below"
+
+    async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            for key in (CONF_EXPORT_PRICE, CONF_SUPPLY, CONF_SUPPLY_FIXED):
+                self.values.pop(key, None)
+            self.values.update(_clean(user_input))
+            return await self.async_step_energy()
+        return self.async_show_form(
+            step_id="prices",
+            data_schema=prices_schema(self.values),
+            errors=errors,
+            description_placeholders={"found": self.found},
+        )
+
+    async def async_step_energy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            for key in ENERGY_KEYS:
+                self.values.pop(key, None)
+            self.values.update(_clean(user_input))
+            return await self.async_step_alternative()
+        return self.async_show_form(step_id="energy", data_schema=energy_schema(self.values))
+
+    async def async_step_alternative(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self.values[CONF_ALT_PLAN] = user_input[CONF_ALT_PLAN]
+            if user_input[CONF_ALT_PLAN] == ALT_SENSORS:
+                return await self.async_step_alt_sensors()
+            for key in (CONF_ALT_IMPORT_PRICE, CONF_ALT_SUPPLY, CONF_ALT_SUPPLY_FIXED):
+                self.values.pop(key, None)
+            return await self.async_step_installations()
+        return self.async_show_form(step_id="alternative", data_schema=alt_schema(self.hass, self.values))
+
+    async def async_step_alt_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            for key in (CONF_ALT_IMPORT_PRICE, CONF_ALT_SUPPLY, CONF_ALT_SUPPLY_FIXED):
+                self.values.pop(key, None)
+            self.values.update(_clean(user_input))
+            return await self.async_step_installations()
+        return self.async_show_form(step_id="alt_sensors", data_schema=alt_sensors_schema(self.values))
+
+    async def async_step_installations(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            for key in installs_schema({}).schema:
+                self.values.pop(str(key), None)
+            self.values.update(_clean(user_input))
+            return self._finish()
+        return self.async_show_form(step_id="installations", data_schema=installs_schema(self.values))
+
+    def _finish(self) -> ConfigFlowResult:
+        raise NotImplementedError
+
+
+class UtilityBillAssistantConfigFlow(_Steps, ConfigFlow, domain=DOMAIN):
     """Add Utility Bill Assistant (one per Home Assistant)."""
 
     VERSION = 1
 
+    def __init__(self) -> None:
+        self.values = {}
+        self.found = ""
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Confirm and create the entry."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
-        if user_input is not None:
-            return self.async_create_entry(title=NAME, data={})
-        return self.async_show_form(step_id="user")
+        await self._suggest()
+        return await self.async_step_prices()
+
+    def _finish(self) -> ConfigFlowResult:
+        return self.async_create_entry(title=NAME, data={}, options=self.values)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return UtilityBillAssistantOptionsFlow()
+
+
+class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
+    """Change the settings: the same steps, with what's set filled in. Saving recounts from the start."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        self.values = dict(self.config_entry.options)
+        self.found = "your current settings"
+        return await self.async_step_prices()
+
+    def _finish(self) -> ConfigFlowResult:
+        return self.async_create_entry(data=self.values)

@@ -1,0 +1,89 @@
+"""Reading what Home Assistant's recorder kept: statistics for energy and prices, state history for daily rates.
+
+Every call runs in the recorder's executor (never file or database work on the event loop).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.components.recorder import get_instance, history
+from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.const import UnitOfEnergy
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+PERIOD_LENGTH = {"5minute": timedelta(minutes=5), "hour": timedelta(hours=1)}
+
+
+async def async_statistics(
+    hass: HomeAssistant, start: datetime, end: datetime, ids: Iterable[str], period: str
+) -> dict[str, dict[float, dict[str, Any]]]:
+    """Rows for each statistic from `start` to `end`, keyed by the row's start (a UTC timestamp). Energy in kWh."""
+    wanted = {i for i in ids if i}
+    if not wanted:
+        return {}
+    rows = await get_instance(hass).async_add_executor_job(
+        statistics_during_period,
+        hass,
+        start,
+        end,
+        wanted,
+        period,
+        {"energy": UnitOfEnergy.KILO_WATT_HOUR},
+        {"change", "mean"},
+    )
+    return {sid: {_ts(row["start"]): row for row in sid_rows} for sid, sid_rows in rows.items()}
+
+
+def _ts(value: float | datetime) -> float:
+    return value.timestamp() if isinstance(value, datetime) else float(value)
+
+
+def _number(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number else None  # NaN
+
+
+async def async_daily_values(hass: HomeAssistant, entity_id: str, first: date, last: date) -> dict[date, float]:
+    """A daily rate sensor's value at the start of each local day from `first` to `last` (the first reading of the
+    day when none came before it). Days the recorder no longer has (it keeps states for about 10 days) are missing:
+    the caller uses the sensor's value now for those."""
+    start = dt_util.start_of_local_day(first)
+    end = dt_util.start_of_local_day(last + timedelta(days=1))
+    changes = await get_instance(hass).async_add_executor_job(
+        lambda: history.state_changes_during_period(hass, start, end, entity_id, include_start_time_state=True)
+    )
+    states = [(s.last_updated, _number(s.state)) for s in changes.get(entity_id, [])]
+    states = [(t, v) for t, v in states if v is not None]
+    out: dict[date, float] = {}
+    day = first
+    while day <= last:
+        midnight = dt_util.start_of_local_day(day)
+        before = [v for t, v in states if t <= midnight]
+        during = [v for t, v in states if midnight < t < midnight + timedelta(days=1)]
+        if before:
+            out[day] = before[-1]
+        elif during:
+            out[day] = during[0]
+        day += timedelta(days=1)
+    return out
+
+
+def state_number(hass: HomeAssistant, entity_id: str | None) -> float | None:
+    """An entity's current numeric state."""
+    if not entity_id or (state := hass.states.get(entity_id)) is None:
+        return None
+    return _number(state.state)
+
+
+def is_running_total(hass: HomeAssistant, entity_id: str | None) -> bool:
+    """A supply charge sensor that counts up ($ so far) rather than showing a rate ($ a day)."""
+    if not entity_id or (state := hass.states.get(entity_id)) is None:
+        return False
+    return state.attributes.get("state_class") in ("total", "total_increasing")

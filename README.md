@@ -15,29 +15,88 @@
 ___
 
 > [!WARNING]
-> **Under development: please don't install this yet.** Utility Bill Assistant is being built. This version
-> sets up nothing yet. Watch or star the repository to hear when the first release is out.
+> **Under development: please don't install this yet.** Utility Bill Assistant is being built and tested. Entities
+> and settings may change between versions. Watch or star the repository to hear when the first release is out.
 
-A Home Assistant custom integration for your utility bills: what this bill is heading for, where the money went,
-and what your solar and battery have saved you.
+A Home Assistant custom integration for your utility bills. The first part is electricity: **what your solar and
+battery have saved you, in dollars, and how far they've paid for themselves**, against the bill you'd have without
+them, on the plan you'd be on without them.
 
-It reads prices from [Energy Tariff Assistant][eta-url] by default: add your plans there, and Utility Bill
-Assistant follows the plan in use. Any other price sensors work too (Amber, a retailer's integration, your own
-templates).
+It reads prices from [Energy Tariff Assistant][eta-url] by default (add your plans there and it follows the plan in
+use), or any other price sensors (Amber, a retailer's integration, your own templates).
 
-## Planned
+## What it works out
 
-- **Bill dashboard:** this bill so far and its estimate, the last bill, and what each part cost (usage by period,
-  supply charges, demand, feed-in).
-- **Solar and battery savings:** compares your bill with the one you'd have without them, using your home's
-  consumption and the plan you'd be on without them (often a different plan: add it in Energy Tariff Assistant
-  and pick it here).
-- Later: gas, then water.
+Every 5 minutes it reads what Home Assistant recorded: grid import and export, solar, battery charge and discharge,
+and the prices in force. The home's own use is what came in less what went out. That home is then priced three
+ways:
+
+| | How it's priced |
+|---|---|
+| **Bill** | Your grid import and export as metered, at your plan, plus its supply charge |
+| **Bill Without Battery** | The same solar, no battery: solar covers the home first, the rest is exported |
+| **Bill Without Solar or Battery** | Everything from the grid, on the plan you'd be on without them (pick it from your Energy Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
+
+From those: **Battery Saving** (without battery less actual), **Solar Saving** (without either less without
+battery) and **Total Saving** (they add up). A battery charged dear and used cheap shows as a negative saving: that's
+real, and worth knowing.
+
+**Payback**: give each installation's cost and install date and you get the share of its cost its savings have
+covered, what's left, its average daily saving over the last year, and the projected paid-off date. If it went in
+before Home Assistant's history starts, add what it saved before then.
+
+## Setting it up
+
+**Settings** > **Devices & services** > **Add integration** > **Utility Bill Assistant**. Every step is filled in
+from what's there already:
+
+1. **Prices**: Energy Tariff Assistant's Grid - Import Price, Grid - Export Price and Supply Charge - Lifetime when
+   it's installed; otherwise pick your price sensors, and a supply charge sensor or a daily figure.
+2. **Energy sensors**: suggested from the Energy dashboard. Several of each are fine (two inverters, two batteries).
+3. **Without solar or a battery**: the plan you'd be on. Add it in Energy Tariff Assistant to pick it here, or pick
+   other price sensors, or keep your current plan.
+4. **Your installations**: costs, install dates, savings before Home Assistant's history.
+
+It then counts back through Home Assistant's history from the earliest install date (or a year back, or the date you
+give), hour by hour, then carries on every 5 minutes. Changing a setting recounts everything; so does the
+**Recalculate** action (`utility_bill_assistant.recalculate`).
+
+## The sensors
+
+All on the **Utility Bill Assistant - Electricity** device, each **Today**, **This Month** and **Lifetime** (since
+counting began):
+
+| Sensor | Entity ID |
+|---|---|
+| Electricity Bill | `sensor.uba_electricity_bill_actual_today` / `_month` / `_lifetime` |
+| Electricity Bill Without Battery | `sensor.uba_electricity_bill_without_battery_*` |
+| Electricity Bill Without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
+| Electricity Solar Saving | `sensor.uba_electricity_saving_solar_*` |
+| Electricity Battery Saving | `sensor.uba_electricity_saving_battery_*` |
+| Electricity Total Saving | `sensor.uba_electricity_saving_total_*` |
+| Electricity Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
+
+The Bill sensors' attributes give the kWh behind them (home, grid, solar, battery), the energy cost and supply
+charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
+(`meter_mismatch_kwh`).
+
+## What the figures can't know
+
+- **History older than about 10 days is hourly.** Solar that covered the home in one half of an hour and was exported
+  in the other counts as having covered it, so backfilled hours slightly favour solar (and the battery a little
+  less). From the last week on it's 5-minute.
+- **Prices are the rate the price sensors showed.** Tiered rates, caps on feed-in and demand charges are priced as
+  your actual usage was, not as the "without" usage would have been. Supply charges are exact.
+- **A supply charge rate sensor's history** (Energy Tariff Assistant's plan Supply Charge sensors) is kept for about
+  10 days; older days use today's figure.
+- **Export limits** aren't known: "without battery" assumes all spare solar could be exported.
 
 ## Credits
 
-- Ideas from [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) and
-  [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (both MIT). Any code adapted from them is
+- The approach to solar and battery savings and payback draws on
+  [consultingtedds/ha-home-energy-advisor](https://github.com/consultingtedds/ha-home-energy-advisor),
+  [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) and
+  [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (all MIT). Any code adapted from them is
   credited where it's used.
 - Tariff plans and prices: [Energy Tariff Assistant][eta-url].
 

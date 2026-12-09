@@ -1,0 +1,356 @@
+"""Counting: reads the recorder's statistics interval by interval into the day ledger, live and backfilled.
+
+Live, every 5 minutes, it reads 5-minute statistics up to `SETTLE` before now (they're compiled just after each 5
+minutes). Further back than `SHORT_TERM_DAYS` it reads hourly ones (Home Assistant keeps 5-minute statistics for
+about 10 days, hourly ones for good). The ledger, where it got to and the last price seen are saved, so a restart
+carries on from there; a change of settings recounts from the start, as history allows.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from . import recorded
+from .const import (
+    ALT_SAME,
+    ALT_SENSORS,
+    BACKFILL_CHUNK,
+    CONF_ALT_IMPORT_PRICE,
+    CONF_ALT_PLAN,
+    CONF_ALT_SUPPLY,
+    CONF_ALT_SUPPLY_FIXED,
+    CONF_BATTERY_COST,
+    CONF_BATTERY_INSTALLED,
+    CONF_BATTERY_SAVED_BEFORE,
+    CONF_CHARGE,
+    CONF_COUNT_FROM,
+    CONF_DISCHARGE,
+    CONF_EXPORT_PRICE,
+    CONF_GRID_IN,
+    CONF_GRID_OUT,
+    CONF_IMPORT_PRICE,
+    CONF_SOLAR,
+    CONF_SOLAR_COST,
+    CONF_SOLAR_INSTALLED,
+    CONF_SOLAR_SAVED_BEFORE,
+    CONF_SUPPLY,
+    CONF_SUPPLY_FIXED,
+    DEFAULT_HISTORY_DAYS,
+    DOMAIN,
+    SAVE_DELAY,
+    SETTLE,
+    SHORT_TERM_DAYS,
+    STORAGE_VERSION,
+    UPDATE_INTERVAL,
+)
+from .engine.savings import Interval, Ledger, Payback, payback
+from .sources import eta_plan_sensors
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _date(value: Any) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def _float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@dataclass
+class Settings:
+    """An entry's options, with Energy Tariff Assistant's plan resolved to its sensors."""
+
+    grid_in: list[str] = field(default_factory=list)
+    grid_out: list[str] = field(default_factory=list)
+    solar: list[str] = field(default_factory=list)
+    charge: list[str] = field(default_factory=list)
+    discharge: list[str] = field(default_factory=list)
+    import_price: str | None = None
+    export_price: str | None = None
+    supply: str | None = None
+    supply_fixed: float = 0.0
+    #: The plan without solar or battery: same as the plan in use, or its own price and supply charge
+    alt_same: bool = True
+    alt_import_price: str | None = None
+    alt_supply: str | None = None
+    alt_supply_fixed: float = 0.0
+    solar_cost: float = 0.0
+    solar_installed: date | None = None
+    solar_saved_before: float = 0.0
+    battery_cost: float = 0.0
+    battery_installed: date | None = None
+    battery_saved_before: float = 0.0
+    count_from: date | None = None
+
+    @classmethod
+    def from_options(cls, hass: HomeAssistant, options: dict[str, Any]) -> Settings:
+        s = cls(
+            grid_in=list(options.get(CONF_GRID_IN) or []),
+            grid_out=list(options.get(CONF_GRID_OUT) or []),
+            solar=list(options.get(CONF_SOLAR) or []),
+            charge=list(options.get(CONF_CHARGE) or []),
+            discharge=list(options.get(CONF_DISCHARGE) or []),
+            import_price=options.get(CONF_IMPORT_PRICE) or None,
+            export_price=options.get(CONF_EXPORT_PRICE) or None,
+            supply=options.get(CONF_SUPPLY) or None,
+            supply_fixed=_float(options.get(CONF_SUPPLY_FIXED)),
+            solar_cost=_float(options.get(CONF_SOLAR_COST)),
+            solar_installed=_date(options.get(CONF_SOLAR_INSTALLED)),
+            solar_saved_before=_float(options.get(CONF_SOLAR_SAVED_BEFORE)),
+            battery_cost=_float(options.get(CONF_BATTERY_COST)),
+            battery_installed=_date(options.get(CONF_BATTERY_INSTALLED)),
+            battery_saved_before=_float(options.get(CONF_BATTERY_SAVED_BEFORE)),
+            count_from=_date(options.get(CONF_COUNT_FROM)),
+        )
+        alt = options.get(CONF_ALT_PLAN) or ALT_SAME
+        if alt == ALT_SENSORS:
+            s.alt_same = False
+            s.alt_import_price = options.get(CONF_ALT_IMPORT_PRICE) or None
+            s.alt_supply = options.get(CONF_ALT_SUPPLY) or None
+            s.alt_supply_fixed = _float(options.get(CONF_ALT_SUPPLY_FIXED))
+        elif alt != ALT_SAME:
+            sensors = eta_plan_sensors(hass, alt)
+            s.alt_same = False
+            s.alt_import_price = sensors["import_price"]
+            s.alt_supply = sensors["supply"]
+        return s
+
+    def start(self, today: date) -> date:
+        """The first day counted: the count-from date, else the earliest install date, else a year back."""
+        if self.count_from:
+            return self.count_from
+        installs = [d for d in (self.solar_installed, self.battery_installed) if d]
+        return min(installs) if installs else today - timedelta(days=DEFAULT_HISTORY_DAYS)
+
+    def signature(self) -> str:
+        """Changes when anything that changes the figures changes (then everything is recounted)."""
+        keys = {k: v for k, v in self.__dict__.items() if not k.endswith(("_cost", "_saved_before"))}
+        return hashlib.sha256(json.dumps(keys, default=str, sort_keys=True).encode()).hexdigest()[:16]
+
+
+class Runtime:
+    """One Utility Bill Assistant entry's electricity count."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.settings = Settings.from_options(hass, dict(entry.options))
+        self.ledger = Ledger()
+        #: Where counting got to (UTC); None = not started
+        self.pointer: datetime | None = None
+        #: The last price each sensor showed, for intervals it recorded none
+        self.last_price: dict[str, float] = {}
+        #: Days whose daily supply charge (a rate or fixed figure) has been added
+        self.supply_days: set[str] = set()
+        #: The day counting started
+        self.started: date | None = None
+        self.backfilling = False
+        self._lock = asyncio.Lock()
+        self._listeners: list[Callable[[], None]] = []
+        self._unsub: CALLBACK_TYPE | None = None
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+
+    # Lifecycle
+    async def async_start(self) -> None:
+        saved = await self._store.async_load() or {}
+        if saved.get("signature") == self.settings.signature():
+            self.ledger = Ledger.from_dict(saved.get("ledger", {}))
+            self.pointer = dt_util.parse_datetime(saved["pointer"]) if saved.get("pointer") else None
+            self.last_price = dict(saved.get("prices", {}))
+            self.supply_days = set(saved.get("supply_days", []))
+            self.started = _date(saved.get("started"))
+        else:
+            self._reset()
+        self._unsub = async_track_time_interval(self.hass, self._async_tick, UPDATE_INTERVAL)
+        self.entry.async_create_background_task(self.hass, self.async_run(), f"{DOMAIN} count")
+
+    async def async_stop(self) -> None:
+        if self._unsub:
+            self._unsub()
+            self._unsub = None
+        await self._store.async_save(self._data())
+
+    def _reset(self) -> None:
+        self.ledger = Ledger()
+        self.last_price = {}
+        self.supply_days = set()
+        self.started = self.settings.start(dt_util.now().date())
+        # Hour-aligned, as the statistics are
+        self.pointer = dt_util.start_of_local_day(self.started).astimezone(dt_util.UTC).replace(minute=0)
+
+    async def async_rebuild(self) -> None:
+        """Count everything again from the start (the `recalculate` action)."""
+        async with self._lock:
+            self._reset()
+        await self.async_run()
+
+    @callback
+    def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(update)
+        return lambda: self._listeners.remove(update)
+
+    async def _async_tick(self, _now: datetime) -> None:
+        await self.async_run()
+
+    # Counting
+    async def async_run(self) -> None:
+        """Count from the pointer to `SETTLE` before now: hourly statistics while far behind, then 5-minute."""
+        if self._lock.locked():
+            return
+        async with self._lock:
+            now = dt_util.utcnow()
+            end = _floor(now - SETTLE, timedelta(minutes=5))
+            hourly_end = _floor(now - timedelta(days=SHORT_TERM_DAYS), timedelta(hours=1))
+            if self.pointer is None:
+                self._reset()
+            assert self.pointer is not None  # noqa: S101 - set by _reset
+            self.backfilling = self.pointer < hourly_end
+            try:
+                while self.pointer < hourly_end:
+                    chunk_end = min(self.pointer + BACKFILL_CHUNK, hourly_end)
+                    await self._count(_floor(self.pointer, timedelta(hours=1)), chunk_end, "hour")
+                    self._changed()
+                if self.pointer < end:
+                    await self._count(self.pointer, end, "5minute")
+            finally:
+                self.backfilling = False
+            self._store.async_delay_save(self._data, SAVE_DELAY)
+            self._changed()
+
+    async def _count(self, start: datetime, end: datetime, period: str) -> None:
+        s = self.settings
+        step = recorded.PERIOD_LENGTH[period]
+        supply_total = s.supply if recorded.is_running_total(self.hass, s.supply) else None
+        prices = [p for p in (s.import_price, s.export_price, s.alt_import_price) if p]
+        ids = [*s.grid_in, *s.grid_out, *s.solar, *s.charge, *s.discharge, *prices]
+        if supply_total:
+            ids.append(supply_total)
+        rows = await recorded.async_statistics(self.hass, start, end, ids, period)
+        rates = await self._daily_rates(start, end, actual=supply_total is None)
+
+        def change(keys: list[str], ts: float) -> float:
+            return sum(max(0.0, (rows.get(k, {}).get(ts) or {}).get("change") or 0.0) for k in keys)
+
+        def price(key: str | None, ts: float) -> float | None:
+            if not key:
+                return None
+            mean = (rows.get(key, {}).get(ts) or {}).get("mean")
+            if mean is not None:
+                self.last_price[key] = float(mean)
+            return self.last_price.get(key)
+
+        t = start
+        while t < end:
+            ts = t.timestamp()
+            local_day = dt_util.as_local(t).date()
+            day = self.ledger.day(local_day)
+            import_price = price(s.import_price, ts)
+            day.add(
+                Interval(
+                    grid_in=change(s.grid_in, ts),
+                    grid_out=change(s.grid_out, ts),
+                    solar=change(s.solar, ts),
+                    charge=change(s.charge, ts),
+                    discharge=change(s.discharge, ts),
+                    import_price=import_price,
+                    export_price=price(s.export_price, ts),
+                    alt_import_price=None if s.alt_same else price(s.alt_import_price, ts),
+                )
+            )
+            if supply_total:
+                running = change([supply_total], ts)
+                day.supply_actual += running
+                if s.alt_same:
+                    day.supply_alt += running
+            key = local_day.isoformat()
+            if key not in self.supply_days:
+                self.supply_days.add(key)
+                actual, alt = rates.get(local_day, (0.0, 0.0))
+                day.supply_actual += actual
+                day.supply_alt += actual if s.alt_same else alt
+            t += step
+        self.pointer = end
+
+    async def _daily_rates(self, start: datetime, end: datetime, actual: bool) -> dict[date, tuple[float, float]]:
+        """Each day's supply charge (plan in use, plan without solar or battery) where it's a rate or a fixed figure:
+        the sensor's value at the start of the day, as recorded, else its value now, else the fixed figure."""
+        s = self.settings
+        first, last = dt_util.as_local(start).date(), dt_util.as_local(end).date()
+
+        async def values(entity: str | None, fixed: float) -> dict[date, float]:
+            now = recorded.state_number(self.hass, entity)
+            recorded_days = await recorded.async_daily_values(self.hass, entity, first, last) if entity else {}
+            out: dict[date, float] = {}
+            day = first
+            while day <= last:
+                out[day] = recorded_days.get(day, now if now is not None else fixed)
+                day += timedelta(days=1)
+            return out
+
+        actual_days = await values(s.supply, s.supply_fixed) if actual else {}
+        alt_days = await values(s.alt_supply, s.alt_supply_fixed) if not s.alt_same else {}
+        days = set(actual_days) | set(alt_days)
+        return {d: (actual_days.get(d, 0.0), alt_days.get(d, 0.0)) for d in days}
+
+    def _data(self) -> dict[str, Any]:
+        return {
+            "signature": self.settings.signature(),
+            "ledger": self.ledger.as_dict(),
+            "pointer": self.pointer.isoformat() if self.pointer else None,
+            "prices": self.last_price,
+            "supply_days": sorted(self.supply_days),
+            "started": self.started.isoformat() if self.started else None,
+        }
+
+    @callback
+    def _changed(self) -> None:
+        for update in list(self._listeners):
+            update()
+
+    # Figures
+    def paybacks(self) -> dict[str, Payback]:
+        s = self.settings
+        today = dt_util.now().date()
+        installs = [d for d in (s.solar_installed, s.battery_installed) if d]
+        return {
+            "solar": payback(self.ledger, "solar", s.solar_cost, s.solar_installed, today, s.solar_saved_before),
+            "battery": payback(
+                self.ledger, "battery", s.battery_cost, s.battery_installed, today, s.battery_saved_before
+            ),
+            "total": payback(
+                self.ledger,
+                "total",
+                s.solar_cost + s.battery_cost,
+                min(installs) if installs else None,
+                today,
+                s.solar_saved_before + s.battery_saved_before,
+            ),
+        }
+
+
+def _floor(moment: datetime, step: timedelta) -> datetime:
+    """`moment` rounded down to a whole `step` in UTC (statistics are aligned to UTC hours and 5 minutes)."""
+    epoch = datetime(2000, 1, 1, tzinfo=dt_util.UTC)
+    return epoch + ((moment.astimezone(dt_util.UTC) - epoch) // step) * step

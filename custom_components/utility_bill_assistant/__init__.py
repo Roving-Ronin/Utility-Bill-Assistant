@@ -1,20 +1,54 @@
-"""Utility Bill Assistant: utility bills, savings and insight in Home Assistant.
+"""Utility Bill Assistant: what your bill would be without solar and a battery, what they saved, and their payback.
 
-Skeleton: the entry sets up nothing yet. The bill dashboard and the solar and battery
-savings come next (CLAUDE-TODO.md).
+Electricity first; bills are kept per utility so gas and water can follow once Energy Tariff Assistant has their
+plans.
 """
 
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .const import DOMAIN, SERVICE_RECALCULATE
+from .runtime import Runtime
+
+PLATFORMS = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type UbaConfigEntry = ConfigEntry[Runtime]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Utility Bill Assistant from a config entry."""
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions."""
+
+    async def recalculate(call: ServiceCall) -> None:
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            entry.async_create_background_task(hass, entry.runtime_data.async_rebuild(), f"{DOMAIN} recalculate")
+
+    hass.services.async_register(DOMAIN, SERVICE_RECALCULATE, recalculate)
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
+async def async_setup_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> bool:
+    """Set up from a config entry: start counting, then the sensors."""
+    runtime = Runtime(hass, entry)
+    entry.runtime_data = runtime
+    await runtime.async_start()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: UbaConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> bool:
+    """Unload a config entry, saving where counting got to."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_stop()
+    return unloaded
