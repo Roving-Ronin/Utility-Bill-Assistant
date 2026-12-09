@@ -107,7 +107,10 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
 - **Your bills**: enter each bill in the integration's options (**Configure** > **Add a bill from your retailer**),
   with the **Add a bill** action (`utility_bill_assistant.add_invoice`), or many at once from a spreadsheet saved as
   CSV in your config folder (**Import from CSV**, `import_csv`: columns `type` (bill or instalment), `start`,
-  `end`, `amount`, `import_kwh`, `export_kwh`, `note`, `due`). It's checked against what the meters recorded for exactly its days, and a bill 10 % or
+  `end`, `amount`, `import_kwh`, `export_kwh`, `note`, `due`). Or let an AI read it: upload a photo or PDF of the
+  bill in **Media**, then run **Read a bill with AI** (`read_bill`) with any AI Task entity (OpenAI, Google,
+  Ollama...): it returns the period, total and kWh it read, and adds the bill if you tick **Add it**. Check what it
+  read: an AI can misread a bill. It's checked against what the meters recorded for exactly its days, and a bill 10 % or
   more off raises a notification. **Instalments** (`add_instalment`, `instalment_paid`): the next one is a sensor,
   with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
   your config folder.

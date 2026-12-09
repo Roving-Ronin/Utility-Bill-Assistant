@@ -138,6 +138,61 @@ def parse_rows(text: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], l
     return bills, instalments, skipped
 
 
+READ_BILL = vol.Schema(
+    {
+        vol.Optional("entity_id"): cv.entity_id,
+        vol.Required("bill"): dict,
+        vol.Optional("add", default=False): cv.boolean,
+    }
+)
+#: What the AI is asked to read off the bill (Home Assistant's AI Task structure)
+BILL_STRUCTURE = {
+    "start": {"description": "First day the bill covers (the period start, not the issue date)", "required": True,
+              "selector": {"date": {}}},
+    "end": {"description": "Last day the bill covers", "required": True, "selector": {"date": {}}},
+    "amount": {"description": "Total for the period including GST, before any discount for paying on time; "
+               "negative for a credit", "required": True, "selector": {"number": {"mode": "box", "step": 0.01}}},
+    "import_kwh": {"description": "Electricity bought from the grid in the period (kWh), all rates added up",
+                   "selector": {"number": {"mode": "box", "step": 0.001}}},
+    "export_kwh": {"description": "Solar exported to the grid (kWh), all feed-in lines added up",
+                   "selector": {"number": {"mode": "box", "step": 0.001}}},
+    "retailer": {"description": "The retailer's name", "selector": {"text": {}}},
+    "estimated_read": {"description": "True when the bill says a reading was estimated", "selector": {"boolean": {}}},
+}
+BILL_INSTRUCTIONS = (
+    "This is an Australian electricity bill. Read the billing period, the total charges for the period (GST "
+    "included), the kWh bought from the grid and the kWh of solar exported. Use the period's dates, not the issue or "
+    "due date. Leave out anything the bill doesn't show; never guess a figure."
+)
+
+
+async def read_bill(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
+    """Read a bill (a photo or PDF, as a media item) with an AI Task entity; add it when asked. The figures are the
+    AI's reading of the bill: check them (they're returned, and the bill can be removed)."""
+    call: dict[str, Any] = {
+        "task_name": "Read an electricity bill",
+        "instructions": BILL_INSTRUCTIONS,
+        "structure": BILL_STRUCTURE,
+        "attachments": [data["bill"]],
+    }
+    if data.get("entity_id"):
+        call["entity_id"] = data["entity_id"]
+    if not hass.services.has_service("ai_task", "generate_data"):
+        raise ServiceValidationError("Reading a bill needs an AI Task entity (Settings > Devices & services)")
+    reply = await hass.services.async_call("ai_task", "generate_data", call, blocking=True, return_response=True)
+    read = dict((reply or {}).get("data") or {})
+    out: dict[str, Any] = {"read": read}
+    try:
+        bill = ADD_INVOICE({k: v for k, v in read.items() if k in ("start", "end", "amount", "import_kwh", "export_kwh")
+                            and v not in (None, "")} | {"note": f"read by AI{' (estimated read)' if read.get('estimated_read') else ''}"})
+    except vol.Invalid as err:
+        out["error"] = f"The bill couldn't be read fully: {err}"
+        return out
+    if data.get("add"):
+        out["added"] = add_invoice(hass, _runtime(hass), bill)
+    return out
+
+
 def _runtime(hass: HomeAssistant) -> Runtime:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
@@ -225,6 +280,10 @@ def async_register(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, "add_instalment", add_instalment_action, ADD_INSTALMENT, SupportsResponse.OPTIONAL
     )
+    async def read_bill_action(call: ServiceCall) -> ServiceResponse:
+        return await read_bill(hass, dict(call.data))
+
+    hass.services.async_register(DOMAIN, "read_bill", read_bill_action, READ_BILL, SupportsResponse.ONLY)
     hass.services.async_register(
         DOMAIN, "import_csv", import_csv, vol.Schema({vol.Required("file"): cv.string}), SupportsResponse.OPTIONAL
     )

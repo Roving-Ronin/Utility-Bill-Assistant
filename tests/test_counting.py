@@ -318,3 +318,25 @@ async def test_an_ev_instead_of_petrol(hass: HomeAssistant, setup) -> None:
     assert pb.attributes["kwh"] == pytest.approx(10.0)
     assert pb.attributes["saved"] == pytest.approx(10 * (0.91 - 0.5))
     assert float(pb.state) == pytest.approx(100 * 4.1 / 20)
+
+
+async def test_read_a_bill_with_ai(hass: HomeAssistant, setup) -> None:
+    """The AI Task's reading becomes a bill (an AI Task entity stands in: a real service with a fixed answer)."""
+    from homeassistant.core import SupportsResponse
+
+    await setup()
+    asked = {}
+
+    async def generate(call):
+        asked.update(call.data)
+        return {"data": {"start": "2026-12-01", "end": "2026-12-10", "amount": 12.5, "import_kwh": 0,
+                         "retailer": "CovaU", "estimated_read": True}}
+
+    hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
+    bill = {"media_content_id": "media-source://media_source/local/bill.pdf", "media_content_type": "application/pdf"}
+    out = await hass.services.async_call(DOMAIN, "read_bill", {"bill": bill, "add": True}, blocking=True,
+                                         return_response=True)
+    assert asked["attachments"] == [bill]
+    assert out["read"]["retailer"] == "CovaU"
+    assert out["added"]["counted"] == pytest.approx(12.0)
+    assert out["added"]["note"] == "read by AI (estimated read)"

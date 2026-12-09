@@ -41,8 +41,9 @@ tests it on a live Home Assistant:
 **Status (2026-12-10):** built: bill periods, This bill (estimate, last bill), Plan (ETA's plans), Efficiency,
 Best time, Tariff history, Save money, Year forecast, bills entered vs meters, instalments with reminders, CSV
 export, notifications, CSV import, bill and instalment forms in the options menu. Not yet:
-- **AI bill reading** (Utility Costs: a photo or PDF read by an `ai_task` entity into the form). Needs a way to
-  upload the file (a panel or media source) and HA's `ai_task.generate_data` with an attachment.
+- AI bill reading is built (`read_bill`: a Media item to HA's `ai_task.generate_data`, structure in
+  `invoices.BILL_STRUCTURE`). Test it with real bills from AU retailers (period vs issue date, credits, GST) and
+  tune `BILL_INSTRUCTIONS`.
 - Investments: Utility Costs' heat pump simulation (moving gas heating to heat pumps by outdoor temperature
   and SCOP, before they're installed) isn't done; built investments count measured kWh only.
 - **Gas and water** bills: wait on Energy Tariff Assistant's gas plans, then water.

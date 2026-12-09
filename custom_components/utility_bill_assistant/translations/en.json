@@ -327,6 +327,24 @@
           "description": "The file's path inside the config folder, e.g. bills.csv."
         }
       }
+    },
+    "read_bill": {
+      "name": "Read a bill with AI",
+      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns the period, total and kWh it found. With Add ticked, the bill is added and checked against your meters. Check what it read: an AI can misread.",
+      "fields": {
+        "bill": {
+          "name": "Bill",
+          "description": "The photo or PDF of the bill (upload it in Media first)."
+        },
+        "entity_id": {
+          "name": "AI Task entity",
+          "description": "Which AI reads it; the default AI Task entity if empty."
+        },
+        "add": {
+          "name": "Add it",
+          "description": "Add the bill once it's read."
+        }
+      }
     }
   }
 }

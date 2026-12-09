@@ -83,3 +83,21 @@ import_csv:
       required: true
       selector:
         text:
+read_bill:
+  fields:
+    bill:
+      required: true
+      selector:
+        media:
+          accept:
+            - image/*
+            - application/pdf
+    entity_id:
+      selector:
+        entity:
+          filter:
+            domain: ai_task
+    add:
+      default: false
+      selector:
+        boolean:

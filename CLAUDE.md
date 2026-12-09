@@ -29,7 +29,7 @@ price sensors the user picks.
 | `engine/savings.py` | **The maths**: `Interval` (one interval's kWh and prices; `home`, `without_battery`), `Day` (a local day's totals, the bill three ways, the savings), `Ledger` (days by ISO date), `payback`. Pure |
 | `engine/billing.py` | `BillCycle`: monthly on a day (clamped), every N days from an anchor, meter reads; hand starts win. Pure |
 | `engine/windows.py` | `cheapest` / `now_window`: the cheapest stretch of a length in a price forecast (half-hour starts). Pure |
-| `invoices.py` | Bills entered (`add_invoice` …, checked against the ledger for exactly their days, `check`), instalments and reminders, `export_csv`, notifications. After Utility Costs (MIT, credited) |
+| `invoices.py` | Bills entered (`add_invoice`, `import_csv`, `read_bill` via HA's AI Task, the options forms …, checked against the ledger for exactly their days, `check`), instalments and reminders, `export_csv`, notifications. After Utility Costs (MIT, credited) |
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
 | `runtime.py` | `Settings` (options + Energy Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |

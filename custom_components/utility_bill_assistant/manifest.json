@@ -2,10 +2,12 @@
   "domain": "utility_bill_assistant",
   "name": "Utility Bill Assistant",
   "after_dependencies": [
+    "ai_task",
     "energy",
     "frontend",
     "http",
-    "lovelace"
+    "lovelace",
+    "media_source"
   ],
   "codeowners": [
     "@Roving-Ronin"
