@@ -72,7 +72,7 @@ Tests never touch the network.
   Energy roles must be running totals (device class energy, total / total_increasing, Wh-GWh); export limit a
   power (W, kW, MW). Grid roles and the export limit need exactly one match in a system (two Fronius meters: none).
   The Energy dashboard wins; known systems fill only the roles it leaves empty. A role can name a domain
-  (`{"unique_id": …, "domain": "sensor"}`) where two share a unique ID (FoxESS). `solar_is_inverter_output`
+  (`{"unique_id": …, "domain": "sensor"}`) where two share a unique ID (FoxESS), `"text": true` for a text limit (`recorded._kw`: 'Unlimited' = inf, 'Limited to <n>W', 'Zero Power' = 0; Huawei without an EMMA). A role comes from the first part (`roles`, then `also`) that has it. `solar_is_inverter_output`
   (Huawei) ticks `solar_includes_battery`: solar = it + charge - discharge, in `Runtime._count`. Every system gets
   example unique IDs in `test_known_system_patterns_match_real_unique_ids`.
 - **Export limit** caps only "without battery" (the actual export is metered). It's read from state history

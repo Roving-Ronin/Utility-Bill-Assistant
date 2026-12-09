@@ -71,7 +71,7 @@ from what's there already:
 | Tesla Powerwall | ✓ | ✓ | ✓ | |
 | Fronius | ✓ | ✓ | | |
 | Sungrow ([mkaiser Modbus package](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant)) | ✓ | ✓ | ✓ | Export power limit |
-| Huawei Solar | ✓ | ✓ ¹ | ✓ | EMMA Maximum feed grid power |
+| Huawei Solar | ✓ | ✓ ¹ | ✓ | EMMA Maximum feed grid power; without an EMMA, the inverter's Active power control (enable it first) |
 | Solarman (Deye and others; both integrations) | ✓ | ✓ | ✓ | Grid Max Export power (Deye three-phase) |
 | FoxESS Modbus | ✓ | ✓ | ✓ | Export Power Limit |
 | AlphaESS | ² | ✓ | ✓ | |

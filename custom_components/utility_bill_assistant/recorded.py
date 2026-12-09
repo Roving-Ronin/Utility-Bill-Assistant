@@ -5,6 +5,8 @@ Every call runs in the recorder's executor (never file or database work on the e
 
 from __future__ import annotations
 
+import math
+import re
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -76,12 +78,25 @@ async def async_daily_values(hass: HomeAssistant, entity_id: str, first: date, l
 
 
 POWER_TO_KW = {"W": 0.001, "kW": 1.0, "MW": 1000.0}
+#: A limit shown as text (Huawei's active power control): "Unlimited", "Limited to 5000W", "Zero Power". A
+#: percentage of the inverter's rating can't be turned into kW here.
+LIMITED_TO = re.compile(r"limited to\s*([\d.]+)\s*(w|kw)\b", re.IGNORECASE)
 
 
 def _kw(state: Any) -> float | None:
+    """A power reading in kW. A text limit: 'Unlimited' is no limit (infinite), 'Zero Power' 0."""
     value = _number(state.state)
+    if value is None:
+        text = str(state.state).strip().lower()
+        if text == "unlimited":
+            return math.inf
+        if text == "zero power":
+            return 0.0
+        if match := LIMITED_TO.search(text):
+            return float(match.group(1)) * (0.001 if match.group(2) == "w" else 1.0)
+        return None
     factor = POWER_TO_KW.get(state.attributes.get("unit_of_measurement", "kW"))
-    return None if value is None or factor is None else value * factor
+    return None if factor is None else value * factor
 
 
 async def async_power_history(

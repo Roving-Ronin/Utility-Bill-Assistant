@@ -166,7 +166,8 @@ EXAMPLES = {
         "export_limit": "sg_export_power_limit"}),
     "Huawei Solar": ("huawei_solar", {
         "grid_in": "HV2150000001_grid_accumulated_energy", "solar": "HV2150000001_accumulated_yield_energy",
-        "battery_discharge": "HV2150000002_storage_total_discharge"}),
+        "battery_discharge": "HV2150000002_storage_total_discharge",
+        "export_limit": "HV2150000001_active_power_control_mode"}),
     "Solarman (Deye and others, davidrapan/ha-solarman)": ("solarman", {
         "grid_in": "01j9abc_total_energy_import_sensor", "solar": "01j9abc_total_production_sensor",
         "export_limit": "01j9abc_grid_max_export_power_number"}),
@@ -200,7 +201,8 @@ async def test_known_system_patterns_match_real_unique_ids() -> None:
         system = systems[name]
         assert system["platform"] == platform
         for role, unique_id in roles.items():
-            assert re.fullmatch(_spec(system["roles"][role])[0], unique_id), (name, role, unique_id)
+            specs = [system["roles"].get(role), *(a["roles"].get(role) for a in system.get("also", []))]
+            assert any(sp and re.fullmatch(_spec(sp)[0], unique_id) for sp in specs), (name, role, unique_id)
     for name, roles in NOT.items():
         for role, unique_id in roles.items():
             assert not re.fullmatch(_spec(systems[name]["roles"][role])[0], unique_id), (name, role, unique_id)
@@ -230,3 +232,24 @@ async def test_foxess_export_limit_takes_the_sensor(hass: HomeAssistant) -> None
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"grid_in": ["sensor.g"]})
     schema = {str(k): k.description for k in result["data_schema"].schema}
     assert schema["export_limit"]["suggested_value"] == sensor
+
+
+async def test_huawei_inverter_limit_as_text(hass: HomeAssistant) -> None:
+    """Without an EMMA, Huawei shows the limit as text on a diagnostic sensor: it's suggested and read."""
+    from custom_components.utility_bill_assistant.recorded import power_now
+
+    reg = er.async_get(hass)
+    ent = reg.async_get_or_create("sensor", "huawei_solar", "HV1_active_power_control_mode").entity_id
+    hass.states.async_set(ent, "Limited to 5000W", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"import_price": "sensor.price"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"grid_in": ["sensor.g"]})
+    schema = {str(k): k.description for k in result["data_schema"].schema}
+    assert schema["export_limit"]["suggested_value"] == ent
+    assert power_now(hass, ent) == 5.0
+    hass.states.async_set(ent, "Zero Power", {})
+    assert power_now(hass, ent) == 0.0
+    hass.states.async_set(ent, "Unlimited", {})
+    assert power_now(hass, ent) == float("inf")
+    hass.states.async_set(ent, "Limited to 60%", {})
+    assert power_now(hass, ent) is None

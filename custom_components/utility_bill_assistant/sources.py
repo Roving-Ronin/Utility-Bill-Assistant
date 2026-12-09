@@ -111,14 +111,14 @@ def load_known_systems() -> list[dict[str, Any]]:
     return json.loads(KNOWN_SYSTEMS.read_text(encoding="utf-8"))["systems"]
 
 
-def _fits(hass: HomeAssistant, entity_id: str, role: str) -> bool:
-    """An energy role needs a running energy total; the export limit a power."""
+def _fits(hass: HomeAssistant, entity_id: str, role: str, text: bool = False) -> bool:
+    """An energy role needs a running energy total; the export limit a power (or a text limit, Huawei)."""
     state = hass.states.get(entity_id)
     if state is None:
         return False
     unit = state.attributes.get("unit_of_measurement")
     if role == CONF_EXPORT_LIMIT:
-        return unit in POWER_UNITS
+        return text or unit in POWER_UNITS
     return (
         state.attributes.get("device_class") == "energy"
         and state.attributes.get("state_class") in ("total", "total_increasing")
@@ -126,11 +126,11 @@ def _fits(hass: HomeAssistant, entity_id: str, role: str) -> bool:
     )
 
 
-def _spec(value: str | dict[str, str]) -> tuple[str, str | None]:
-    """A role's pattern and, where two domains share a unique ID, the domain to take."""
+def _spec(value: str | dict[str, Any]) -> tuple[str, str | None, bool]:
+    """A role's pattern; where two domains share a unique ID, the domain to take; whether it's a text state."""
     if isinstance(value, dict):
-        return value["unique_id"], value.get("domain")
-    return value, None
+        return value["unique_id"], value.get("domain"), bool(value.get("text"))
+    return value, None, False
 
 
 def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
@@ -142,10 +142,12 @@ def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> 
     used: list[str] = []
     for system in systems:
         parts = [{"platform": system["platform"], "roles": system.get("roles", {})}, *system.get("also", [])]
+        # Each role from the first part that has it (Huawei: the EMMA's limit before an inverter's)
         hits: dict[str, list[str]] = {}
         for part in parts:
+            part_hits: dict[str, list[str]] = {}
             for role, value in part["roles"].items():
-                pattern, domain = _spec(value)
+                pattern, domain, text = _spec(value)
                 regex = re.compile(pattern)
                 for entry in registry.entities.values():
                     if (
@@ -153,9 +155,11 @@ def known_system_matches(hass: HomeAssistant, systems: list[dict[str, Any]]) -> 
                         and (domain is None or entry.domain == domain)
                         and not entry.disabled_by
                         and regex.fullmatch(entry.unique_id)
-                        and _fits(hass, entry.entity_id, role)
+                        and _fits(hass, entry.entity_id, role, text)
                     ):
-                        hits.setdefault(role, []).append(entry.entity_id)
+                        part_hits.setdefault(role, []).append(entry.entity_id)
+            for role, ids in part_hits.items():
+                hits.setdefault(role, ids)
         took = False
         for role, ids in hits.items():
             if role in found:

@@ -1,7 +1,7 @@
 {
   "format": "uba_known_systems",
   "version": 1,
-  "description": "Sensors setup suggests when the Energy dashboard doesn't name them, and the grid export limit (the Energy dashboard has none). Each system: the Home Assistant platform that makes the entity, and for each role a pattern its unique ID must match in full (Python regular expression), or {\"unique_id\": pattern, \"domain\": \"sensor\"} where two domains share a unique ID. Energy roles must be running energy totals; export_limit a power (W or kW) sensor or number. \"solar_is_inverter_output\": the solar sensor is the inverter's AC output, battery discharge included and charge left out (solar = it + charge - discharge). Add a system with a PR, giving the source (repository and file) of every unique ID: never guess one.",
+  "description": "Sensors setup suggests when the Energy dashboard doesn't name them, and the grid export limit (the Energy dashboard has none). Each system: the Home Assistant platform that makes the entity, and for each role a pattern its unique ID must match in full (Python regular expression), or {\"unique_id\": pattern, \"domain\": \"sensor\"} where two domains share a unique ID; \"text\": true for a text state read as 'Unlimited', 'Limited to <n>W' or 'Zero Power' (Huawei). Energy roles must be running energy totals; export_limit a power (W or kW) sensor or number. \"solar_is_inverter_output\": the solar sensor is the inverter's AC output, battery discharge included and charge left out (solar = it + charge - discharge). Add a system with a PR, giving the source (repository and file) of every unique ID: never guess one.",
   "systems": [
     {
       "name": "Sigenergy Local Modbus",
@@ -86,7 +86,7 @@
     },
     {
       "name": "Huawei Solar",
-      "source": "https://github.com/wlcrs/huawei_solar: sensor.py (unique ID <serial>_<key>, key = huawei-solar register name: grid_accumulated_energy, grid_exported_energy, accumulated_yield_energy, storage_total_charge, storage_total_discharge), number.py (emma_maximum_feed_grid_power_watt, W, EMMA only). README: the total yield is the inverter's output, battery discharge included and charge left out",
+      "source": "https://github.com/wlcrs/huawei_solar: sensor.py (unique ID <serial>_<key>, key = huawei-solar register name: grid_accumulated_energy, grid_exported_energy, accumulated_yield_energy, storage_total_charge, storage_total_discharge), number.py (emma_maximum_feed_grid_power_watt, W, EMMA only). README: the total yield is the inverter's output, battery discharge included and charge left out; inverters without an EMMA: sensor.py HuaweiSolarActivePowerControlModeEntity (<serial>_active_power_control_mode, diagnostic, disabled by default), a text state: 'Unlimited', 'Limited to <n>W', 'Limited to <n>%', 'Zero Power'",
       "platform": "huawei_solar",
       "solar_is_inverter_output": true,
       "roles": {
@@ -96,7 +96,19 @@
         "battery_charge": ".+_storage_total_charge",
         "battery_discharge": ".+_storage_total_discharge",
         "export_limit": ".+_emma_maximum_feed_grid_power_watt"
-      }
+      },
+      "also": [
+        {
+          "platform": "huawei_solar",
+          "roles": {
+            "export_limit": {
+              "unique_id": ".+_active_power_control_mode",
+              "domain": "sensor",
+              "text": true
+            }
+          }
+        }
+      ]
     },
     {
       "name": "Solarman (Deye and others, davidrapan/ha-solarman)",
