@@ -1,0 +1,43 @@
+name: Download badge
+
+# Daily and on each release: counts downloads of utility_bill_assistant.zip across all releases and publishes the
+# count as shields.io endpoint JSON on the badges branch (the README's downloads badge).
+on:
+  schedule:
+    - cron: "17 3 * * *"  # daily, 03:17 UTC
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  badge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # push the badges branch
+    steps:
+      - name: Count downloads of utility_bill_assistant.zip across all releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          COUNT=$(gh api --paginate "repos/$REPO/releases" \
+            --jq '[.[].assets[] | select(.name == "utility_bill_assistant.zip") | .download_count] | add // 0' \
+            | awk '{ s += $1 } END { print s + 0 }')
+          echo "Downloads: $COUNT"
+          echo "COUNT=$COUNT" >> "$GITHUB_ENV"
+
+      - name: Publish badge data to the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir badge && cd badge
+          git init -q -b badges
+          printf '{"schemaVersion":1,"label":"downloads","message":"%s","color":"blue"}\n' "$COUNT" > downloads.json
+          git add downloads.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Update download badge"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" badges

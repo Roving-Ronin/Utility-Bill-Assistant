@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Utility Bill Assistant",
+        "description": "Adds Utility Bill Assistant. Bills and savings are still being built: this version sets up nothing yet."
+      }
+    },
+    "abort": {
+      "already_configured": "Utility Bill Assistant is already set up."
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "domain": "utility_bill_assistant",
+  "name": "Utility Bill Assistant",
+  "codeowners": [
+    "@Roving-Ronin"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Roving-Ronin/Utility-Bill-Assistant",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Roving-Ronin/Utility-Bill-Assistant/issues",
+  "requirements": [],
+  "version": "0.0.0"
+}

@@ -1,0 +1,12 @@
+---
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, ideas and setup help
+    url: https://github.com/Roving-Ronin/Utility-Bill-Assistant/discussions
+    about: Ask in Discussions. Use an issue only for a bug or a feature request.
+  - name: Utility Bill Assistant documentation
+    url: https://github.com/Roving-Ronin/Utility-Bill-Assistant/blob/main/README.md
+    about: Setup, sensors and what the numbers mean.
+  - name: Tariff plans (Energy Tariff Assistant)
+    url: https://roving-ronin.github.io/energy-tariff-assistant/
+    about: Wrong or missing tariff plans belong in Energy Tariff Assistant's plan library. Confirm or report a plan from its page.
