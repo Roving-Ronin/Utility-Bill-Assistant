@@ -29,6 +29,7 @@ sensors showed for the actual usage.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, timedelta
 
@@ -99,11 +100,15 @@ class Day:
     curtailed_no_battery: float = 0.0
     #: What the actual export earned (in the bill as a credit; shown apart)
     export_earned: float = 0.0
+    #: The home's use in each local hour (kWh), for the always-on use
+    hours: list[float] = field(default_factory=lambda: [0.0] * 24)
 
-    def add(self, iv: Interval) -> None:
-        """Count one interval."""
+    def add(self, iv: Interval, hour: int | None = None) -> None:
+        """Count one interval (`hour`: the local hour it starts in)."""
         home = iv.home
         self.home += home
+        if hour is not None:
+            self.hours[hour] += home
         self.grid_in += iv.grid_in
         self.grid_out += iv.grid_out
         self.solar += iv.solar
@@ -149,15 +154,30 @@ class Day:
 
     def merge(self, other: Day) -> None:
         for f in fields(self):
-            setattr(self, f.name, getattr(self, f.name) + getattr(other, f.name))
+            if f.name == "hours":
+                self.hours = [a + b for a, b in zip(self.hours, other.hours, strict=True)]
+            else:
+                setattr(self, f.name, getattr(self, f.name) + getattr(other, f.name))
 
-    def as_dict(self) -> dict[str, float]:
-        return {k: round(v, 6) for k, v in asdict(self).items()}
+    @property
+    def always_on(self) -> float | None:
+        """The day's quietest hour (kWh in an hour = average kW): what's always on. None with no hour counted."""
+        counted = [h for h in self.hours if h > 0]
+        return min(counted) if len(counted) == 24 else None
+
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {k: round(v, 6) for k, v in asdict(self).items() if k != "hours"}
+        out["hours"] = [round(h, 6) for h in self.hours]
+        return out
 
     @classmethod
-    def from_dict(cls, data: dict[str, float]) -> Day:
-        names = {f.name for f in fields(cls)}
-        return cls(**{k: float(v) for k, v in data.items() if k in names})
+    def from_dict(cls, data: dict[str, Any]) -> Day:
+        names = {f.name for f in fields(cls)} - {"hours"}
+        day = cls(**{k: float(v) for k, v in data.items() if k in names})
+        hours = data.get("hours")
+        if isinstance(hours, list) and len(hours) == 24:
+            day.hours = [float(h) for h in hours]
+        return day
 
 
 @dataclass
@@ -180,11 +200,20 @@ class Ledger:
     def first_day(self) -> date | None:
         return date.fromisoformat(min(self.days)) if self.days else None
 
-    def as_dict(self) -> dict[str, dict[str, float]]:
+    def as_dict(self) -> dict[str, dict[str, Any]]:
         return {k: self.days[k].as_dict() for k in sorted(self.days)}
 
+    def always_on(self, end: date, days: int = 7) -> float | None:
+        """Average of the quietest hour of each full day in the `days` days to `end` (kW)."""
+        values = []
+        for n in range(days):
+            day = self.days.get((end - timedelta(days=n)).isoformat())
+            if day and (v := day.always_on) is not None:
+                values.append(v)
+        return sum(values) / len(values) if values else None
+
     @classmethod
-    def from_dict(cls, data: dict[str, dict[str, float]]) -> Ledger:
+    def from_dict(cls, data: dict[str, dict[str, Any]]) -> Ledger:
         return cls({k: Day.from_dict(v) for k, v in data.items()})
 
 

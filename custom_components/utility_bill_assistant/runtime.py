@@ -288,7 +288,8 @@ class Runtime:
             if s.solar_includes_battery:
                 solar = max(0.0, solar + charge - discharge)
             day.add(
-                Interval(
+                hour=dt_util.as_local(t).hour,
+                iv=Interval(
                     grid_in=change(s.grid_in, ts),
                     grid_out=change(s.grid_out, ts),
                     solar=solar,
@@ -298,7 +299,7 @@ class Runtime:
                     export_price=price(s.export_price, ts),
                     alt_import_price=None if s.alt_same else price(s.alt_import_price, ts),
                     export_cap=None if (kw := limit_at(t)) is None else kw * hours,
-                )
+                ),
             )
             if supply_total:
                 running = change([supply_total], ts)
