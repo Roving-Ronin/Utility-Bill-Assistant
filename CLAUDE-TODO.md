@@ -19,6 +19,9 @@ they're released. Newest decisions win: date each status line.
 
 ### Bill dashboard (first feature)
 **Status (2026-12-10):** agreed with the maintainer; design not started.
+- **Design for every utility from the start** (maintainer 2026-12-10): ETA will add gas plans, then water, so
+  bills, price sources and entities are keyed by utility (`electricity`, `gas`, `water`), with electricity the
+  only one built first. Nothing electricity-only (kWh, feed-in, demand) goes into the shared bill model.
 - Price source: ETA by default (its grid price sensors and the active plan), or any price sensors.
 - This bill so far, its estimate, the last bill; the parts (usage by period, supply charges, demand, feed-in).
 - Look at ha-utility-tariffs / ha-utility-costs (MIT) for what to adapt, with credit.
@@ -30,5 +33,6 @@ they're released. Newest decisions win: date each status line.
   payback). The idea was also offered to consultingtedds/ha-home-energy-advisor.
 
 ### Gas, then water
-**Status (2026-12-10):** after electricity. Gas plans would come from ETA's library (its to-do has gas from EME);
-water charges per council.
+**Status (2026-12-10):** after electricity, and waits on ETA: gas plans from EME, then water charges per
+council, are on ETA's to-do (not built yet). Gas is MJ (or m³ x heating value), water kL; both have daily
+supply charges and often tiers. UBA adds each once ETA has its plans and price sensors.
