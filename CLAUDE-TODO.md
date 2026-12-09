@@ -7,9 +7,8 @@ they're released. Newest decisions win: date each status line.
 ## Waiting
 
 ### Repo setup
-**Status (2026-12-10):** workflows, templates, skeleton integration (config flow only) and docs in place.
-- **Brand icons:** `custom_components/utility_bill_assistant/brand/` (icon.png, icon@2x.png, logo...), as ETA.
-  The HACS validator's brands check fails until they exist.
+**Status (2026-12-10):** workflows, templates, skeleton integration (config flow only), docs and brand icons in place (icon sources: `images/brand/*.svg`, rendered with `rsvg-convert`, Inter font).
+- **Repo description and topics:** set by the maintainer in About (HACS validator needs both).
 - **Google Drive backup:** the workflow is copied from ETA; keep it **disabled** (Actions → Backup to Google
   Drive → Disable) until its three secrets (`GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`)
   are added, or it fails on every push.

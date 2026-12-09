@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 716 256" width="716" height="256">
+<g transform="translate(0,0) scale(0.5)">
+<defs>
+ <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fc3f4"/><stop offset="1" stop-color="#1e5992"/></linearGradient>
+ <radialGradient id="inner" cx="0.5" cy="0.4" r="0.65"><stop offset="0" stop-color="#1c4f7e"/><stop offset="1" stop-color="#092543"/></radialGradient>
+ <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe3f1"/></linearGradient>
+ <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd45a"/><stop offset="1" stop-color="#f39a1e"/></linearGradient>
+ <linearGradient id="batt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ddc6b"/><stop offset="1" stop-color="#2f9e44"/></linearGradient>
+ <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity="0.35"/></filter>
+</defs>
+<path d="M221.4,28.0 Q256.0,8.0 290.6,28.0 L436.1,112.0 Q470.8,132.0 470.8,172.0 L470.8,340.0 Q470.8,380.0 436.1,400.0 L290.6,484.0 Q256.0,504.0 221.4,484.0 L75.9,400.0 Q41.2,380.0 41.2,340.0 L41.2,172.0 Q41.2,132.0 75.9,112.0 Z" fill="url(#ring)"/>
+<path d="M226.6,47.0 Q256.0,30.0 285.4,47.0 L422.3,126.0 Q451.7,143.0 451.7,177.0 L451.7,335.0 Q451.7,369.0 422.3,386.0 L285.4,465.0 Q256.0,482.0 226.6,465.0 L89.7,386.0 Q60.3,369.0 60.3,335.0 L60.3,177.0 Q60.3,143.0 89.7,126.0 Z" fill="#0d2c4c"/>
+<path d="M228.3,58.0 Q256.0,42.0 283.7,58.0 L413.6,133.0 Q441.3,149.0 441.3,181.0 L441.3,331.0 Q441.3,363.0 413.6,379.0 L283.7,454.0 Q256.0,470.0 228.3,454.0 L98.4,379.0 Q70.7,363.0 70.7,331.0 L70.7,181.0 Q70.7,149.0 98.4,133.0 Z" fill="url(#inner)"/>
+<path d="M230.0,73.0 Q256.0,58.0 282.0,73.0 L401.5,142.0 Q427.5,157.0 427.5,187.0 L427.5,325.0 Q427.5,355.0 401.5,370.0 L282.0,439.0 Q256.0,454.0 230.0,439.0 L110.5,370.0 Q84.5,355.0 84.5,325.0 L84.5,187.0 Q84.5,157.0 110.5,142.0 Z" fill="none" stroke="#5fb4e6" stroke-opacity="0.35" stroke-width="3"/>
+<g filter="url(#sh)"><path d="M190,112 L322,112 Q336,112 336,126 L336,372 L326.0,358 L316.0,372 L306.0,358 L296.0,372 L286.0,358 L276.0,372 L266.0,358 L256.0,372 L246.0,358 L236.0,372 L226.0,358 L216.0,372 L206.0,358 L196.0,372 L186.0,358 L176.0,372  L176,126 Q176,112 190,112 Z" fill="url(#paper)"/></g>
+<rect x="198" y="136" width="72" height="12" rx="6" fill="#1e5992"/>
+<g fill="#9dbcd4"><rect x="198" y="166" width="116" height="9" rx="4.5"/><rect x="198" y="186" width="96" height="9" rx="4.5"/><rect x="198" y="206" width="108" height="9" rx="4.5"/></g>
+<line x1="198" y1="234" x2="314" y2="234" stroke="#9dbcd4" stroke-width="3" stroke-dasharray="6 6"/>
+<circle cx="256" cy="292" r="44" fill="#1e5992"/>
+<text x="256" y="314" text-anchor="middle" font-family="Inter" font-weight="800" font-size="64" fill="#ffffff">$</text>
+<g filter="url(#sh)">
+ <g stroke="#f7b733" stroke-width="9" stroke-linecap="round"><line x1="412.0" y1="140.0" x2="426.0" y2="140.0"/><line x1="400.3" y1="168.3" x2="410.2" y2="178.2"/><line x1="372.0" y1="180.0" x2="372.0" y2="194.0"/><line x1="343.7" y1="168.3" x2="333.8" y2="178.2"/><line x1="332.0" y1="140.0" x2="318.0" y2="140.0"/><line x1="343.7" y1="111.7" x2="333.8" y2="101.8"/><line x1="372.0" y1="100.0" x2="372.0" y2="86.0"/><line x1="400.3" y1="111.7" x2="410.2" y2="101.8"/></g>
+ <circle cx="372" cy="140" r="30" fill="url(#sun)"/>
+</g>
+<g filter="url(#sh)">
+ <rect x="112" y="300" width="56" height="96" rx="10" fill="#0d2c4c" stroke="#e8f3fb" stroke-width="7"/>
+ <rect x="128" y="288" width="24" height="12" rx="3" fill="#e8f3fb"/>
+ <rect x="122" y="342" width="36" height="44" rx="4" fill="url(#batt)"/>
+ <rect x="122" y="318" width="36" height="18" rx="4" fill="url(#batt)" opacity="0.45"/>
+</g>
+<g filter="url(#sh)">
+ <circle cx="366" cy="352" r="34" fill="#2f9e44" stroke="#e8f3fb" stroke-width="6"/>
+ <path d="M366 333 L366 366 M352 354 L366 369 L380 354" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<text x="250" y="112" font-family="Inter" font-weight="700" font-size="46" fill="#102b46">Utility Bill Assistant</text>
+<text x="250" y="160" font-family="Inter" font-weight="400" font-size="22" fill="#0f2a4a">Bill Estimates &amp; Solar + Battery Savings</text>
+<text x="250" y="190" font-family="Inter" font-weight="400" font-size="22" fill="#0f2a4a">by Roving-Ronin</text>
+</svg>
