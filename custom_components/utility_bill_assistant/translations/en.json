@@ -3,7 +3,7 @@
     "step": {
       "prices": {
         "title": "Prices: the plan you're on",
-        "description": "Suggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Energy Tariff Assistant's Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "description": "Suggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Energy Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
         "data": {
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
@@ -89,7 +89,7 @@
     "step": {
       "prices": {
         "title": "Prices: the plan you're on",
-        "description": "Suggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Energy Tariff Assistant's Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "description": "Suggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Energy Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
         "data": {
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
