@@ -159,14 +159,25 @@ class _Steps:
     found: str
     found_energy: str = ""
 
+    def _suggest_eta(self) -> list[str]:
+        """Fill each blank price field from Energy Tariff Assistant's Active Tariff, on its own (one it doesn't have
+        leaves the others alone); a fixed supply charge someone entered isn't replaced by a sensor. The labels of
+        what was filled."""
+        labels = {CONF_IMPORT_PRICE: "import price", CONF_EXPORT_PRICE: "export price", CONF_SUPPLY: "supply charge"}
+        filled = []
+        for key, entity_id in eta_active_prices(self.hass).items():
+            if not entity_id or self.values.get(key) or (key == CONF_SUPPLY and self.values.get(CONF_SUPPLY_FIXED)):
+                continue
+            self.values[key] = entity_id
+            filled.append(labels[key])
+        return filled
+
     async def _suggest(self) -> None:
         """Fill blanks from Energy Tariff Assistant and the Energy dashboard."""
-        sources = []
-        eta = eta_active_prices(self.hass)
-        if eta["import_price"] and not self.values.get(CONF_IMPORT_PRICE):
-            self.values.update({k: v for k, v in eta.items() if v})
-            sources.append("Energy Tariff Assistant (prices and supply charge)")
-        self.found = ", ".join(sources) or "nothing found: pick them below"
+        filled = self._suggest_eta()
+        self.found = (
+            f"Energy Tariff Assistant ({', '.join(filled)})" if filled else "nothing found: pick them below"
+        )
         if self.values.get(CONF_GRID_IN):
             return
         # Energy sensors: the Energy dashboard first, then known systems for what it doesn't name
@@ -342,7 +353,12 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self.values = dict(self.config_entry.options)
-        self.found = "your current settings"
+        # Blanks only, prices only (the energy step's blanks are often left empty on purpose): a sensor Energy Tariff
+        # Assistant added since setup shows up here, and nothing already set changes
+        filled = self._suggest_eta()
+        self.found = "your current settings" + (
+            f", plus Energy Tariff Assistant for what was empty ({', '.join(filled)})" if filled else ""
+        )
         return await self.async_step_prices()
 
     async def async_step_add_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

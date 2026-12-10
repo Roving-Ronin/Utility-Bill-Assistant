@@ -79,13 +79,21 @@ def _by_unique_id(hass: HomeAssistant, unique_id: str) -> str | None:
     return er.async_get(hass).async_get_entity_id("sensor", ETA_DOMAIN, unique_id)
 
 
+# Active Tariff's supply charge, best first: every supply charge added up (the house's and each control load's own;
+# only made when there are control loads), the house's alone, then the plan in use's daily rate ($/day)
+ETA_SUPPLY_KEYS = ("supply_charges_lifetime", "supply_charge_lifetime", "supply_charge_rate")
+
+
 def eta_active_prices(hass: HomeAssistant) -> dict[str, str | None]:
-    """Energy Tariff Assistant's Active Tariff: the grid prices (following the plan in use) and its running supply
-    charge total. None for any it doesn't have (not installed, or no plan yet)."""
+    """Energy Tariff Assistant's Active Tariff: the grid prices (following the plan in use) and its supply charge
+    (a running total, else the daily rate). None for any it doesn't have (not installed, or no plan yet)."""
+    supply = next(
+        (entity_id for key in ETA_SUPPLY_KEYS if (entity_id := _by_unique_id(hass, f"{ETA_ACTIVE}_{key}"))), None
+    )
     return {
         "import_price": _by_unique_id(hass, f"{ETA_ACTIVE}_import_price"),
         "export_price": _by_unique_id(hass, f"{ETA_ACTIVE}_export_price"),
-        "supply": _by_unique_id(hass, f"{ETA_ACTIVE}_supply_charge_lifetime"),
+        "supply": supply,
     }
 
 

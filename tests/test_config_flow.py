@@ -71,6 +71,74 @@ async def test_setup_walks_the_steps_and_suggests_eta(hass: HomeAssistant) -> No
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
+def _eta(hass: HomeAssistant, *keys: str) -> dict[str, str]:
+    """Register Active Tariff sensors (unique ID `active_tariff_<key>`): key → entity id."""
+    reg = er.async_get(hass)
+    return {k: reg.async_get_or_create("sensor", "energy_tariff_assistant", f"active_tariff_{k}").entity_id for k in keys}
+
+
+async def _prices_form(hass: HomeAssistant) -> dict:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["step_id"] == "prices"
+    return result
+
+
+def _suggested(result: dict) -> dict:
+    return {str(k): (k.description or {}).get("suggested_value") for k in result["data_schema"].schema}
+
+
+async def test_supply_suggestion_prefers_all_supply_charges(hass: HomeAssistant) -> None:
+    """With control loads ETA adds every supply charge up: that total wins over the house's own, and the daily
+    rate is the last choice."""
+    ids = _eta(hass, "import_price", "supply_charge_rate", "supply_charge_lifetime", "supply_charges_lifetime")
+    assert _suggested(await _prices_form(hass))["supply"] == ids["supply_charges_lifetime"]
+
+
+async def test_supply_suggestion_falls_back_to_the_rate(hass: HomeAssistant) -> None:
+    ids = _eta(hass, "import_price", "supply_charge_rate")
+    assert _suggested(await _prices_form(hass))["supply"] == ids["supply_charge_rate"]
+
+
+async def test_eta_fields_are_suggested_one_by_one(hass: HomeAssistant) -> None:
+    """No import price from ETA doesn't stop its supply charge being suggested."""
+    ids = _eta(hass, "export_price", "supply_charge_lifetime")
+    result = await _prices_form(hass)
+    suggested = _suggested(result)
+    assert suggested["import_price"] is None
+    assert suggested["export_price"] == ids["export_price"]
+    assert suggested["supply"] == ids["supply_charge_lifetime"]
+    assert "supply charge" in result["description_placeholders"]["found"]
+
+
+async def test_settings_fill_only_the_blanks_from_eta(hass: HomeAssistant) -> None:
+    """Settings suggest an ETA sensor for an empty price field (one added since setup) and change nothing set; a
+    fixed supply charge isn't replaced by a sensor."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    ids = _eta(hass, "import_price", "export_price", "supply_charge_lifetime")
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, options={"grid_in": ["sensor.g"], "import_price": "sensor.my_price"}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+    suggested = _suggested(result)
+    assert suggested["import_price"] == "sensor.my_price"
+    assert suggested["export_price"] == ids["export_price"]
+    assert suggested["supply"] == ids["supply_charge_lifetime"]
+    assert "Energy Tariff Assistant" in result["description_placeholders"]["found"]
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "supply_fixed": 1.1})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+    assert _suggested(result)["supply"] is None
+    assert _suggested(result)["supply_fixed"] == 1.1
+
+
 async def test_energy_dashboard_sensors_are_suggested(hass: HomeAssistant) -> None:
     from homeassistant.components.energy.data import async_get_manager
     from homeassistant.setup import async_setup_component

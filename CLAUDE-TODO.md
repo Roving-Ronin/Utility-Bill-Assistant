@@ -68,6 +68,18 @@ and battery only), GoodWe. mySigen adds no energy sensors (nothing to add). Stil
 - CSIP-AUS: open-dynamic-export has no HA discovery (user MQTT sensor, documented); look for Tesla Powerwall 3,
   Sigenergy, SolarEdge or Fronius exposing the DNSP's dynamic limit as an entity.
 
+### Controlled loads
+**Status (2026-12-10):** supply charge done (not released): setup and Settings suggest ETA's
+`supply_charges_lifetime` (house + each control load's fee, made only with control loads) before
+`supply_charge_lifetime`, then the daily rate `supply_charge_rate` (ETA PR #164). Energy not done: UBA has no
+control-load meters, so their kWh are priced at the grid import price (if the meter feeding grid in counts them) or
+missed. Needs:
+- Control-load energy sensors (setup; known systems where they're exposed) and their prices from ETA's Active Tariff
+  (`active_tariff_controlled_load_<slot>_price`, ETA's `…_controlled_load_<slot>_cost_*` totals to check against).
+- Kept apart in the bill (its own line) and in savings: solar or a battery doesn't usually feed a control load, so
+  what it saves is nothing unless the load runs off solar (check with the maintainer before deciding).
+- Electricity only: control loads stay out of the shared bill model (gas and water have none).
+
 ### Gas, then water
 **Status (2026-12-10):** after electricity, and waits on ETA: gas plans from EME, then water charges per
 council, are on ETA's to-do (not built yet). Gas is MJ (or m³ x heating value), water kL; both have daily
