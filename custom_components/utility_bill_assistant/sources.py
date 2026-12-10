@@ -98,12 +98,19 @@ def eta_active_prices(hass: HomeAssistant) -> dict[str, str | None]:
 
 
 def eta_plans(hass: HomeAssistant) -> dict[str, str]:
-    """Energy Tariff Assistant's plan entries: entry id → title."""
+    """Energy Tariff Assistant's electricity plan entries: entry id → title. Its gas plan entries (ETA v1.4.0) share
+    the unique ID patterns but price per MJ, so they're left out: a plan's fuel is the pinned plan's `fuel`
+    (absent = electricity)."""
     return {
         entry.entry_id: entry.title
         for entry in hass.config_entries.async_entries(ETA_DOMAIN)
-        if entry.data.get("kind") == "plan"
+        if entry.data.get("kind") == "plan" and _fuel(entry) == "electricity"
     }
+
+
+def _fuel(entry: Any) -> str:
+    plan = entry.options.get("plan")
+    return str(plan.get("fuel") or "electricity") if isinstance(plan, dict) else "electricity"
 
 
 def eta_plan_sensors(hass: HomeAssistant, entry_id: str) -> dict[str, str | None]:

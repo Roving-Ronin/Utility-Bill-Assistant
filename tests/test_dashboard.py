@@ -106,6 +106,12 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     plan.add_to_hass(hass)
     last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
     hass.states.async_set(last.entity_id, "123.45")
+    # A gas plan entry (ETA v1.4.0) has the same unique ID patterns, priced per MJ: never an electricity plan
+    gas = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="AGL - Residential Seniors",
+                          options={"plan": {"fuel": "gas"}})
+    gas.add_to_hass(hass)
+    gas_last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{gas.entry_id}_bill_estimate_last_bill")
+    hass.states.async_set(gas_last.entity_id, "88.00")
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -120,5 +126,6 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     views = {v["title"]: v for v in config["views"]}
     assert "Plan" in views and "Tariff history" in views
     assert "CovaU - SolarMax" in str(views["Plan"])
+    assert "AGL - Residential Seniors" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
     assert any("rather than now" in t["tip"] for t in tips)

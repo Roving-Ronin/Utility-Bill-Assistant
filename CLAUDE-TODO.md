@@ -94,7 +94,8 @@ missed. Needs:
 ### Gas, then water
 **Status (2026-12-11):** gas is in ETA (PRs #186-#188, released in ETA v1.4.0): a **Gas Tariff** device on Active
 Tariff and gas plan entries.
-- **Check now, before gas work: gas plan entries share electricity's unique ID patterns.** A gas plan entry is
+- **Done 2026-12-11** (`sources.eta_plans` keeps electricity only; contract in CLAUDE.md): **gas plan entries share
+  electricity's unique ID patterns.** A gas plan entry is
   `data.kind: plan` like an electricity one, and its `{entry_id}_import_price` is **per MJ**. Wherever UBA finds ETA
   plan entries (`sources.py`: plan entries' `{entry_id}_import_price` / `_supply_charge`), skip gas ones, or a gas
   price could be offered as an electricity price per kWh. Tell them apart by the pinned plan's fuel:
