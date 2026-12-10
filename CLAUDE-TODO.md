@@ -92,14 +92,23 @@ missed. Needs:
 - Electricity only: control loads stay out of the shared bill model (gas and water have none).
 
 ### Gas, then water
-**Status (2026-12-11):** gas is in ETA (PR #186): a **Gas Tariff** device on Active Tariff and gas plan entries. What
-UBA can read (by unique ID; add to the contract when UBA uses them):
+**Status (2026-12-11):** gas is in ETA (PRs #186-#188, released in ETA v1.4.0): a **Gas Tariff** device on Active
+Tariff and gas plan entries.
+- **Check now, before gas work: gas plan entries share electricity's unique ID patterns.** A gas plan entry is
+  `data.kind: plan` like an electricity one, and its `{entry_id}_import_price` is **per MJ**. Wherever UBA finds ETA
+  plan entries (`sources.py`: plan entries' `{entry_id}_import_price` / `_supply_charge`), skip gas ones, or a gas
+  price could be offered as an electricity price per kWh. Tell them apart by the pinned plan's fuel:
+  `entry.options["plan"].get("fuel") == "gas"` (absent = electricity). ETA's own `plan_entries` is electricity only.
+  Add the fuel check to the contract in both CLAUDE.md files.
+
+What UBA can read for gas (by unique ID; add to the contract when UBA uses them):
 - Gas Tariff: `active_gas_tariff_import_price_mj` / `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ) /
   `_usage_m3`, `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_*`,
   `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; select `active_gas_tariff_active_plan`.
 - Each gas plan entry: `{entry_id}_import_price` (per MJ, unlike electricity's per kWh), `_import_price_m3`,
   `_supply_charge`, `_bill_estimate_total` / `_last_bill`.
-- Options: `gas_sensor`, `gas_active_entry`, `gas_heating_value`, `gas_correction`, `gas_billing_*` (gas's own bill
+- Options: `gas_sensor`, `gas_active_entry`, `gas_heating_value`, `gas_correction`, `gas_heating_zone` (Victoria: an
+  AEMO heating value zone whose daily figures fill days no entered bill covers), `gas_billing_*` (gas's own bill
   periods, as `billing_*`, incl. `gas_billing_next_read`). Entered bills (dates, heat value, correction, reads) are
   ETA's `enter_gas_bill` action; UBA's bill entry for gas would call it rather than keep its own (as for
   electricity's `start_bill_period`).
