@@ -69,15 +69,21 @@ and battery only), GoodWe. mySigen adds no energy sensors (nothing to add). Stil
   Sigenergy, SolarEdge or Fronius exposing the DNSP's dynamic limit as an entity.
 
 ### Controlled loads
-**Status (2026-12-10):** supply charge done (not released): setup and Settings suggest ETA's
+**Status (2026-12-10):** supply charge done (PR #2, not released): setup and Settings suggest ETA's
 `supply_charges_lifetime` (house + each control load's fee, made only with control loads) before
 `supply_charge_lifetime`, then the daily rate `supply_charge_rate` (ETA PR #164). Energy not done: UBA has no
 control-load meters, so their kWh are priced at the grid import price (if the meter feeding grid in counts them) or
-missed. Needs:
+missed. **Waits on a user with a control load asking** (the maintainer has none, so it can't be tested on his
+install). Design agreed with the maintainer (2026-12-10):
+- A control load is billed on its own register or its own billing meter and is never netted against export: every
+  kWh is charged at the control-load rate however much solar is being exported at the time. So **no solar or
+  battery saving** on it, and it cancels out of the "without solar or battery" saving (same kWh, same cost).
 - Control-load energy sensors (setup; known systems where they're exposed) and their prices from ETA's Active Tariff
   (`active_tariff_controlled_load_<slot>_price`, ETA's `…_controlled_load_<slot>_cost_*` totals to check against).
-- Kept apart in the bill (its own line) and in savings: solar or a battery doesn't usually feed a control load, so
-  what it saves is nothing unless the load runs off solar (check with the maintainer before deciding).
+- Its own line in the bill. Where the grid-in sensor (a CT at the incomer) includes the control load, subtract it
+  from grid in and the home's use, or Home Assistant credits solar with feeding it and the bill won't match.
+- Hot water moved onto the general circuit (timer or diverter) isn't a control load: ordinary home use, already
+  counted. Midday "solar soak" control-load windows are a cheaper rate, still billed.
 - Electricity only: control loads stay out of the shared bill model (gas and water have none).
 
 ### Gas, then water
