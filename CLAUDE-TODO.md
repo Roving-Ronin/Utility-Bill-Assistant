@@ -31,7 +31,8 @@ reading them is UBA's own work ("Controlled loads" below). Findings for ETA go i
   `gas_billing_next_read`): a date some bills print ("Next Scheduled Meter Read Date"); ETA's `BillingCycle` takes the
   day after it as a bill start, so the period rolls by itself. It isn't written into `billing_starts`. UBA builds its
   bill periods from ETA's options (`Runtime.cycle`), so it must read `billing_next_read` too, as a start the day
-  after, or UBA's bills and ETA's will differ around a read. Add it to the contract in CLAUDE.md.
+  after, or UBA's bills and ETA's will differ around a read. It's on both contract lists as available, not read yet
+  (2026-12-11): mark it read when `Runtime.cycle` takes it.
 
 ## Planned
 
@@ -102,7 +103,8 @@ Tariff and gas plan entries.
   `entry.options["plan"].get("fuel") == "gas"` (absent = electricity). ETA's own `plan_entries` is electricity only.
   Add the fuel check to the contract in both CLAUDE.md files.
 
-What UBA can read for gas (by unique ID; add to the contract when UBA uses them):
+What UBA can read for gas (by unique ID; on both contract lists since 2026-12-11 as **available, not read yet**: move
+them to read when UBA's gas view uses them):
 - Gas Tariff: `active_gas_tariff_import_price_mj` / `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ) /
   `_usage_m3`, `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_*`,
   `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; select `active_gas_tariff_active_plan`.
