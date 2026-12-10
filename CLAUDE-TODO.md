@@ -22,6 +22,12 @@ two jobs ("BatteryLedger Version", "Battery"): fix it there.
 - Repo settings: Discussions on (the issue forms link there); labels `bug`, `enhancement`, `question` exist by
   default.
 
+### Energy Tariff Assistant (the other repo)
+**Status (2026-12-10):** what UBA reads from ETA is listed in CLAUDE.md ("the contract"), and ETA's CLAUDE.md has the
+same list, with a rule to change UBA alongside any change to it. Waiting on ETA: **gas plans, then water** ("Gas,
+then water" below; ETA's to-do has the matching item). ETA's controlled-load prices and totals exist already:
+reading them is UBA's own work ("Controlled loads" below). Findings for ETA go in an issue there, linked here.
+
 ## Planned
 
 ### Bill dashboard (first feature)
