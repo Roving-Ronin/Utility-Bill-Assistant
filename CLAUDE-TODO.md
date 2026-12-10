@@ -6,6 +6,13 @@ they're released. Newest decisions win: date each status line.
 
 ## Waiting
 
+### First beta
+**Status (2026-12-10):** PR #1 (v0.1.0b1) open, merge when green. Then the maintainer tests it on his install: the
+figures against his Sigenergy meters and Energy Tariff Assistant plans, the dashboard at phone and laptop width (both
+themes), AI bill reading on a real bill. UBA work continues in its own chat from here (this file is the handover).
+Unrelated, found while setting this repo up: EMS-Events-Card's issue validator still has BatteryLedger's headings in
+two jobs ("BatteryLedger Version", "Battery"): fix it there.
+
 ### Repo setup
 **Status (2026-12-10):** workflows, templates, skeleton integration (config flow only), docs and brand icons in place (icon sources: `images/brand/*.svg`, rendered with `rsvg-convert`, Inter font).
 - **Repo description and topics:** set by the maintainer in About (HACS validator needs both).
