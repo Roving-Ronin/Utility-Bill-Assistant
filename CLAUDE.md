@@ -22,6 +22,25 @@ price sensors the user picks.
 - MIT code from `macuistin/ha-utility-tariffs` and `kakaki/ha-utility-costs` may be adapted, with credit in the
   file and the README. `macuistin/utility-tariff-data` is "All rights reserved": never use it.
 
+## What UBA reads from Energy Tariff Assistant (the contract)
+Everything UBA takes from ETA, read at runtime by `sources.py` and `Runtime.cycle` (maintainer 2026-12-10). ETA's
+CLAUDE.md keeps the same list ("Read by Utility Bill Assistant"), so a change on either side is seen from the other:
+**keep the two lists matching**. Reading anything new from ETA goes on both lists in the same change (a PR in each,
+linked). Every read must cope with it missing: ETA not installed, no plan yet, an older ETA.
+- **Entities, by unique ID** (`sensor` unless said; domain `energy_tariff_assistant`; never by entity ID):
+  - Active Tariff: `active_tariff_import_price`, `active_tariff_export_price`; the supply charge, first that
+    exists: `active_tariff_supply_charges_lifetime` (house + control loads' fees), `active_tariff_supply_charge_lifetime`,
+    `active_tariff_supply_charge_rate`; `active_tariff_cheapest_plan`; `select` `active_tariff_active_plan`.
+  - Each plan entry: `{entry_id}_import_price`, `{entry_id}_supply_charge`, `{entry_id}_bill_estimate_total`,
+    `{entry_id}_bill_estimate_last_bill`.
+- **Attributes**: the price sensors' `forecast` (`{time, value}`); the cheapest plan's `saving_this_bill`.
+- **Config entries**: `data.kind` (`plan` / `active`) and plan entries' titles; Active Tariff's options
+  `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`, `billing_starts` (UBA's bill periods are ETA's).
+- **Meanings**: prices in the currency per kWh (GST included); totals monetary, `state_class: total`; the supply
+  rate per day.
+- Cross-repo findings (a bug or a need on the other side): a GitHub issue in that repo, linked from this one's
+  CLAUDE-TODO item.
+
 ## Module map
 
 | File | Role |
