@@ -27,6 +27,11 @@ two jobs ("BatteryLedger Version", "Battery"): fix it there.
 same list, with a rule to change UBA alongside any change to it. Waiting on ETA: **gas plans, then water** ("Gas,
 then water" below; ETA's to-do has the matching item). ETA's controlled-load prices and totals exist already:
 reading them is UBA's own work ("Controlled loads" below). Findings for ETA go in an issue there, linked here.
+- **Next scheduled meter read** (ETA PR #186, 2026-12-11): Active Tariff's options gain `billing_next_read` (and
+  `gas_billing_next_read`): a date some bills print ("Next Scheduled Meter Read Date"); ETA's `BillingCycle` takes the
+  day after it as a bill start, so the period rolls by itself. It isn't written into `billing_starts`. UBA builds its
+  bill periods from ETA's options (`Runtime.cycle`), so it must read `billing_next_read` too, as a start the day
+  after, or UBA's bills and ETA's will differ around a read. Add it to the contract in CLAUDE.md.
 
 ## Planned
 
@@ -87,6 +92,16 @@ missed. Needs:
 - Electricity only: control loads stay out of the shared bill model (gas and water have none).
 
 ### Gas, then water
-**Status (2026-12-10):** after electricity, and waits on ETA: gas plans from EME, then water charges per
-council, are on ETA's to-do (not built yet). Gas is MJ (or m³ x heating value), water kL; both have daily
-supply charges and often tiers. UBA adds each once ETA has its plans and price sensors.
+**Status (2026-12-11):** gas is in ETA (PR #186): a **Gas Tariff** device on Active Tariff and gas plan entries. What
+UBA can read (by unique ID; add to the contract when UBA uses them):
+- Gas Tariff: `active_gas_tariff_import_price_mj` / `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ) /
+  `_usage_m3`, `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_*`,
+  `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; select `active_gas_tariff_active_plan`.
+- Each gas plan entry: `{entry_id}_import_price` (per MJ, unlike electricity's per kWh), `_import_price_m3`,
+  `_supply_charge`, `_bill_estimate_total` / `_last_bill`.
+- Options: `gas_sensor`, `gas_active_entry`, `gas_heating_value`, `gas_correction`, `gas_billing_*` (gas's own bill
+  periods, as `billing_*`, incl. `gas_billing_next_read`). Entered bills (dates, heat value, correction, reads) are
+  ETA's `enter_gas_bill` action; UBA's bill entry for gas would call it rather than keep its own (as for
+  electricity's `start_bill_period`).
+Gas bills are priced over the bill's days (blocks x days), so UBA should take ETA's bill figures rather than price
+gas itself. Water: still to come in ETA.
