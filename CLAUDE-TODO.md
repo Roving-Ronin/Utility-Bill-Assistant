@@ -23,9 +23,8 @@ has BatteryLedger's headings in two jobs ("BatteryLedger Version", "Battery"): f
 
 ### Energy Tariff Assistant (the other repo)
 **Status (2026-12-12):** what UBA reads from ETA is listed in CLAUDE.md ("the contract"), and ETA's CLAUDE.md has the
-same list, with a rule to change UBA alongside any change to it. Gas (ETA v1.4.0) and water (v1.5.0, v1.5.1) are in
-ETA ("Gas and water" below). **ETA's list doesn't have water yet** (UBA's does, 2026-12-12; it still says "Gas and water
-(planned here)"): add the same water lines there. ETA's controlled-load prices and totals exist already:
+same list, with a rule to change UBA alongside any change to it. Gas (ETA v1.4.0) and water (v1.5.0-v1.5.2) are in
+ETA ("Gas and water" below). Both lists have the water lines (this repo's #6, ETA #197, 2026-12-12). ETA's controlled-load prices and totals exist already:
 reading them is UBA's own work ("Controlled loads" below). Findings for ETA go in an issue there, linked here.
 - **Next scheduled meter read** (ETA PR #186, 2026-12-11): Active Tariff's options gain `billing_next_read` (and
   `gas_billing_next_read`): a date some bills print ("Next Scheduled Meter Read Date"); ETA's `BillingCycle` takes the
@@ -123,6 +122,9 @@ What UBA can read (by unique ID; on UBA's contract list):
   AEMO's daily heating value for days no entered bill covers), `gas_billing_*` incl. `gas_billing_next_read`. Entered
   bills are ETA's `enter_gas_bill` action (v1.5.1 reads the meter from the recorder); UBA's gas bill entry would call it
   rather than keep its own.
+- Water bills: ETA's `enter_water_bill` (v1.5.2: period with kL or meter reads, `next_read`; prices the bill and starts
+  the next water bill period) and `read_water_bill` (AI Task, figures only). UBA's water bill entry would call them, as
+  for gas.
 - Water Tariff: `active_water_tariff_import_price` (per kL), `_usage` (m³), `_fixed_charges_rate` (per day),
   `_usage_cost_*`, `_fixed_charges_*`, `_bill_*` (today / total / lifetime: usage + the fixed charges
   `water_bill_includes` names, `usage` / `access` / `sewerage` / `all`; ETA rewrites the `bill_*` statistics when that
