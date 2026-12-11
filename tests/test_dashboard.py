@@ -112,6 +112,11 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     gas.add_to_hass(hass)
     gas_last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{gas.entry_id}_bill_estimate_last_bill")
     hass.states.async_set(gas_last.entity_id, "88.00")
+    # So does a water plan entry (ETA v1.5.0), priced per kL
+    water = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="Sydney Water - Residential",
+                            options={"plan": {"fuel": "water"}})
+    water.add_to_hass(hass)
+    reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{water.entry_id}_import_price")
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -127,5 +132,6 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     assert "Plan" in views and "Tariff history" in views
     assert "CovaU - SolarMax" in str(views["Plan"])
     assert "AGL - Residential Seniors" not in str(views)
+    assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
     assert any("rather than now" in t["tip"] for t in tips)
