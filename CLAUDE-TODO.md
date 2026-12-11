@@ -7,11 +7,10 @@ they're released. Newest decisions win: date each status line.
 ## Waiting
 
 ### First beta
-**Status (2026-12-10):** PR #1 (v0.1.0b1) open, merge when green. Then the maintainer tests it on his install: the
-figures against his Sigenergy meters and Energy Tariff Assistant plans, the dashboard at phone and laptop width (both
-themes), AI bill reading on a real bill. UBA work continues in its own chat from here (this file is the handover).
-Unrelated, found while setting this repo up: EMS-Events-Card's issue validator still has BatteryLedger's headings in
-two jobs ("BatteryLedger Version", "Battery"): fix it there.
+**Status (2026-12-12):** v0.1.0b1 released (PR #1). Waiting on the maintainer testing it on his install: the figures
+against his Sigenergy meters and Energy Tariff Assistant plans, the dashboard at phone and laptop width (both themes),
+AI bill reading on a real bill. Unrelated, found while setting this repo up: EMS-Events-Card's issue validator still
+has BatteryLedger's headings in two jobs ("BatteryLedger Version", "Battery"): fix it there.
 
 ### Repo setup
 **Status (2026-12-10):** workflows, templates, skeleton integration (config flow only), docs and brand icons in place (icon sources: `images/brand/*.svg`, rendered with `rsvg-convert`, Inter font).
@@ -23,9 +22,10 @@ two jobs ("BatteryLedger Version", "Battery"): fix it there.
   default.
 
 ### Energy Tariff Assistant (the other repo)
-**Status (2026-12-10):** what UBA reads from ETA is listed in CLAUDE.md ("the contract"), and ETA's CLAUDE.md has the
-same list, with a rule to change UBA alongside any change to it. Waiting on ETA: **gas plans, then water** ("Gas,
-then water" below; ETA's to-do has the matching item). ETA's controlled-load prices and totals exist already:
+**Status (2026-12-12):** what UBA reads from ETA is listed in CLAUDE.md ("the contract"), and ETA's CLAUDE.md has the
+same list, with a rule to change UBA alongside any change to it. Gas (ETA v1.4.0) and water (v1.5.0, v1.5.1) are in
+ETA ("Gas and water" below). **ETA's list doesn't have water yet** (UBA's does, 2026-12-12; it still says "Gas and water
+(planned here)"): add the same water lines there. ETA's controlled-load prices and totals exist already:
 reading them is UBA's own work ("Controlled loads" below). Findings for ETA go in an issue there, linked here.
 - **Next scheduled meter read** (ETA PR #186, 2026-12-11): Active Tariff's options gain `billing_next_read` (and
   `gas_billing_next_read`): a date some bills print ("Next Scheduled Meter Read Date"); ETA's `BillingCycle` takes the
@@ -65,7 +65,7 @@ export, notifications, CSV import, bill and instalment forms in the options menu
   tune `BILL_INSTRUCTIONS`.
 - Investments: Utility Costs' heat pump simulation (moving gas heating to heat pumps by outdoor temperature
   and SCOP, before they're installed) isn't done; built investments count measured kWh only.
-- **Gas and water** bills: wait on Energy Tariff Assistant's gas plans, then water.
+- **Gas and water** bills: ETA has both now ("Gas and water" below).
 - **Printable bill summary** (Utility Tariffs' HTML summary): This bill's markdown covers the figures.
 - Save money's rules are a first set: check them against real households and add (e.g. a controlled load window).
 
@@ -81,39 +81,54 @@ and battery only), GoodWe. mySigen adds no energy sensors (nothing to add). Stil
   Sigenergy, SolarEdge or Fronius exposing the DNSP's dynamic limit as an entity.
 
 ### Controlled loads
-**Status (2026-12-10):** supply charge done (not released): setup and Settings suggest ETA's
+**Status (2026-12-12):** supply charge done (PR #2, not released): setup and Settings suggest ETA's
 `supply_charges_lifetime` (house + each control load's fee, made only with control loads) before
 `supply_charge_lifetime`, then the daily rate `supply_charge_rate` (ETA PR #164). Energy not done: UBA has no
 control-load meters, so their kWh are priced at the grid import price (if the meter feeding grid in counts them) or
-missed. Needs:
+missed. **Waits on a user with a control load asking** (the maintainer has none, so it can't be tested on his
+install). Design agreed with the maintainer (2026-12-10):
+- A control load is billed on its own register or its own billing meter and is never netted against export: every
+  kWh is charged at the control-load rate however much solar is being exported at the time. So **no solar or
+  battery saving** on it, and it cancels out of the "without solar or battery" saving (same kWh, same cost).
 - Control-load energy sensors (setup; known systems where they're exposed) and their prices from ETA's Active Tariff
   (`active_tariff_controlled_load_<slot>_price`, ETA's `…_controlled_load_<slot>_cost_*` totals to check against).
-- Kept apart in the bill (its own line) and in savings: solar or a battery doesn't usually feed a control load, so
-  what it saves is nothing unless the load runs off solar (check with the maintainer before deciding).
+- Its own line in the bill. Where the grid-in sensor (a CT at the incomer) includes the control load, subtract it
+  from grid in and the home's use, or Home Assistant credits solar with feeding it and the bill won't match.
+- Hot water moved onto the general circuit (timer or diverter) isn't a control load: ordinary home use, already
+  counted. Midday "solar soak" control-load windows are a cheaper rate, still billed.
 - Electricity only: control loads stay out of the shared bill model (gas and water have none).
 
-### Gas, then water
-**Status (2026-12-11):** gas is in ETA (PRs #186-#188, released in ETA v1.4.0): a **Gas Tariff** device on Active
-Tariff and gas plan entries.
-- **Done 2026-12-11** (`sources.eta_plans` keeps electricity only; contract in CLAUDE.md): **gas plan entries share
-  electricity's unique ID patterns.** A gas plan entry is
-  `data.kind: plan` like an electricity one, and its `{entry_id}_import_price` is **per MJ**. Wherever UBA finds ETA
-  plan entries (`sources.py`: plan entries' `{entry_id}_import_price` / `_supply_charge`), skip gas ones, or a gas
-  price could be offered as an electricity price per kWh. Tell them apart by the pinned plan's fuel:
-  `entry.options["plan"].get("fuel") == "gas"` (absent = electricity). ETA's own `plan_entries` is electricity only.
-  Add the fuel check to the contract in both CLAUDE.md files.
+### Gas and water
+**Status (2026-12-12):** both are in ETA: gas in v1.4.0 (PRs #186-#188), water in v1.5.0 (PR #194) and v1.5.1 (#196,
+water bill includes). Each is its own device on Active Tariff ("Gas Tariff", "Water Tariff") with its own plan entries
+and bill periods. Neither is read by UBA yet; the entities and options are on UBA's contract list as **available, not
+read yet** (move them to read when UBA's gas or water view uses them).
+- **Done** (UBA #4, and the water case 2026-12-12): gas and water plan entries share electricity's unique ID
+  patterns (`data.kind: plan`; `{entry_id}_import_price` is per MJ or per kL), so `sources.eta_plans` keeps only
+  `entry.options["plan"].get("fuel")` electricity (absent = electricity). ETA's own `plan_entries` is electricity only.
+- **Take ETA's bill figures, don't price gas or water in UBA**: gas blocks and water steps are priced over the bill's
+  days (blocks x days; water's yearly steps from 1 July), with heat values, correction factors, meter sizes and
+  sewerage that UBA would have to copy (GPL). UBA's gas and water views show ETA's totals and add what's UBA's own:
+  the estimate, last bill, bills entered against the meter, instalments.
+- **No savings or what-if** for gas or water: solar and batteries don't touch them, and water has no plan comparison
+  (one utility per home). Gas plan comparison exists in ETA (`active_gas_tariff_cheapest_plan`).
+- A gas or water view is a new view (CLAUDE.md, Dashboard), keyed by utility as the bill model is.
 
-What UBA can read for gas (by unique ID; on both contract lists since 2026-12-11 as **available, not read yet**: move
-them to read when UBA's gas view uses them):
-- Gas Tariff: `active_gas_tariff_import_price_mj` / `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ) /
-  `_usage_m3`, `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_*`,
-  `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; select `active_gas_tariff_active_plan`.
-- Each gas plan entry: `{entry_id}_import_price` (per MJ, unlike electricity's per kWh), `_import_price_m3`,
-  `_supply_charge`, `_bill_estimate_total` / `_last_bill`.
-- Options: `gas_sensor`, `gas_active_entry`, `gas_heating_value`, `gas_correction`, `gas_heating_zone` (Victoria: an
-  AEMO heating value zone whose daily figures fill days no entered bill covers), `gas_billing_*` (gas's own bill
-  periods, as `billing_*`, incl. `gas_billing_next_read`). Entered bills (dates, heat value, correction, reads) are
-  ETA's `enter_gas_bill` action; UBA's bill entry for gas would call it rather than keep its own (as for
-  electricity's `start_bill_period`).
-Gas bills are priced over the bill's days (blocks x days), so UBA should take ETA's bill figures rather than price
-gas itself. Water: still to come in ETA.
+What UBA can read (by unique ID; on UBA's contract list):
+- Gas Tariff: `active_gas_tariff_import_price_mj` / `_import_price_m3`, `active_gas_tariff_usage_mj` (MJ) / `_usage_m3`,
+  `active_gas_tariff_import_cost_*`, `active_gas_tariff_supply_charge_*`, `active_gas_tariff_supply_charge_rate`,
+  `active_gas_tariff_cheapest_plan`; select `active_gas_tariff_active_plan`. Gas plan entries: `{entry_id}_import_price`
+  (per MJ), `_import_price_m3`, `_supply_charge`, `_bill_estimate_total` / `_last_bill`.
+- Gas options: `gas_sensor`, `gas_active_entry`, `gas_heating_value`, `gas_correction`, `gas_heating_zone` (Victoria:
+  AEMO's daily heating value for days no entered bill covers), `gas_billing_*` incl. `gas_billing_next_read`. Entered
+  bills are ETA's `enter_gas_bill` action (v1.5.1 reads the meter from the recorder); UBA's gas bill entry would call it
+  rather than keep its own.
+- Water Tariff: `active_water_tariff_import_price` (per kL), `_usage` (m³), `_fixed_charges_rate` (per day),
+  `_usage_cost_*`, `_fixed_charges_*`, `_bill_*` (today / total / lifetime: usage + the fixed charges
+  `water_bill_includes` names, `usage` / `access` / `sewerage` / `all`; ETA rewrites the `bill_*` statistics when that
+  changes, so read them as recorded). Select `active_water_tariff_active_plan`. Water plan entries:
+  `{entry_id}_import_price`, `_fixed_charges`.
+- Water options: `water_sensor`, `water_active_entry`, `water_meter_mm`, `water_sewered`, `water_skip`,
+  `water_figures`, `water_fixed_billing` (daily / quarterly), `water_bill_includes`, `water_billing_*` incl.
+  `water_billing_next_read` (reads by default). Water is GST-free; charges a council puts on its rates notice aren't
+  in ETA's plans (water bill only).
