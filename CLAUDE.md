@@ -39,6 +39,14 @@ linked). Every read must cope with it missing: ETA not installed, no plan yet, a
     / `_lifetime`, `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; `select`
     `active_gas_tariff_active_plan`. Each gas plan entry: the plan entry patterns above (its `_import_price` per MJ)
     plus `{entry_id}_import_price_m3`.
+  - **Water, available, not read yet** (ETA v1.5.0; for UBA's water view, no plan comparison): Water Tariff
+    `active_water_tariff_import_price` (currency per m³ = kL), `active_water_tariff_usage` (m³, water,
+    `total_increasing`), `active_water_tariff_fixed_charges_rate` (per day), `active_water_tariff_usage_cost_today` /
+    `_total` / `_lifetime`, `active_water_tariff_fixed_charges_today` / `_total` / `_lifetime`,
+    `active_water_tariff_bill_today` / `_total` / `_lifetime` (usage + the kinds `water_bill_includes` names);
+    `select` `active_water_tariff_active_plan`. Each water plan entry: `{entry_id}_import_price` (per kL),
+    `{entry_id}_fixed_charges`. Water plan entries' `options.plan.fuel` is `water` (UBA's `sources.eta_plans` must leave
+    them out too); Active Tariff's `water_billing_*` and `water_bill_includes` options.
 - **Attributes**: the price sensors' `forecast` (`{time, value}`); the cheapest plan's `saving_this_bill`.
 - **Config entries**: `data.kind` (`plan` / `active`), plan entries' titles and their pinned plan's `fuel`
   (`options.plan.fuel`: gas plan entries, ETA v1.4.0, share electricity's unique ID patterns but price per MJ, so
