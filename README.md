@@ -164,8 +164,9 @@ It's built from your own entities each time it opens (renamed ones too), using H
 the integration's own savings card, so there's nothing to install. Its pages, after Utility Tariffs' bill dashboard and Utility Costs' panel:
 **Savings** (what solar and the battery saved, the bill three ways, payback), **This bill** (so far, heading for,
 last bill, day by day and month by month), **Plan** (your Energy Tariff Assistant plans priced on your usage),
-**Efficiency**, **Best time** (with the price forecast), **Tariff history** (your prices over time), **Save money**
-and **Bills** (bills entered against your meters, instalments). To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+**Efficiency**, **Best time** (with the price forecast), **Tariff history** (your prices over time), **Save money**,
+**Bills** (bills entered against your meters, instalments) and **Water** (with Energy Tariff Assistant's water: the
+water bill so far and what's in it, prices, water used each day). To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
 card picker, or

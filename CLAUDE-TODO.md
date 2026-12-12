@@ -96,8 +96,12 @@ install). Design agreed with the maintainer (2026-12-10):
 ### Gas and water
 **Status (2026-12-12):** both are in ETA: gas in v1.4.0 (PRs #186-#188), water in v1.5.0 (PR #194) and v1.5.1 (#196,
 water bill includes). Each is its own device on Active Tariff ("Gas Tariff", "Water Tariff") with its own plan entries
-and bill periods. Neither is read by UBA yet; the entities and options are on UBA's contract list as **available, not
-read yet** (move them to read when UBA's gas or water view uses them).
+and bill periods. Gas isn't read by UBA yet. **Water view, first part (2026-12-12, not released):** a Water view
+from the Water Tariff's entities (`dashboard._water_view`, `sources.eta_water_entity`): the bill so far, today, plan,
+what's in it (water used, each fixed charge from `fixed_charges_total` `charges`), price a kL, fixed charges a day,
+water used and the bill each day / month; the entities it reads are marked read on both contract lists (ETA's in its
+own PR). Next for water: UBA's own estimate for the bill period (`water_billing_*`, incl. `_next_read`), last water bill,
+water bills entered through ETA's `enter_water_bill` / `read_water_bill`, instalments. Gas the same way after.
 - **Done** (UBA #4, and the water case 2026-12-12): gas and water plan entries share electricity's unique ID
   patterns (`data.kind: plan`; `{entry_id}_import_price` is per MJ or per kL), so `sources.eta_plans` keeps only
   `entry.options["plan"].get("fuel")` electricity (absent = electricity). ETA's own `plan_entries` is electricity only.

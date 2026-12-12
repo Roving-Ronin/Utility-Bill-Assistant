@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
-from .sources import eta_entity, eta_plan_bills
+from .sources import eta_entity, eta_plan_bills, eta_water_entity
 
 PERIODS = (("today", "Today"), ("bill", "This bill"), ("lifetime", "Since counting began"))
 SAVINGS = (("saving_total", "Total"), ("saving_solar", "Solar"), ("saving_battery", "Battery"))
@@ -339,6 +339,59 @@ def _bills_entered_view(ids: _Ids) -> dict[str, Any] | None:
     return _view("Bills", "bills", "mdi:file-document-multiple", [_section("Your bills against your meters", cards)])
 
 
+def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
+    """Energy Tariff Assistant's Water Tariff (v1.5.0): the water bill so far, what's in it and the water used. ETA
+    prices water (steps, fixed charges, sewerage), so UBA shows its figures rather than counting its own."""
+    def water(key: str, domain: str = "sensor") -> str | None:
+        return eta_water_entity(hass, key, domain)
+
+    bill, usage_cost, fixed = water("bill_total"), water("usage_cost_total"), water("fixed_charges_total")
+    if not bill:
+        return None
+    summary = [
+        f"**{{{{ state_attr('{bill}', 'bill_start') }}}} to today**",
+        "",
+        "| | |",
+        "|---|---:|",
+    ]
+    if usage_cost:
+        summary.append(f"| Water used | {_money(usage_cost)} |")
+    if fixed:
+        summary += [
+            f"{{% for c in (state_attr('{fixed}', 'charges') or {{}}).values() %}}| {{{{ c.name }}}} | "
+            "{{ '%.2f' | format(c.this_bill) }} |",
+            "{% endfor %}",
+        ]
+    summary += [
+        f"| **Water bill so far** | **{_money(bill)}** |",
+        "",
+        "The water bill is what Energy Tariff Assistant's *Water bill includes* names: the water used, and the fixed "
+        "charges your water bill carries (charges on a council rates notice aren't in it). Water is GST-free.",
+    ]
+    usage, lifetime = water("usage"), water("bill_lifetime")
+
+    def chart(title: str, entity: str | None, period: str, days: int) -> dict[str, Any] | None:
+        if not entity:
+            return None
+        return {"type": "statistics-graph", "title": title, "entities": [entity], "stat_types": ["change"],
+                "period": period, "days_to_show": days, "chart_type": "bar", "grid_options": {"columns": "full"}}
+
+    return _view("Water", "water", "mdi:water", [
+        _section("This water bill", [
+            _tile(bill, "So far"), _tile(water("bill_today"), "Today"), _tile(water("active_plan", "select"), "Plan"),
+            _markdown("\n".join(summary)),
+        ]),
+        _section("Prices", [
+            _tile(water("import_price"), "Water, a kL"), _tile(water("fixed_charges_rate"), "Fixed charges, a day"),
+        ]),
+        _section("Day by day, month by month", [
+            chart("Water used each day (kL)", usage, "day", 62),
+            chart("The water bill each day", lifetime, "day", 62),
+            chart("The water bill each month", lifetime, "month", 730),
+        ]),
+    ])
+
+
 def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     """The dashboard for the first loaded entry, or None when there's none."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
@@ -360,5 +413,6 @@ def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
         _tariff_history_view(hass, prices),
         _save_money_view(ids),
         _bills_entered_view(ids),
+        _water_view(hass),
     ]
     return {"title": NAME, "views": [v for v in views if v]}

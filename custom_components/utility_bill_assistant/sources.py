@@ -37,6 +37,7 @@ SINGLE_ROLES = (CONF_GRID_IN, CONF_GRID_OUT)
 # Energy Tariff Assistant's unique IDs (its CLAUDE.md lists them; renaming one there breaks users' dashboards, so
 # they stay put).
 ETA_ACTIVE = "active_tariff"
+ETA_WATER = "active_water_tariff"  # the Water Tariff device (ETA v1.5.0) and its entities' unique IDs
 
 
 def _sensor_ids(values: list[Any]) -> list[str]:
@@ -214,6 +215,11 @@ def eta_plan_bills(hass: HomeAssistant) -> list[dict[str, str | None]]:
 def eta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
     """One of Active Tariff's entities by its key (`cheapest_plan`, `active_plan`...)."""
     return er.async_get(hass).async_get_entity_id(domain, ETA_DOMAIN, f"{ETA_ACTIVE}_{key}")
+
+
+def eta_water_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
+    """One of the Water Tariff's entities (ETA v1.5.0) by its key (`bill_total`, `usage`, `active_plan`...)."""
+    return er.async_get(hass).async_get_entity_id(domain, ETA_DOMAIN, f"{ETA_WATER}_{key}")
 
 
 def forecast_points(state: Any) -> list[tuple[Any, float]]:
