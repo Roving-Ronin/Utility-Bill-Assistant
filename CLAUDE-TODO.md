@@ -64,6 +64,30 @@ export, notifications, CSV import, bill and instalment forms in the options menu
 - **Printable bill summary** (Utility Tariffs' HTML summary): This bill's markdown covers the figures.
 - Save money's rules are a first set: check them against real households and add (e.g. a controlled load window).
 
+### Installations from BatteryLedger
+**Asked (maintainer 2026-12-12), not started.** When BatteryLedger (`Roving-Ronin/BatteryLedger`, domain
+`battery_ledger`, **GPL-3.0**: read its config entries at runtime only, never its code) is installed, fill the
+"Your installations" step's battery fields from it. Checked against BatteryLedger v0.4.5 (entry version 1.8):
+- Each entry's `data.groups` (a list, one per battery group: `spec`, `units`, `install_date` ISO, `cost` optional per
+  group; entries before 1.4 had one `cost` for the setup, moved onto the first group by its migration).
+- `battery_installed` = the earliest group's `install_date`; `battery_cost` = the groups' costs added up, only when
+  every group has one (else leave it empty: a part sum would understate payback). Several BatteryLedger entries
+  (two systems): add them all, or ask; decide when building.
+- `battery_saved_before`: BatteryLedger's ROI (`data.roi`, entry 1.8+, `before`: savings before its figures start)
+  only means the same thing in `mode` `battery` and from the same start, so don't fill it without checking with the
+  maintainer. `roi.other_costs` (installation mode) isn't solar's cost alone: leave solar's fields to the user.
+- As the ETA suggestions: suggested at setup and filled in Settings only where empty, never overwriting; the step's
+  `{found}`-style line says it came from BatteryLedger; cope with it missing, an older entry, or no cost.
+- A contract like ETA's: what UBA reads from BatteryLedger listed in both repos' CLAUDE.md (a PR in each), so a
+  rename there is seen here.
+- **Parked (maintainer 2026-12-12): "installed together"**: a tick box on Your installations for solar and battery
+  installed at the same time, with one date, one total cost and one saved-before figure. Only the total payback can be
+  worked out then (no honest split of one cost): solar and battery payback show no figure and their gauges drop off;
+  savings, from the meters, are unchanged. `payback("total")` already adds the costs, takes the earliest date and adds
+  saved-before, so a combined cost feeds it as is; new optional options (absent = separate as now), no migration.
+  It fits BatteryLedger's installation ROI mode (the groups' costs + `other_costs` = the whole system), which this item
+  could then fill.
+
 ### More known systems
 **Status (2026-12-10):** in `data/known_systems.json` (read from source, each with example IDs in
 `tests/test_config_flow.py`): Sigenergy Local Modbus, sigenergy2mqtt, Energy Manager, Tesla Powerwall, Fronius,
