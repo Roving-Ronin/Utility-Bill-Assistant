@@ -51,10 +51,9 @@ linked). Every read must cope with it missing: ETA not installed, no plan yet, a
 - **Config entries**: `data.kind` (`plan` / `active`), plan entries' titles and their pinned plan's `fuel`
   (`options.plan.fuel`: gas plan entries, ETA v1.4.0, share electricity's unique ID patterns but price per MJ, so
   UBA's `sources.eta_plans` keeps electricity only, UBA #4; absent = electricity); Active Tariff's options
-  `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`, `billing_starts` (UBA's bill periods are ETA's);
-  **available, not read yet**: `billing_next_read` (ETA v1.4.0: the next bill period starts the day after it, never in
-  `billing_starts`; UBA's bill periods must take it to match ETA's, UBA's to-do) and gas's own `gas_billing_*` (the same
-  keys with `gas_`).
+  `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`, `billing_starts`, `billing_next_read` (UBA's
+  bill periods are ETA's; the next read is a start the day after it, never in `billing_starts`: UBA v0.1.0b2);
+  **available, not read yet**: gas's own `gas_billing_*` (the same keys with `gas_`).
 - **Meanings**: prices in the currency per kWh (GST included), gas per MJ (and per m³); totals monetary,
   `state_class: total`; the supply rate per day.
 - Cross-repo findings (a bug or a need on the other side): a GitHub issue in that repo, linked from this one's
@@ -125,7 +124,8 @@ Tests never touch the network.
 - **Dashboard**: standard cards and this integration's own (a test checks the types); entities by unique ID, never hard-coded entity
   IDs; a card for an entity that doesn't exist is left out. A gas or water view is a new view, not more sections.
 - **Bill periods** come from Energy Tariff Assistant's Active Tariff **options** (`billing_mode`, `billing_day`,
-  `billing_every`, `billing_anchor`, `billing_starts`: read, its code isn't used), else `bill_day`. Read each time
+  `billing_every`, `billing_anchor`, `billing_starts`, and the day after `billing_next_read`: read, its code isn't
+  used), else `bill_day`. Read each time
   (`Runtime.cycle`), never stored, so changing ETA's billing day moves UBA's periods with no recount.
 - **Bills entered and instalments** live in the Store beside the ledger and survive a recount. An invoice is only
   "complete" when every one of its days was counted; a notification only for complete ones.

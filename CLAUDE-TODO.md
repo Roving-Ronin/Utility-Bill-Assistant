@@ -26,12 +26,8 @@ has BatteryLedger's headings in two jobs ("BatteryLedger Version", "Battery"): f
 same list, with a rule to change UBA alongside any change to it. Gas (ETA v1.4.0) and water (v1.5.0-v1.5.2) are in
 ETA ("Gas and water" below). Both lists have the water lines (this repo's #6, ETA #197, 2026-12-12). ETA's controlled-load prices and totals exist already:
 reading them is UBA's own work ("Controlled loads" below). Findings for ETA go in an issue there, linked here.
-- **Next scheduled meter read** (ETA PR #186, 2026-12-11): Active Tariff's options gain `billing_next_read` (and
-  `gas_billing_next_read`): a date some bills print ("Next Scheduled Meter Read Date"); ETA's `BillingCycle` takes the
-  day after it as a bill start, so the period rolls by itself. It isn't written into `billing_starts`. UBA builds its
-  bill periods from ETA's options (`Runtime.cycle`), so it must read `billing_next_read` too, as a start the day
-  after, or UBA's bills and ETA's will differ around a read. It's on both contract lists as available, not read yet
-  (2026-12-11): mark it read when `Runtime.cycle` takes it.
+- **Next scheduled meter read** (2026-12-12): read; `Runtime.cycle` takes the day after ETA's `billing_next_read` as a
+  start (v0.1.0b2). Both contract lists say so.
 
 ## Planned
 
