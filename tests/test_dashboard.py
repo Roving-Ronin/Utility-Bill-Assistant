@@ -135,3 +135,48 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
     assert any("rather than now" in t["tip"] for t in tips)
+
+
+async def test_water_view_from_energy_tariff_assistant(hass: HomeAssistant, hass_ws_client) -> None:
+    """ETA's Water Tariff (v1.5.0) gets its own view, from its entities by unique ID; none without it."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": WS_TYPE})
+    assert "Water" not in [v["title"] for v in (await client.receive_json())["result"]["views"]]
+
+    reg = er.async_get(hass)
+    ids = {}
+    for key in ("bill_total", "bill_today", "bill_lifetime", "usage_cost_total", "fixed_charges_total", "usage",
+                "import_price", "fixed_charges_rate"):
+        ids[key] = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"active_water_tariff_{key}").entity_id
+        hass.states.async_set(ids[key], "1.0")
+    ids["active_plan"] = reg.async_get_or_create("select", "energy_tariff_assistant",
+                                                 "active_water_tariff_active_plan").entity_id
+    # A renamed one still shows
+    reg.async_update_entity(ids["bill_total"], new_entity_id="sensor.my_water_bill")
+    hass.states.async_set("sensor.my_water_bill", "123.45", {"bill_start": "2026-10-01"})
+    hass.states.async_set(ids["fixed_charges_total"], "40.00",
+                          {"charges": {"access": {"name": "Water service", "per_day": 0.5, "this_bill": 36.0}}})
+
+    await client.send_json({"id": 2, "type": WS_TYPE})
+    views = (await client.receive_json())["result"]["views"]
+    water = next(v for v in views if v["title"] == "Water")
+    used = _entities(water)
+    assert "sensor.my_water_bill" in used
+    assert {ids["bill_today"], ids["usage"], ids["bill_lifetime"], ids["import_price"], ids["fixed_charges_rate"],
+            ids["active_plan"]} <= used
+    text = str(water)
+    assert "state_attr('sensor.my_water_bill', 'bill_start')" in text
+    assert f"state_attr('{ids['fixed_charges_total']}', 'charges')" in text
+    types = {c["type"] for s in water["sections"] for c in s["cards"]}
+    assert types <= {"heading", "tile", "markdown", "statistics-graph"}
+    # Only the bill so far: the rest of the view drops out
+    for key, entity_id in ids.items():
+        if key != "bill_total":
+            reg.async_remove(entity_id)
+    await client.send_json({"id": 3, "type": WS_TYPE})
+    water = next(v for v in (await client.receive_json())["result"]["views"] if v["title"] == "Water")
+    assert _entities(water) == {"sensor.my_water_bill"}
