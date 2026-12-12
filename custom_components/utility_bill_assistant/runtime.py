@@ -413,17 +413,21 @@ class Runtime:
     # Figures
     def cycle(self) -> BillCycle:
         """Bill periods: Energy Tariff Assistant's Active Tariff settings (read, not its code), else monthly on
-        this entry's bill day."""
+        this entry's bill day. ETA's next scheduled meter read (`billing_next_read`, ETA v1.4.0) is a start on the
+        day after it, as ETA takes it, so both repos' periods roll on the same day."""
         for entry in self.hass.config_entries.async_entries(ETA_DOMAIN):
             if entry.data.get("kind") == "active":
                 o = entry.options
                 mode = o.get("billing_mode") or MONTHLY
+                starts = {d for d in (_date(v) for v in o.get("billing_starts") or []) if d}
+                if next_read := _date(o.get("billing_next_read")):
+                    starts.add(next_read + timedelta(days=1))
                 return BillCycle(
                     mode=mode if mode in (MONTHLY, DAYS, READS) else MONTHLY,
                     day=int(o.get("billing_day") or 1),
-                    every=int(o.get("billing_every") or 30),
+                    every=int(o.get("billing_every") or 28),  # ETA's default
                     anchor=_date(o.get("billing_anchor")),
-                    starts=tuple(d for d in (_date(v) for v in o.get("billing_starts") or []) if d),
+                    starts=tuple(sorted(starts)),
                 )
         return BillCycle(day=int(self.entry.options.get(CONF_BILL_DAY) or 1))
 

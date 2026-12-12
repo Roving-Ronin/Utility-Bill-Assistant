@@ -4,6 +4,25 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b2 (2026-12-12)
+
+### TL;DR
+- Bill periods roll on Energy Tariff Assistant's next scheduled meter read, as ETA's do
+- Setup suggests every Energy Tariff Assistant supply charge, each field on its own
+- Energy Tariff Assistant's gas and water plans no longer show among the electricity plans
+
+### Fixed
+- **Bill periods around a meter read:** Energy Tariff Assistant (v1.4.0+) starts the next bill period the day after
+  the **next scheduled meter read** you give it; Utility Bill Assistant didn't read that date, so its bill, last bill
+  and estimate split on a different day. It now takes the same start.
+- **Gas and water plans in the plan choices:** Energy Tariff Assistant's gas (v1.4.0) and water (v1.5.0) plan entries
+  share its electricity plans' sensor IDs but price per MJ or kL; they're now left out of the "without solar or
+  battery" plan choices and the Plan view (#4).
+- **Supply charge suggestions:** setup and Settings suggest Energy Tariff Assistant's supply charges with control
+  loads first, then the house's, then the daily rate; each field is filled on its own, and Settings fills only empty
+  ones (#2).
+- The days between bills, when Energy Tariff Assistant's "every N days" has no length saved, default to 28 as there.
+
 ## v0.1.0b1 (2026-12-10)
 
 ### TL;DR

@@ -243,6 +243,30 @@ async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None
     assert est.attributes["end"] == "2026-12-26"
 
 
+async def test_eta_next_meter_read_starts_a_bill(hass: HomeAssistant, setup) -> None:
+    """ETA's next scheduled meter read: the next bill period starts the day after it, as ETA counts it."""
+    MockConfigEntry(
+        domain="energy_tariff_assistant", data={"kind": "active"},
+        options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2027-01-10"},
+    ).add_to_hass(hass)
+    await setup()
+    bill = hass.states.get("sensor.uba_electricity_bill_actual_bill")
+    assert bill.attributes["start"] == "2026-11-20"
+    est = hass.states.get("sensor.uba_electricity_bill_estimate")
+    assert est.attributes["end"] == "2027-01-10"  # the read's day ends this bill
+
+
+async def test_eta_next_meter_read_passed(hass: HomeAssistant, setup) -> None:
+    """A next read already passed started this bill the day after it (never written into ETA's starts)."""
+    MockConfigEntry(
+        domain="energy_tariff_assistant", data={"kind": "active"},
+        options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2026-12-01"},
+    ).add_to_hass(hass)
+    await setup()
+    assert hass.states.get("sensor.uba_electricity_bill_actual_bill").attributes["start"] == "2026-12-02"
+    assert hass.states.get("sensor.uba_electricity_bill_actual_last_bill").attributes["start"] == "2026-11-20"
+
+
 async def test_bills_entered_instalments_and_csv(hass: HomeAssistant, setup, tmp_path) -> None:
     await setup()
     # 1 to 10 December was counted at the supply charge alone: 12.00. A bill of 14.50 is 2.50 (20.8 %) over.
