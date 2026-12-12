@@ -71,10 +71,10 @@ linked). Every read must cope with it missing: ETA not installed, no plan yet, a
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
 | `runtime.py` | `Settings` (options + Energy Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
-| `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`) |
+| `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`, electricity only: `eta_plans` skips gas and water by the pinned plan's `fuel`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
 | `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`, `LastInvoiceSensor`, `NextInstalmentSensor` |
-| `dashboard.py` | `build_dashboard`: the Lovelace config (one Electricity view, sections) from the entry's entities by unique ID. Standard cards only |
+| `dashboard.py` | `build_dashboard`: the Lovelace config (one Electricity view, sections) from the entry's entities by unique ID. Standard cards and UBA's savings card |
 | `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
 | `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
 
@@ -91,8 +91,7 @@ pip install zizmor actionlint-py && zizmor . && actionlint   # workflow security
 **Minimum Home Assistant** (`hacs.json`): 2026.11.0, as ETA. Workflows run Python 3.14.
 
 CI on every push and PR: Tests (Ruff, pytest), Pull Requests (compile, strings = en.json, `engine/` has no HA
-imports, manifest), Security (zizmor, actionlint, CodeQL for actions and python; add javascript-typescript when
-the card's JS lands), hassfest and the HACS validator.
+imports, manifest), Security (zizmor, actionlint, CodeQL for actions, python and javascript-typescript), hassfest and the HACS validator.
 
 Tests run against a real test Home Assistant (pytest-homeassistant-custom-component), never a `MagicMock` hass.
 Tests never touch the network.
