@@ -13,7 +13,7 @@ AI bill reading on a real bill. Unrelated, found while setting this repo up: EMS
 has BatteryLedger's headings in two jobs ("BatteryLedger Version", "Battery"): fix it there.
 
 ### Repo setup
-**Status (2026-12-10):** workflows, templates, skeleton integration (config flow only), docs and brand icons in place (icon sources: `images/brand/*.svg`, rendered with `rsvg-convert`, Inter font).
+**Status (2026-12-10):** workflows, templates, skeleton integration (config flow only), docs and brand icons in place (2026-12-15: the maintainer's logo, `images/brand/logo-source.jpg`; `scripts/build_brand.py <jpg> <out>` makes the transparent PNGs: badge = icon, text lightened for dark_logo).
 - **Repo description and topics:** set by the maintainer in About (HACS validator needs both).
 - **Google Drive backup:** the workflow is copied from ETA; keep it **disabled** (Actions → Backup to Google
   Drive → Disable) until its three secrets (`GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`)

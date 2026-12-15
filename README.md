@@ -1,4 +1,4 @@
-<p align="center"><img src="custom_components/utility_bill_assistant/brand/logo@2x.png" alt="Utility Bill Assistant: Bill Estimates &amp; Solar + Battery Savings by Roving-Ronin" width="700"></p>
+<p align="center"><img src="images/brand/readme-banner.jpg" alt="Utility Bill Assistant: Australian Utility Billing &amp; Cost Tracking by Roving-Ronin" width="100%"></p>
 
 [![Marketplace][marketplace-badge]][marketplace-url]
 [![release][release-badge]][release-url]
