@@ -4,6 +4,22 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b4 (2026-12-15)
+
+### TL;DR
+- A new dashboard to try: a copy of Utility Tariffs' bill dashboard, card for card, on Utility Bill Assistant's and
+  Energy Tariff Assistant's figures
+- Cards for figures that aren't published yet say so; they're the next step
+
+### Changed
+- **The dashboard:** the electricity pages are now a copy of Utility Tariffs' bill dashboard (MIT, credited):
+  **Electricity** (this bill, the day of the bill period and where it's heading, the price now with today's prices
+  and the next change), **Save money**, **Savings**, **Best time**, **Tariff history**, **Efficiency**, **This bill**
+  and **Plan**, with its pictures and colours as they are. They read Utility Bill Assistant's sensors and Energy
+  Tariff Assistant's price, forecast and plan comparison. Figures nobody publishes yet (the bill line by line and day
+  by day, bill by bill, the share saved, hour-by-hour use, price history) show "No data yet" or the card's own note.
+  The old Savings, Bills and payback pages are gone from this beta; the Water page stays.
+
 ## v0.1.0b3 (2026-12-15)
 
 ### TL;DR

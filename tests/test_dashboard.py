@@ -40,6 +40,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     # A renamed entity still shows
     reg = er.async_get(hass)
     reg.async_update_entity("sensor.uba_electricity_saving_total_today", new_entity_id="sensor.my_saving_today")
+    reg.async_update_entity("sensor.uba_electricity_saving_total_bill", new_entity_id="sensor.my_saving_bill")
 
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": WS_TYPE})
@@ -47,15 +48,25 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert reply["success"], reply
     config = reply["result"]
     used = _entities(config)
-    assert "sensor.my_saving_today" in used
-    assert "sensor.uba_electricity_payback_solar" in used
-    assert "sensor.uba_electricity_bill_without_solar_battery_lifetime" in used
-    assert used <= set(hass.states.async_entity_ids("sensor"))
+    # Utility Tariffs' bill dashboard, page for page, on our entities (a renamed one too)
     titles = [v["title"] for v in config["views"]]
-    assert titles == ["Savings", "This bill", "Efficiency", "Best time", "Save money", "Bills"]  # no ETA plans, no price sensor
+    assert titles == ["Electricity", "Save money", "Savings", "Best time", "Tariff history", "Efficiency", "This bill",
+                      "Plan"]
+    assert "sensor.my_saving_bill" in used
+    assert "sensor.uba_electricity_saving_battery_bill" in used
+    # Every entity a card names exists, but those nobody publishes yet (a card's visibility condition, here)
+    assert {e for e in used if not e.startswith("sensor.uba_no_data_")} <= set(hass.states.async_entity_ids("sensor"))
+    text = str(config)
+    assert "@@" not in text and "electricity_tariff" not in text
+    assert "sensor.uba_electricity_bill_estimate" in text  # day X of Y and where the bill is heading
     types = {c["type"] for v in config["views"] for s in v["sections"] for c in s["cards"]}
-    # Standard cards, and this integration's own
-    assert types <= {"heading", "tile", "gauge", "markdown", "statistics-graph", "custom:uba-savings-card"}
+    assert types <= {"heading", "tile", "markdown"}
+    # A tile on a figure nobody publishes yet says so, rather than "Entity not available"
+    savings = next(v for v in config["views"] if v["title"] == "Savings")
+    assert any("Share of the bill saved" in c.get("content", "") and "No data yet" in c["content"]
+               for s in savings["sections"] for c in s["cards"])
+    # Energy Tariff Assistant isn't installed: its cards read a name that doesn't exist and show their "not yet"
+    assert "sensor.uba_no_data_import_price" in text
 
     await client.send_json({"id": 2, "type": "utility_bill_assistant/entities"})
     reply = await client.receive_json()
@@ -102,6 +113,8 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
                 for i in range(16)]
     hass.states.async_set("sensor.price", "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
     reg = er.async_get(hass)
+    eta_price = reg.async_get_or_create("sensor", "energy_tariff_assistant", "active_tariff_import_price")
+    hass.states.async_set(eta_price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
     plan = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
     plan.add_to_hass(hass)
     last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
@@ -130,7 +143,8 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     config = (await client.receive_json())["result"]
     views = {v["title"]: v for v in config["views"]}
     assert "Plan" in views and "Tariff history" in views
-    assert "CovaU - SolarMax" in str(views["Plan"])
+    # Energy Tariff Assistant's import price, found by unique ID, drives the price cards
+    assert eta_price.entity_id in str(views["Best time"])
     assert "AGL - Residential Seniors" not in str(views)
     assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
@@ -180,3 +194,52 @@ async def test_water_view_from_energy_tariff_assistant(hass: HomeAssistant, hass
     await client.send_json({"id": 3, "type": WS_TYPE})
     water = next(v for v in (await client.receive_json())["result"]["views"] if v["title"] == "Water")
     assert _entities(water) == {"sensor.my_water_bill"}
+
+
+async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freezer) -> None:
+    """Each markdown card's template renders: with Energy Tariff Assistant's price and plans, and before any of it."""
+    from datetime import datetime, timedelta
+
+    from homeassistant.helpers.template import Template
+
+    client = await hass_ws_client(hass)
+    now = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)
+    freezer.move_to(now)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    async def render_all() -> list[str]:
+        errors: list[str] = []
+        await client.send_json({"id": render_all.n, "type": WS_TYPE})
+        render_all.n += 1
+        config = (await client.receive_json())["result"]
+        out = []
+        for view in config["views"]:
+            for section in view["sections"]:
+                for card in section["cards"]:
+                    if card["type"] == "markdown":
+                        try:
+                            out.append(Template(card["content"], hass).async_render(parse_result=False))
+                        except Exception as err:  # noqa: BLE001
+                            errors.append(f"{view['title']}: {str(err).splitlines()[0][:160]}")
+        assert not errors, "\n".join(errors)
+        return out
+
+    render_all.n = 1
+    assert len(await render_all()) > 15  # nothing from ETA yet
+
+    reg = er.async_get(hass)
+    forecast = [{"time": (now + timedelta(minutes=30 * i)).isoformat(), "value": 0.4 if i < 4 or i > 7 else 0.1}
+                for i in range(40)]
+    price = reg.async_get_or_create("sensor", "energy_tariff_assistant", "active_tariff_import_price")
+    hass.states.async_set(price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh",
+                                                   "period_name": "Peak"})
+    cheapest = reg.async_get_or_create("sensor", "energy_tariff_assistant", "active_tariff_cheapest_plan")
+    hass.states.async_set(cheapest.entity_id, "GloBird - ZeroHero", {"plans": [
+        {"plan": "GloBird - ZeroHero", "in_use": False, "this_bill": 80.0, "start": "2026-12-01"},
+        {"plan": "CovaU - SolarMax", "in_use": True, "this_bill": 95.5, "start": "2026-12-01"},
+    ]})
+    rendered = "\n".join(await render_all())
+    assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from ETA's plans
