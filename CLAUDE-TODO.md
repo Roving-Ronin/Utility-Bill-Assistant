@@ -7,7 +7,7 @@ they're released. Newest decisions win: date each status line.
 ## Waiting
 
 ### First beta
-**Status (2026-12-12):** v0.1.0b1 released (PR #1). Waiting on the maintainer testing it on his install: the figures
+**Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
 against his Sigenergy meters and Energy Tariff Assistant plans, the dashboard at phone and laptop width (both themes),
 AI bill reading on a real bill. Unrelated, found while setting this repo up: EMS-Events-Card's issue validator still
 has BatteryLedger's headings in two jobs ("BatteryLedger Version", "Battery"): fix it there.
@@ -100,7 +100,7 @@ and battery only), GoodWe. mySigen adds no energy sensors (nothing to add). Stil
   Sigenergy, SolarEdge or Fronius exposing the DNSP's dynamic limit as an entity.
 
 ### Controlled loads
-**Status (2026-12-12):** supply charge done (PR #2, not released): setup and Settings suggest ETA's
+**Status (2026-12-15):** supply charge done (PR #2, released in v0.1.0b2): setup and Settings suggest ETA's
 `supply_charges_lifetime` (house + each control load's fee, made only with control loads) before
 `supply_charge_lifetime`, then the daily rate `supply_charge_rate` (ETA PR #164). Energy not done: UBA has no
 control-load meters, so their kWh are priced at the grid import price (if the meter feeding grid in counts them) or
@@ -120,7 +120,7 @@ install). Design agreed with the maintainer (2026-12-10):
 ### Gas and water
 **Status (2026-12-12):** both are in ETA: gas in v1.4.0 (PRs #186-#188), water in v1.5.0 (PR #194) and v1.5.1 (#196,
 water bill includes). Each is its own device on Active Tariff ("Gas Tariff", "Water Tariff") with its own plan entries
-and bill periods. Gas isn't read by UBA yet. **Water view, first part (2026-12-12, not released):** a Water view
+and bill periods. Gas isn't read by UBA yet. **Water view, first part (2026-12-12, PR #9, released in v0.1.0b3):** a Water view
 from the Water Tariff's entities (`dashboard._water_view`, `sources.eta_water_entity`): the bill so far, today, plan,
 what's in it (water used, each fixed charge from `fixed_charges_total` `charges`), price a kL, fixed charges a day,
 water used and the bill each day / month; the entities it reads are marked read on both contract lists (ETA's in its

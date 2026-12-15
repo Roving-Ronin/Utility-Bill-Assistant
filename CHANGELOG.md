@@ -4,6 +4,19 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b3 (2026-12-15)
+
+### TL;DR
+- A Water page on the dashboard when Energy Tariff Assistant (v1.5.0+) has your water: the water bill so far and
+  what's in it, prices, and water used each day
+
+### Added
+- **Water page:** with Energy Tariff Assistant's Water Tariff set up, the dashboard gets a **Water** page: the water
+  bill so far, today and the plan in use; what's in the bill from its start (water used and each fixed charge, as
+  ETA's *Water bill includes* names them; charges on a council rates notice aren't in it); the price a kL and fixed
+  charges a day; water used each day and the water bill each day and month. Energy Tariff Assistant prices water, so
+  these are its figures; there's no page without it (#9).
+
 ## v0.1.0b2 (2026-12-12)
 
 ### TL;DR
