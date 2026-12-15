@@ -31,6 +31,17 @@ reading them is UBA's own work ("Controlled loads" below). Findings for ETA go i
 
 ## Planned
 
+### Dashboard: Utility Tariffs copy (maintainer 2026-12-15)
+**Status (2026-12-15):** built as is in v0.1.0b4 to look at: `dashboard_bill.yaml` is Utility Tariffs' bill dashboard
+card for card, on UBA's and ETA's entities, with no new sensors, attributes or colours (only `AUD` added to its
+currency symbols). The card mapping (Ready / Add attribute / From ETA / New data, 40 cards) is in the maintainer's doc
+"UBA dashboard: Utility Tariffs copy, card mapping". **Waiting on the maintainer** to view it, then decide: what to
+add (attributes from the ledger, ETA's next price change and history, hour-by-hour data), what to delete, and the
+colours. Then Utility Costs' panel, mapped the same way. The old pages (Savings with the savings card and paybacks,
+Bills entered) are out of the dashboard for now: the savings card and the bills still work, and come back as the
+copy is filled in.
+
+
 ### Bill dashboard (first feature)
 **Status (2026-12-10):** agreed with the maintainer; design not started.
 - **Design for every utility from the start** (maintainer 2026-12-10): ETA will add gas plans, then water, so

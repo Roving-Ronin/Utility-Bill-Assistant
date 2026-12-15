@@ -1,0 +1,1285 @@
+# The Utility Bill Assistant dashboard: a copy of Utility Tariffs' bill dashboard
+# (macuistin/ha-utility-tariffs, custom_components/utility_tariffs/dashboard_bill.yaml, MIT, Copyright (c) 2026
+# macuistin), card for card, pointed at Utility Bill Assistant's and Energy Tariff Assistant's entities.
+#
+# @@uba.<key>@@ is one of ours, @@eta.<key>@@ one of Energy Tariff Assistant's Active Tariff, both found by unique ID
+# (dashboard.py); @@none.<key>@@ is a figure nobody publishes yet: its tiles show "No data yet" and its templates
+# their own "not yet" message. Templates that read an attribute under another name read ours (marked "UBA:").
+views:
+  - title: Electricity
+    path: bill
+    icon: mdi:lightning-bolt
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: This bill
+            icon: mdi:receipt-text
+            tap_action:
+              action: navigate
+              navigation_path: this-bill
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set bill_id = '@@uba.bill_actual_bill@@' %}
+              {% set last_id = '@@uba.bill_actual_last_bill@@' %}
+              {# UBA: day X of Y and where it's heading come from Bill Estimate #}
+              {% set est_id = '@@uba.bill_estimate@@' %}
+              {% set unit = state_attr(bill_id, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% if not has_value(bill_id) %}
+              <ha-alert alert-type="info" title="No bill yet">Choose your import meter in the options.</ha-alert>
+              {% else %}
+              {% set paid = states(bill_id) | float(0) %}
+              {% set day = (state_attr(est_id, 'elapsed') | float(0)) | round(0, 'ceil') | int %}
+              {% set of = [state_attr(est_id, 'days') | int(1), 1] | max %}
+              {% set pace = states(est_id) | float(none) %}
+              {% set last = states(last_id) | float(0) if has_value(last_id) else 0 %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 124' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='56' font-size='42' font-weight='700' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(paid) }}{{ tail }}</text>
+              <text x='5' y='80' font-size='14' fill='#8b8f98' fill-opacity='0.7'>so far · day {{ day }} of {{ of }}</text>
+              {% if pace is not none and last > 0 %}
+              {% set move = 100 * (pace - last) / last %}
+              {% set hue = '#ef5350' if move > 0 else '#4caf50' %}
+              <rect x='4' y='93' width='150' height='24' rx='12' fill='{{ hue }}' fill-opacity='0.16'/>
+              <path d='{{ 'M16 110 l6 -10 l6 10 z' if move > 0 else 'M16 100 l6 10 l6 -10 z' }}' fill='{{ hue }}'/>
+              <text x='34' y='110' font-size='13' font-weight='600' fill='{{ hue }}'>{{ '%.0f' | format(move | abs) }}% {{ 'on' if move > 0 else 'under' }} last bill</text>
+              {% endif %}
+              <g transform='rotate(-90 334 62)'>
+              <circle cx='334' cy='62' r='48' fill='none' stroke='#8b8f98' stroke-opacity='0.18' stroke-width='10'/>
+              <circle cx='334' cy='62' r='48' fill='none' stroke='#8e6bd8' stroke-width='10' stroke-linecap='round' pathLength='100' stroke-dasharray='{{ (100 * day / of) | round(1) }} 100'/>
+              </g>
+              {% if pace is not none %}
+              <text x='334' y='56' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>heading for</text>
+              <text x='334' y='76' font-size='17' font-weight='700' text-anchor='middle' fill='#8b8f98'>{{ sym }}{{ '%.0f' | format(pace) }}{{ tail }}</text>
+              {% else %}
+              <text x='334' y='68' font-size='15' font-weight='700' text-anchor='middle' fill='#8b8f98'>{{ (100 * day / of) | round(0) | int }}%</text>
+              {% endif %}
+              </svg>{% endset %}
+              <img width="100%" alt="{{ '%.2f' | format(paid) }} {{ unit }} so far, day {{ day }} of {{ of }}" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: tile
+            entity: "@@uba.save_money@@"
+            name: Ways to save, worth up to
+            icon: mdi:lightbulb-on-outline
+            color: green
+            grid_options:
+              columns: 12
+            tap_action:
+              action: navigate
+              navigation_path: save
+      - type: grid
+        cards:
+          - type: heading
+            heading: Right now
+            icon: mdi:flash
+            tap_action:
+              action: navigate
+              navigation_path: best-time
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set price_id = '@@eta.import_price@@' %}
+              {% set rate_id = '@@none.cost_rate@@' %}
+              {% set unit = (state_attr(price_id, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {# UBA: Energy Tariff Assistant's forecast ({time, value}, from now on) as today's rows #}
+              {% set fc = state_attr(price_id, 'forecast') or [] %}
+              {% set fr = namespace(rows=[]) %}
+              {% for p in fc %}{% set a = p.time | as_datetime | as_local %}{% if a.date() == now().date() %}{% set b = (fc[loop.index].time | as_datetime | as_local) if not loop.last else a + timedelta(minutes=30) %}{% set fr.rows = fr.rows + [{'start': p.time, 'end': b.isoformat(), 'value': p.value}] %}{% endif %}{% endfor %}
+              {% set rows = fr.rows %}
+              {% if not rows %}
+              <ha-alert alert-type="info" title="No prices yet">Today's prices are not read yet.</ha-alert>
+              {% else %}
+              {% set low = rows | map(attribute='value') | min %}
+              {% set high = rows | map(attribute='value') | max %}
+              {% set price = states(price_id) | float(0) %}
+              {# UBA: the next price change, read off Energy Tariff Assistant's forecast #}
+              {% set nc = namespace(at=none, value=price) %}
+              {% for p in state_attr(price_id, 'forecast') or [] %}{% if nc.at is none and (p.time | as_datetime) > utcnow() and (p.value - price) | abs > 0.00001 %}{% set nc.at = p.time | as_datetime %}{% set nc.value = p.value %}{% endif %}{% endfor %}
+              {% set next = nc.value %}
+              {% set change = nc.at %}
+              {% set t = now() %}
+              {% set at = (t.hour * 60 + t.minute) / 1440 %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 96' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              {% if has_value(rate_id) %}
+              <text x='4' y='34' font-size='30' font-weight='700' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(states(rate_id) | float(0)) }}{{ tail }}</text>
+              <text x='4' y='54' font-size='13' fill='#8b8f98' fill-opacity='0.7'>an hour at this moment</text>
+              {% else %}
+              <text x='4' y='34' font-size='30' font-weight='700' fill='#8b8f98'>{{ sym }}{{ '%.3f' | format(price) }}{{ tail }}</text>
+              <text x='4' y='54' font-size='13' fill='#8b8f98' fill-opacity='0.7'>a kWh at this moment</text>
+              {% endif %}
+              {% set span = high - low %}
+              {% set r = 0 if span <= 0 else (price - low) / span %}
+              {% set hue = '#4caf50' if span <= 0 else '#26a69a' if r <= 0 else '#ef5350' if r >= 1 else '#4caf50' if r < 0.5 else '#ffb300' %}
+              <rect x='276' y='10' width='120' height='24' rx='12' fill='{{ hue }}' fill-opacity='0.18'/>
+              <text x='336' y='27' font-size='13' font-weight='600' text-anchor='middle' fill='{{ hue }}'>{{ (state_attr(price_id, 'period_name') or '') | e }}</text>
+              {% if change %}
+              <text x='396' y='54' font-size='13' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ 'cheaper' if next < price else 'dearer' }} at <tspan font-weight='700' fill-opacity='1'>{{ (change | as_local).strftime('%H:%M') }}</tspan></text>
+              {% endif %}
+              {% for row in rows %}
+              {% set a = row.start | as_datetime | as_local %}
+              {% set b = row.end | as_datetime | as_local %}
+              {% set x0 = (a.hour * 60 + a.minute) / 1440 %}
+              {% set x1 = (b.hour * 60 + b.minute) / 1440 %}
+              {% set x1 = 1 if x1 <= x0 else x1 %}
+              {% set q = 0 if span <= 0 else (row.value - low) / span %}
+              <rect x='{{ (4 + 392 * x0) | round(1) }}' y='70' width='{{ (392 * (x1 - x0)) | round(1) }}' height='12' fill='{{ '#4caf50' if span <= 0 else '#26a69a' if q <= 0 else '#ef5350' if q >= 1 else '#4caf50' if q < 0.5 else '#ffb300' }}'/>
+              {% endfor %}
+              <rect x='{{ (4 + 392 * at - 1.5) | round(1) }}' y='64' width='3' height='24' rx='1.5' fill='#8b8f98'/>
+              </svg>{% endset %}
+              <img width="100%" alt="The price now and through today" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: markdown
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: numeric_state
+                entity: "@@eta.import_price@@"
+                attribute: tier
+                above: 0
+            content: |-
+              {% set e = '@@eta.import_price@@' %}
+              {% set unit = (state_attr(e, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set left = state_attr(e, 'tier_kwh_left') %}
+              Price step {{ state_attr(e, 'tier') }} of {{ state_attr(e, 'tier_count') }}: {{ sym }}{{ '%.3f' | format(state_attr(e, 'tier_price') | float(0)) }} a kWh, {{ '%.0f' | format(state_attr(e, 'tier_kwh_used') | float(0)) }} kWh used this bill{% if left is not none %}, {{ '%.0f' | format(left | float(0)) }} kWh left before {{ sym }}{{ '%.3f' | format(state_attr(e, 'next_tier_price') | float(0)) }}{% endif %}.
+          - type: tile
+            entity: "@@uba.saving_total_bill@@"
+            name: Saved this bill
+            icon: mdi:leaf
+            color: green
+            grid_options:
+              columns: 6
+            tap_action:
+              action: navigate
+              navigation_path: savings
+          - type: tile
+            entity: "@@uba.average_rate@@"
+            name: A unit really costs
+            icon: mdi:home-lightning-bolt-outline
+            color: blue
+            grid_options:
+              columns: 6
+            tap_action:
+              action: navigate
+              navigation_path: efficiency
+          - type: tile
+            entity: "@@eta.cheapest_plan@@"
+            name: Cheapest plan
+            icon: mdi:trophy-outline
+            color: amber
+            grid_options:
+              columns: 6
+            tap_action:
+              action: navigate
+              navigation_path: plan
+          - type: tile
+            entity: "@@none.tariff_price_changes@@"
+            name: Tariff price changes
+            icon: mdi:chart-line
+            state_content: standing
+            color: teal
+            grid_options:
+              columns: 6
+            tap_action:
+              action: navigate
+              navigation_path: tariff
+  - title: Save money
+    path: save
+    icon: mdi:lightbulb-on-outline
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.save_money@@' %}
+              {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% set ways = state_attr(e, 'ways') %}
+              {% if ways is none %}
+              <ha-alert alert-type="info" title="Not enough data yet">This shows once a week of energy is recorded.</ha-alert>
+              {% elif not ways %}
+              <ha-alert alert-type="success" title="Nothing to fix">The last {{ state_attr(e, 'days') }} days show no saving to make.</ha-alert>
+              {% else %}
+              {% set total = states(e) | float(0) %}
+              {% set hues = {'battery_empty': '#ef5350', 'always_on': '#ffb300', 'move_load': '#42a5f5'} %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 92' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>YOU COULD SAVE UP TO</text>
+              <text x='4' y='58' font-size='40' font-weight='700' fill='#4caf50'>{{ sym }}{{ '%.0f' | format(total) }}{{ tail }}</text>
+              <text x='396' y='58' font-size='14' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>a month · {{ sym }}{{ '%.0f' | format(total * 365 / 30) }}{{ tail }} a year</text>
+              {% set ns = namespace(x=4) %}
+              {% for way in ways %}
+              {% set w = 392 * way.amount / [total, 0.01] | max %}
+              <rect x='{{ ns.x | round(1) }}' y='74' width='{{ [w - 2, 1] | max | round(1) }}' height='10' rx='5' fill='{{ hues.get(way.kind, '#8e6bd8') }}'/>
+              {% set ns.x = ns.x + w %}
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="Up to {{ '%.0f' | format(total) }} {{ unit }} a month" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: heading
+            heading: Biggest first
+            icon: mdi:sort-descending
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.save_money@@' %}
+              {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% set plan = states('@@eta.cheapest_plan@@') | float(0) %}
+              {% for way in state_attr(e, 'ways') or [] %}
+              {% if way.kind == 'battery_empty' %}
+              <font color="#ef5350"><ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon></font> **Keep the battery for the dear hours** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(way.amount) }}{{ tail }}** a month</font>
+
+              {% set at = way.stops_at | default(0) | int(0) %}<font color="grey">It ran out around {{ '%02d:%02d' | format((at // 60) % 24, at % 60) }} on {{ way.days | int }} of {{ way.of_days | int }} days, about {{ way.short_kwh | default(0) }} kWh short each time.{% if way.filled_days is defined %} It had been full on {{ way.filled_days | int }} of those days.{% endif %}</font>
+
+              {% elif way.kind == 'always_on' %}
+              <font color="#ffb300"><ha-icon icon="mdi:power-plug-outline"></ha-icon></font> **Trim what is always on** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(way.amount) }}{{ tail }}** a month</font>
+
+              <font color="grey">The home rarely drops below {{ way.watts | int }} W. Every {{ way.per_watts | int }} W less saves this much.</font>
+
+              {% elif way.kind == 'move_load' %}
+              <font color="#42a5f5"><ha-icon icon="mdi:washing-machine"></ha-icon></font> **Move a tenth of dear-rate use to the cheapest rate** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(way.amount) }}{{ tail }}** a month</font>
+
+              <font color="grey">{{ way.dear_kwh }} kWh a month is bought at the dear rate. Moving {{ way.moved_kwh }} kWh of it saves this much.</font>
+
+              {% endif %}
+              {% endfor %}
+              {% if plan > 0 %}
+              <font color="#8e6bd8"><ha-icon icon="mdi:swap-horizontal"></ha-icon></font> **Switch to the cheapest plan** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(plan) }}{{ tail }}** a bill</font>
+
+              <font color="grey">{{ state_attr('@@eta.cheapest_plan@@', 'cheapest_plan') | e }} would have cost that much less for the same energy.</font>
+
+              {% endif %}
+              {% if has_value(e) %}
+              <font color="grey" size="2">From the last {{ state_attr(e, 'days') }} days recorded, at today's prices.</font>
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Already right
+            icon: mdi:check-circle-outline
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.save_money@@' %}
+              {% set rank = '@@eta.cheapest_plan@@' %}
+              {% set cheap = '@@none.cheap_electricity_used_this_bill_period@@' %}
+              {% set kinds = (state_attr(e, 'ways') or []) | map(attribute='kind') | list %}
+              {% set ns = namespace(any=false) %}
+              {% if states(rank) == '1' %}{% set ns.any = true %}
+              <font color="#4caf50"><ha-icon icon="mdi:check-circle"></ha-icon></font> On the cheapest plan of {{ state_attr(rank, 'plans_compared') }}
+
+              {% endif %}
+              {% if states(cheap) | float(0) >= 50 %}{% set ns.any = true %}
+              <font color="#4caf50"><ha-icon icon="mdi:check-circle"></ha-icon></font> {{ states(cheap) | float(0) | round(0) | int }}% of the energy bought at the cheapest rate
+
+              {% endif %}
+              {% if has_value(e) and has_value('@@uba.saving_battery_bill@@') and 'battery_empty' not in kinds %}{% set ns.any = true %}
+              <font color="#4caf50"><ha-icon icon="mdi:check-circle"></ha-icon></font> The battery lasted through the dear hours
+
+              {% endif %}
+              {% if not ns.any %}
+              <font color="grey">Nothing to list yet.</font>
+              {% endif %}
+  - title: Savings
+    path: savings
+    icon: mdi:leaf
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.saving_total_bill@@' %}
+              {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% if not has_value(e) %}
+              <ha-alert alert-type="info" title="No saving to show yet">Choose a sensor for the energy the whole home uses in the options.</ha-alert>
+              {% else %}
+              {% set saved = states(e) | float(0) %}
+              {% set without = states('@@uba.bill_without_solar_battery_bill@@') | float(0) %}{# UBA #}
+              {% set paid = states('@@uba.bill_actual_bill@@') | float(0) %}
+              {% set share = (100 * saved / without) if without > 0 else 0 %}
+              {% set b_id = '@@uba.saving_battery_bill@@' %}
+              {% set split = has_value(b_id) %}
+              {% set battery = states(b_id) | float(0) %}
+              {% set top = [without, paid, 0.01] | max %}
+              {% set k = 120 / top %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 236' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>SAVED THIS BILL</text>
+              <text x='4' y='58' font-size='40' font-weight='700' fill='#4caf50'>{{ sym }}{{ '%.2f' | format(saved) }}{{ tail }}</text>
+              <rect x='266' y='32' width='130' height='24' rx='12' fill='#4caf50' fill-opacity='0.16'/>
+              <text x='331' y='49' font-size='13' font-weight='600' text-anchor='middle' fill='#4caf50'>{{ '%.0f' | format(share) }}% off the bill</text>
+              <rect x='10' y='{{ (206 - without * k) | round(1) }}' width='80' height='{{ (without * k) | round(1) }}' rx='6' fill='#ffb300'/>
+              <text x='50' y='{{ (206 - without * k / 2 + 5) | round(1) }}' font-size='14' font-weight='700' text-anchor='middle' fill='#1c1e26'>{{ sym }}{{ '%.0f' | format(without) }}{{ tail }}</text>
+              <text x='50' y='226' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>Without them</text>
+              {% if split %}
+              {% set rest = saved - battery %}
+              <rect x='112' y='{{ (206 - without * k) | round(1) }}' width='80' height='{{ [battery * k, 3] | max | round(1) }}' rx='4' fill='#4caf50'/>
+              <text x='152' y='{{ (206 - without * k + [battery * k, 3] | max + 16) | round(1) }}' font-size='12' font-weight='600' text-anchor='middle' fill='#4caf50'>{{ '−' if battery >= 0 else '+' }}{{ sym }}{{ '%.2f' | format(battery | abs) }}</text>
+              <text x='152' y='226' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>Battery</text>
+              <rect x='214' y='{{ (206 - (without - battery) * k) | round(1) }}' width='80' height='{{ [rest * k, 3] | max | round(1) }}' rx='4' fill='#26a69a'/>
+              <text x='254' y='{{ (206 - (without - battery) * k + [rest * k, 3] | max + 16) | round(1) }}' font-size='12' font-weight='600' text-anchor='middle' fill='#26a69a'>{{ '−' if rest >= 0 else '+' }}{{ sym }}{{ '%.2f' | format(rest | abs) }}</text>
+              <text x='254' y='226' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>Solar</text>
+              {% else %}
+              <rect x='163' y='{{ (206 - without * k) | round(1) }}' width='80' height='{{ [saved * k, 3] | max | round(1) }}' rx='4' fill='#4caf50'/>
+              <text x='203' y='{{ (206 - without * k + [saved * k, 3] | max + 16) | round(1) }}' font-size='12' font-weight='600' text-anchor='middle' fill='#4caf50'>−{{ sym }}{{ '%.2f' | format(saved) }}</text>
+              <text x='203' y='226' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>Solar and battery</text>
+              {% endif %}
+              <rect x='316' y='{{ (206 - paid * k) | round(1) }}' width='80' height='{{ (paid * k) | round(1) }}' rx='6' fill='#8e6bd8'/>
+              <text x='356' y='{{ (206 - paid * k / 2 + 5) | round(1) }}' font-size='14' font-weight='700' text-anchor='middle' fill='#ffffff'>{{ sym }}{{ '%.0f' | format(paid) }}{{ tail }}</text>
+              <text x='356' y='226' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>You paid</text>
+              </svg>{% endset %}
+              <img width="100%" alt="{{ '%.2f' | format(saved) }} {{ unit }} saved this bill" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: heading
+            heading: Where it came from
+            icon: mdi:source-branch
+          - type: tile
+            entity: "@@uba.saving_battery_bill@@"
+            name: Battery
+            icon: mdi:battery-charging
+            color: green
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: "@@uba.saving_solar_bill@@"
+            name: Solar
+            icon: mdi:solar-power
+            color: teal
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: "@@uba.export_earned_bill@@"
+            name: Export sold
+            icon: mdi:transmission-tower-export
+            color: blue
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: "@@none.savings_share_this_bill_period@@"
+            name: Share of the bill saved
+            icon: mdi:piggy-bank-outline
+            color: green
+            grid_options:
+              columns: 6
+      - type: grid
+        cards:
+          - type: heading
+            heading: Saved each day
+            icon: mdi:chart-bar
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.saving_total_bill@@' %}
+              {% set days = state_attr(e, 'daily') or [] %}
+              {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
+              {% if not days %}
+              <font color="grey">No days are priced yet.</font>
+              {% else %}
+              {% set top = [days | map(attribute='saved') | map('abs') | max, 0.01] | max %}
+              {% set step = 392 / days | length %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 176' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              {% for d in days %}
+              {% set h = [(d.saved | abs) * 92 / top, 2] | max %}
+              {% set x = 4 + loop.index0 * step %}
+              <rect x='{{ (x + step * 0.12) | round(1) }}' y='{{ (136 - h) | round(1) }}' width='{{ (step * 0.76) | round(1) }}' height='{{ h | round(1) }}' rx='2' fill='{{ '#4caf50' if d.saved >= 0 else '#ef5350' }}'/>
+              <text transform='translate({{ (x + step / 2 + 3) | round(1) }} {{ (132 - h) | round(1) }}) rotate(-90)' font-size='9' fill='#8b8f98'>{{ '%.2f' | format(d.saved) }}</text>
+              <text x='{{ (x + step / 2) | round(1) }}' y='148' font-size='8' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>{{ (d.date | as_datetime).day }}</text>
+              {% endfor %}
+              <text x='4' y='168' font-size='11' fill='#8b8f98' fill-opacity='0.7'>{{ (days[0].date | as_datetime).strftime('%-d %b') }}</text>
+              <text x='396' y='168' font-size='11' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ (days[-1].date | as_datetime).strftime('%-d %b') }}</text>
+              <text x='200' y='168' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>{{ unit }} saved each day</text>
+              </svg>{% endset %}
+              <img width="100%" alt="The saving of each day this bill period" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: heading
+            heading: Line by line
+            icon: mdi:receipt-text-outline
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.saving_total_bill@@' %}
+              {% set rows = state_attr(e, 'rows') %}
+              {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% if rows is none %}
+              <ha-alert alert-type="info" title="No lines to show yet">Choose a sensor for the energy the whole home uses in the options.</ha-alert>
+              {% else %}
+              {% macro m(v) %}{{ '−' if v < 0 else '' }}{{ sym }}{{ '%.2f' | format(v | abs) }}{% endmacro %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ 36 + 22 * rows | length }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <g font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>
+              <text x='220' y='12'>You paid</text><text x='316' y='12'>Without them</text><text x='396' y='12'>Saved</text>
+              </g>
+              {% for r in rows %}
+              {% set y = 36 + 22 * loop.index0 + (4 if r.total else 0) %}
+              {% set w = 700 if r.total else 400 %}
+              {% set o = 1 if r.total else 0.8 %}
+              <line x1='4' x2='396' y1='{{ y - (17 if r.total else 15) }}' y2='{{ y - (17 if r.total else 15) }}' stroke='#8b8f98' stroke-opacity='{{ 0.6 if r.total else 0.2 }}' stroke-width='{{ 1.5 if r.total else 1 }}'/>
+              <text x='4' y='{{ y }}' font-size='11.5' font-weight='{{ w }}' fill='#8b8f98'>{{ r.line | truncate(28 if r.paid is none else 22, true, '…') | e }}</text>
+              {% if r.paid is not none %}
+              <text x='220' y='{{ y }}' font-size='11.5' font-weight='{{ w }}' text-anchor='end' fill='#8b8f98' fill-opacity='{{ o }}'>{{ m(r.paid) }}</text>
+              <text x='316' y='{{ y }}' font-size='11.5' font-weight='{{ w }}' text-anchor='end' fill='#8b8f98' fill-opacity='{{ o }}'>{{ m(r.would_have_paid) }}</text>
+              {% endif %}
+              {% if r.saved | abs >= 0.005 %}<text x='396' y='{{ y }}' font-size='11.5' text-anchor='end' font-weight='{{ 700 if r.total else 600 }}' fill='{{ '#4caf50' if r.saved > 0 else '#ef5350' }}'>{{ m(r.saved) }}</text>{% endif %}
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="Each line of the bill as paid and as it would have been without solar and a battery" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% if not sym %}<font color="grey">In {{ unit }}.</font>{% endif %}
+              {% endif %}
+  - title: Best time
+    path: best-time
+    icon: mdi:clock-outline
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set price_id = '@@eta.import_price@@' %}
+              {% set unit = (state_attr(price_id, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
+              {# UBA: Energy Tariff Assistant's forecast ({time, value}, from now on) as today's rows #}
+              {% set fc = state_attr(price_id, 'forecast') or [] %}
+              {% set fr = namespace(rows=[]) %}
+              {% for p in fc %}{% set a = p.time | as_datetime | as_local %}{% if a.date() == now().date() %}{% set b = (fc[loop.index].time | as_datetime | as_local) if not loop.last else a + timedelta(minutes=30) %}{% set fr.rows = fr.rows + [{'start': p.time, 'end': b.isoformat(), 'value': p.value}] %}{% endif %}{% endfor %}
+              {% set rows = fr.rows %}
+              {% if not rows %}
+              <ha-alert alert-type="info" title="No prices yet">Today's prices are not read yet.</ha-alert>
+              {% else %}
+              {% set low = rows | map(attribute='value') | min %}
+              {% set high = rows | map(attribute='value') | max %}
+              {% set span = high - low %}
+              {% set price = states(price_id) | float(0) %}
+              {% set r = 0 if span <= 0 else (price - low) / span %}
+              {% set t = now() %}
+              {% set at = (t.hour * 60 + t.minute) / 1440 %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 270' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <g transform='rotate(-90 200 122)'>
+              {% for row in rows %}
+              {% set a = row.start | as_datetime | as_local %}
+              {% set b = row.end | as_datetime | as_local %}
+              {% set x0 = (a.hour * 60 + a.minute) / 1440 %}
+              {% set x1 = (b.hour * 60 + b.minute) / 1440 %}
+              {% set x1 = 1 if x1 <= x0 else x1 %}
+              {% set q = 0 if span <= 0 else (row.value - low) / span %}
+              <circle cx='200' cy='122' r='96' fill='none' stroke-width='18' pathLength='100' stroke='{{ '#4caf50' if span <= 0 else '#26a69a' if q <= 0 else '#ef5350' if q >= 1 else '#4caf50' if q < 0.5 else '#ffb300' }}' stroke-dasharray='{{ ([100 * (x1 - x0) - 0.6, 0.2] | max) | round(2) }} 100' stroke-dashoffset='{{ (-100 * x0) | round(2) }}'/>
+              {% endfor %}
+              </g>
+              <g transform='rotate({{ (360 * at) | round(1) }} 200 122)'><rect x='198' y='10' width='4' height='32' rx='2' fill='#8b8f98'/></g>
+              <text x='200' y='60' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.6'>00</text>
+              <text x='268' y='126' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.6'>06</text>
+              <text x='200' y='192' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.6'>12</text>
+              <text x='132' y='126' font-size='11' text-anchor='middle' fill='#8b8f98' fill-opacity='0.6'>18</text>
+              <text x='200' y='104' font-size='12' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>now</text>
+              <text x='200' y='134' font-size='30' font-weight='700' text-anchor='middle' fill='#8b8f98'>{% if minor %}{{ '%.1f' | format(price * 100) }}{{ minor }}{% else %}{{ '%.3f' | format(price) }}{% endif %}</text>
+              <text x='200' y='154' font-size='12' font-weight='600' text-anchor='middle' fill='{{ '#4caf50' if r < 0.5 else '#ef5350' if r >= 1 else '#ffb300' }}'>{{ 'one price all day' if span <= 0 else 'a good time' if r < 0.5 else 'wait if you can' }}</text>
+              <circle cx='74' cy='254' r='5' fill='#26a69a'/><text x='84' y='258' font-size='12' fill='#8b8f98' fill-opacity='0.8'>Cheapest</text>
+              <circle cx='156' cy='254' r='5' fill='#4caf50'/><text x='166' y='258' font-size='12' fill='#8b8f98' fill-opacity='0.8'>Cheap</text>
+              <circle cx='222' cy='254' r='5' fill='#ffb300'/><text x='232' y='258' font-size='12' fill='#8b8f98' fill-opacity='0.8'>Dear</text>
+              <circle cx='280' cy='254' r='5' fill='#ef5350'/><text x='290' y='258' font-size='12' fill='#8b8f98' fill-opacity='0.8'>Dearest</text>
+              </svg>{% endset %}
+              <img width="100%" alt="Today's prices round the clock" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Cheapest hours
+            icon: mdi:weather-night
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set a = states('@@uba.best_time@@') | as_datetime %}
+              {% set b = state_attr('@@uba.best_time@@', 'end') | as_datetime(none) %}
+              {% if not a or not b %}
+              <ha-alert alert-type="info" title="No cheapest hours yet">Today's prices are not read yet, or the plan has one price all day.</ha-alert>
+              {% else %}
+              {% set a = a | as_local %}
+              {% set b = b | as_local %}
+              {% set t = now() %}
+              {% set on = a <= t < b %}
+              {% set gap = (((b if on else a) - t).total_seconds() / 60) | int %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 66' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='38' font-size='34' font-weight='700' fill='#26a69a'>{{ a.strftime('%H:%M') }} to {{ b.strftime('%H:%M') }}</text>
+              <text x='4' y='58' font-size='13' fill='#8b8f98' fill-opacity='0.7'>{{ 'today' if a.date() == t.date() else 'tomorrow' if a.date() > t.date() else 'since yesterday' }}</text>
+              {% if gap >= 0 %}
+              <rect x='256' y='14' width='140' height='24' rx='12' fill='{{ '#4caf50' if on else '#8b8f98' }}' fill-opacity='0.18'/>
+              <text x='326' y='31' font-size='13' font-weight='600' text-anchor='middle' fill='{{ '#4caf50' if on else '#8b8f98' }}'>{{ 'on now, ' if on else 'starts in ' }}{{ gap // 60 }} h {{ gap % 60 }} min{{ ' left' if on else '' }}</text>
+              {% endif %}
+              </svg>{% endset %}
+              <img width="100%" alt="The cheapest hours run from {{ a.strftime('%H:%M') }} to {{ b.strftime('%H:%M') }}" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: heading
+            heading: What it costs to run
+            icon: mdi:washing-machine
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set price_id = '@@eta.import_price@@' %}
+              {% set unit = (state_attr(price_id, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% set rows = state_attr(price_id, 'forecast') or [] %}{# UBA: Energy Tariff Assistant's forecast, today and tomorrow #}
+              {% if rows and has_value(price_id) %}
+              {% set price = states(price_id) | float(0) %}
+              {% set low = rows | map(attribute='value') | min %}
+              {% set loads = [('Washing machine, 1 kWh', 1), ('Dishwasher, 1.5 kWh', 1.5), ('Tumble dryer, 3 kWh', 3), ('Car, 30 kWh', 30)] %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ 30 + 30 * loads | length }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='306' y='14' font-size='11' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>now</text>
+              <text x='396' y='14' font-size='11' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>at the cheapest</text>
+              {% for name, kwh in loads %}
+              {% set y = 44 + 30 * loop.index0 %}
+              <text x='4' y='{{ y }}' font-size='14' fill='#8b8f98'>{{ name }}</text>
+              <text x='306' y='{{ y }}' font-size='14' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ sym }}{{ '%.2f' | format(kwh * price) }}{{ tail }}</text>
+              <text x='396' y='{{ y }}' font-size='14' font-weight='700' text-anchor='end' fill='#4caf50'>{{ sym }}{{ '%.2f' | format(kwh * low) }}{{ tail }}</text>
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="What a load costs now and at the cheapest price" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+  - title: Tariff history
+    path: tariff
+    icon: mdi:chart-line
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Your rates
+            icon: mdi:chart-line
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@none.tariff_price_changes@@' %}
+              {% set unit = (state_attr('@@eta.import_price@@', 'unit_of_measurement') or '').split('/')[0] %}
+              {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
+              {% set revs = state_attr(e, 'revisions') or [] %}
+              {% if not revs %}
+              <ha-alert alert-type="info" title="No history for this tariff">Rates you typed yourself and prices from a live feed have no history to draw.</ha-alert>
+              {% else %}
+              {% set hues = ['#ffb300', '#8e6bd8', '#26a69a', '#42a5f5', '#ef5350', '#4caf50'] %}
+              {% set bands = revs[-1].import_prices | list %}
+              {% set ns = namespace(top=0.0001) %}
+              {% for rev in revs %}{% for v in rev.import_prices.values() if v is not none %}{% set ns.top = [ns.top, v] | max %}{% endfor %}{% endfor %}
+              {% set t0 = revs[0].from | as_datetime | as_timestamp %}
+              {% set t1 = [now() | as_timestamp, t0 + 86400] | max %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ 176 + 20 * bands | length }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <line x1='4' y1='150' x2='396' y2='150' stroke='#8b8f98' stroke-opacity='0.25'/>
+              {% for band in bands %}
+              {% set hue = hues[loop.index0 % 6] %}
+              {% set pts = namespace(d='', last=0) %}
+              {% for rev in revs if rev.import_prices.get(band) is not none %}
+              {% set x = 4 + 392 * ((rev.from | as_datetime | as_timestamp) - t0) / (t1 - t0) %}
+              {% set y = 146 - 126 * rev.import_prices[band] / ns.top %}
+              {% set pts.d = pts.d ~ ('M' if not pts.d else 'H' ~ (x | round(1)) ~ ' V') ~ ('' if pts.d else (x | round(1)) ~ ' ') ~ (y | round(1)) ~ ' ' %}
+              {% set pts.last = y %}
+              {% endfor %}
+              <path d='{{ pts.d }}H396' fill='none' stroke='{{ hue }}' stroke-width='3' stroke-linejoin='round'/>
+              <circle cx='396' cy='{{ pts.last | round(1) }}' r='4' fill='{{ hue }}'/>
+              <circle cx='10' cy='{{ 178 + 20 * loop.index0 }}' r='5' fill='{{ hue }}'/>
+              <text x='22' y='{{ 182 + 20 * loop.index0 }}' font-size='13' fill='#8b8f98'>{{ band | e }}</text>
+              <text x='396' y='{{ 182 + 20 * loop.index0 }}' font-size='13' font-weight='700' text-anchor='end' fill='#8b8f98'>{% set v = revs[-1].import_prices[band] %}{% if v is none %}{% elif minor %}{{ '%.1f' | format(v * 100) }}{{ minor }}{% else %}{{ '%.3f' | format(v) }}{% endif %}</text>
+              {% endfor %}
+              <text x='4' y='164' font-size='11' fill='#8b8f98' fill-opacity='0.7'>{{ (revs[0].from | as_datetime).strftime('%b %Y') }}</text>
+              <text x='396' y='164' font-size='11' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>today</text>
+              </svg>{% endset %}
+              <img width="100%" alt="The price of each rate over time" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: tile
+            entity: "@@none.next_tariff_change@@"
+            name: Next price change
+            icon: mdi:calendar-alert
+            color: amber
+            grid_options:
+              columns: 12
+      - type: grid
+        cards:
+          - type: heading
+            heading: Changes so far
+            icon: mdi:swap-vertical
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@none.tariff_price_changes@@' %}
+              {% set unit = (state_attr('@@eta.import_price@@', 'unit_of_measurement') or '').split('/')[0] %}
+              {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
+              {% set changes = state_attr(e, 'changes') or [] %}
+              {% set revs = state_attr(e, 'revisions') or [] %}
+              {% if changes %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ 8 + 30 * changes | length }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              {% for c in changes %}
+              {% set y = 24 + 30 * loop.index0 %}
+              {% set hue = '#ef5350' if c.change > 0 else '#4caf50' %}
+              <text x='4' y='{{ y }}' font-size='14' fill='#8b8f98'>{{ (c.date | as_datetime).strftime('%-d %b %Y') }} · {{ 'Standing charge' if c.what == 'standing_charge' else c.what | e }}</text>
+              <path d='{{ 'M318 %d l6 -10 l6 10 z' | format(y) if c.change > 0 else 'M318 %d l6 10 l6 -10 z' | format(y - 10) }}' fill='{{ hue }}'/>
+              <text x='396' y='{{ y }}' font-size='14' font-weight='700' text-anchor='end' fill='{{ hue }}'>{% if minor %}{{ '%.1f' | format((c.change | abs) * 100) }}{{ minor }}{% else %}{{ '%.3f' | format(c.change | abs) }}{% endif %}</text>
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="Each price change the store holds" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% elif revs %}
+              <ha-alert alert-type="success" title="No change so far">These prices have held since {{ (revs[0].from | as_datetime).strftime('%-d %B %Y') }}.</ha-alert>
+              {% else %}
+              <font color="grey">Nothing to list.</font>
+              {% endif %}
+  - title: Efficiency
+    path: efficiency
+    icon: mdi:home-lightning-bolt-outline
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.average_rate@@' %}
+              {% set unit = (state_attr(e, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
+              {% if not has_value(e) %}
+              <ha-alert alert-type="info" title="Nothing to show yet">Choose a sensor for the energy the whole home uses in the options.</ha-alert>
+              {% else %}
+              {% set cost = states(e) | float(0) %}
+              {% set dear = state_attr(e, 'dearest_import_price') or (state_attr('@@eta.import_price@@', 'forecast') or [{'value': 0}]) | map(attribute='value') | max %}
+              {% set part = [[cost / [dear, 0.0001] | max, 0] | max, 1] | min %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 112' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>WHAT A UNIT REALLY COSTS YOU</text>
+              <text x='4' y='62' font-size='42' font-weight='700' fill='#8b8f98'>{% if minor %}{{ '%.1f' | format(cost * 100) }}{{ minor }}{% else %}{{ '%.3f' | format(cost) }}{% endif %}</text>
+              <text x='5' y='86' font-size='14' fill='#8b8f98' fill-opacity='0.7'>the dearest rate is {% if minor %}{{ '%.1f' | format(dear * 100) }}{{ minor }}{% else %}{{ '%.3f' | format(dear) }}{% endif %}</text>
+              <path d='M278 96 A56 56 0 0 1 390 96' fill='none' stroke='#8b8f98' stroke-opacity='0.18' stroke-width='11' stroke-linecap='round'/>
+              <path d='M278 96 A56 56 0 0 1 390 96' fill='none' stroke='{{ '#4caf50' if part < 0.6 else '#ffb300' if part < 0.85 else '#ef5350' }}' stroke-width='11' stroke-linecap='round' pathLength='100' stroke-dasharray='{{ (100 * part) | round(1) }} 100'/>
+              <text x='334' y='92' font-size='15' font-weight='700' text-anchor='middle' fill='#8b8f98'>{{ (100 * part) | round(0) | int }}%</text>
+              </svg>{% endset %}
+              <img width="100%" alt="What each unit used cost" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+          - type: heading
+            heading: Where the home's energy came from
+            icon: mdi:chart-donut
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.average_rate@@' %}
+              {# UBA: from_*_percent; the grid isn't split by rate, so all of it shows as dear #}
+              {% set g = state_attr(e, 'from_grid_percent') %}
+              {% set src = none if g is none else {'grid_cheap': 0, 'grid_dear': g, 'battery': state_attr(e, 'from_battery_percent') | float(0), 'solar': state_attr(e, 'from_solar_percent') | float(0)} %}
+              {% if not src %}
+              <ha-alert alert-type="info" title="Not enough data yet">This shows once a week of energy is recorded.</ha-alert>
+              {% else %}
+              {% set parts = [('Grid, cheaper rates', src.grid_cheap, '#8e6bd8'), ('Battery', src.battery, '#4caf50'), ('Solar', src.solar, '#ffb300'), ('Grid, dear rates', src.grid_dear, '#ef5350')] %}
+              {% set ns = namespace(at=0) %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 124' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <g transform='rotate(-90 62 62)'>
+              {% for name, pct, hue in parts %}
+              <circle cx='62' cy='62' r='46' fill='none' stroke='{{ hue }}' stroke-width='14' pathLength='100' stroke-dasharray='{{ [pct - 0.8, 0] | max | round(1) }} 100' stroke-dashoffset='{{ (-ns.at) | round(1) }}'/>
+              {% set ns.at = ns.at + pct %}
+              {% endfor %}
+              </g>
+              <text x='62' y='60' font-size='20' font-weight='700' text-anchor='middle' fill='#8b8f98'>{{ (100 - src.grid_dear) | round(0) | int }}%</text>
+              <text x='62' y='76' font-size='10' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>cheap or free</text>
+              {% for name, pct, hue in parts %}
+              {% set y = 26 + 26 * loop.index0 %}
+              <circle cx='150' cy='{{ y - 4 }}' r='5' fill='{{ hue }}'/>
+              <text x='162' y='{{ y }}' font-size='14' fill='#8b8f98'>{{ name }}</text>
+              <text x='396' y='{{ y }}' font-size='14' font-weight='700' text-anchor='end' fill='#8b8f98'>{{ pct | round(0) | int }}%</text>
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="The share of the home's energy from each source" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: How much it uses
+            icon: mdi:speedometer
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.average_rate@@' %}
+              {% set unit = (state_attr(e, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% set use = state_attr(e, 'daily_use') %}
+              {% if use %}
+              {% set top = [use | max, 0.01] | max %}
+              {% set step = 170 / [use | length - 1, 1] | max %}
+              {% set ns = namespace(d='') %}
+              {% for v in use %}{% set ns.d = ns.d ~ ('M' if loop.first else 'L') ~ (8 + loop.index0 * step) | round(1) ~ ' ' ~ (92 - 26 * v / top) | round(1) ~ ' ' %}{% endfor %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='8' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>USED A DAY</text>
+              <text x='8' y='48' font-size='26' font-weight='700' fill='#8b8f98'>{{ state_attr(e, 'daily_kwh') }} kWh</text>
+              <path d='{{ ns.d }}' fill='none' stroke='#42a5f5' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/>
+              <line x1='200' y1='4' x2='200' y2='96' stroke='#8b8f98' stroke-opacity='0.2'/>
+              <text x='216' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>ALWAYS ON</text>
+              <text x='216' y='48' font-size='26' font-weight='700' fill='#8b8f98'>{{ state_attr(e, 'always_on_w') }} W</text>
+              <text x='216' y='72' font-size='13' fill='#8b8f98' fill-opacity='0.7'>{{ sym }}{{ '%.0f' | format(state_attr(e, 'always_on_cost') | float(0)) }}{{ tail }} a month</text>
+              <text x='216' y='90' font-size='11' fill='#8b8f98' fill-opacity='0.55'>if all of it came from the grid</text>
+              </svg>{% endset %}
+              <img width="100%" alt="Energy used a day and the load that is always on" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% else %}
+              <ha-alert alert-type="info" title="Not enough data yet">This shows once a week of energy is recorded.</ha-alert>
+              {% endif %}
+          - type: heading
+            heading: Always on, hour by hour
+            icon: mdi:power-plug-outline
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.average_rate@@' %}
+              {% set hours = state_attr(e, 'always_on_hours') %}
+              {% if hours %}
+              {% set top = [hours | max, 1] | max %}
+              {% set low = hours | select('gt', 0) | min | default(0) %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 118' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              {% for w in hours %}
+              {% set full = 78 * w / top %}
+              <rect x='{{ (4 + 16.33 * loop.index0 + 1.5) | round(1) }}' y='{{ (96 - full) | round(1) }}' width='13.3' height='{{ full | round(1) }}' rx='2' fill='{{ '#4caf50' if w == low else '#ffb300' }}'/>
+              {% if w == top or w == low %}<text x='{{ (4 + 16.33 * loop.index0 + 8.2) | round(1) }}' y='{{ (96 - full - 4) | round(1) }}' font-size='8' text-anchor='middle' fill='#8b8f98'>{{ w }}</text>{% endif %}
+              {% endfor %}
+              {% for hour in [0, 6, 12, 18] %}
+              <text x='{{ (4 + 16.33 * hour + 8.2) | round(1) }}' y='110' font-size='9' text-anchor='middle' fill='#8b8f98' fill-opacity='0.7'>{{ '%02d' | format(hour) }}</text>
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="The power the home stays above in each hour of the day" src="data:image/svg+xml,{{ svg | urlencode }}">
+              <font color="grey" size="2">The watts the home stays above nine tenths of the time, in each hour. Highest {{ top }} W, lowest {{ low }} W.</font>
+              {% else %}
+              <font color="grey">Not enough data yet.</font>
+              {% endif %}
+          - type: heading
+            heading: Grid spend by day and hour
+            icon: mdi:calendar-clock
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.average_rate@@' %}
+              {% set unit = (state_attr(e, 'unit_of_measurement') or '').split('/')[0] %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {% set ns = state_attr(e, 'spend') %}
+              {% if not ns %}
+              <ha-alert alert-type="info" title="Not enough data yet">This shows once a week of energy is recorded.</ha-alert>
+              {% else %}
+              {% set by_rate = ns.by_rate %}
+              {% set week = state_attr(e, 'dear_week') if by_rate else state_attr(e, 'week') %}
+              {% set names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] %}
+              {% set full = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'] %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 272' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>{{ 'BOUGHT AT THE DEAR RATE' if by_rate else 'BOUGHT FROM THE GRID' }}</text>
+              <text x='4' y='46' font-size='28' font-weight='700' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(ns.total) }}{{ tail }}</text>
+              <text x='396' y='46' font-size='13' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>in the last {{ state_attr(e, 'days') }} days</text>
+              <text x='4' y='66' font-size='13' fill='#8b8f98' fill-opacity='0.7'>Most on <tspan font-weight='700' fill='#ef5350' fill-opacity='1'>{{ full[ns.day] }} from {{ '%02d' | format(ns.hour) }}:00</tspan>, {{ sym }}{{ '%.2f' | format(ns.top) }}{{ tail }}</text>
+              {% for hour in [0, 6, 12, 18] %}
+              <text x='{{ 22 + 15.6 * hour }}' y='90' font-size='10' fill='#8b8f98' fill-opacity='0.7'>{{ '%02d' | format(hour) }}:00</text>
+              {% endfor %}
+              {% for row in week %}
+              {% set y = 96 + 18 * loop.index0 %}
+              <text x='4' y='{{ y + 12 }}' font-size='11' fill='#8b8f98' fill-opacity='0.7'>{{ names[loop.index0] }}</text>
+              {% for v in row %}
+              {% set q = v / ns.top %}
+              <rect x='{{ (22 + 15.6 * loop.index0) | round(1) }}' y='{{ y }}' width='13.6' height='15' rx='3' fill='{{ '#8b8f98' if q <= 0 else '#8e6bd8' if q < 0.34 else '#ffb300' if q < 0.67 else '#ef5350' }}' fill-opacity='{{ 0.12 if q <= 0 else 1 }}'/>
+              {% endfor %}
+              {% endfor %}
+              {% set key = [('#8b8f98', 0.12, 'nothing'), ('#8e6bd8', 1, 'under ' ~ sym ~ '%.2f' | format(ns.top * 0.34)), ('#ffb300', 1, 'under ' ~ sym ~ '%.2f' | format(ns.top * 0.67)), ('#ef5350', 1, 'up to ' ~ sym ~ '%.2f' | format(ns.top))] %}
+              <text x='4' y='240' font-size='11' fill='#8b8f98' fill-opacity='0.7'>Each square is one hour of that weekday, added up.</text>
+              {% for hue, fade, word in key %}
+              <rect x='{{ 4 + 99 * loop.index0 }}' y='250' width='13.6' height='13.6' rx='3' fill='{{ hue }}' fill-opacity='{{ fade }}'/>
+              <text x='{{ 22 + 99 * loop.index0 }}' y='261' font-size='11' fill='#8b8f98' fill-opacity='0.8'>{{ word }}</text>
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="What was bought from the grid in each hour of each weekday, most on {{ full[ns.day] }} from {{ '%02d' | format(ns.hour) }}:00" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% endif %}
+  - title: This bill
+    path: this-bill
+    icon: mdi:receipt-text
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: So far
+            icon: mdi:receipt-text
+          - type: tile
+            entity: "@@uba.bill_actual_bill@@"
+            name: Bill so far
+            icon: mdi:receipt-text
+            color: deep-purple
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: "@@uba.bill_actual_last_bill@@"
+            name: Last bill
+            icon: mdi:history
+            color: grey
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: "@@uba.bill_actual_bill@@"
+            state_content: grid_import_kwh
+            name: Imported (kWh)
+            icon: mdi:transmission-tower-import
+            color: blue
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: "@@uba.export_earned_bill@@"
+            name: Export credit
+            icon: mdi:transmission-tower-export
+            color: teal
+            grid_options:
+              columns: 6
+          - type: heading
+            heading: Line by line
+            icon: mdi:format-list-bulleted
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set now_id = '@@uba.bill_actual_bill@@' %}
+              {% set last_id = '@@uba.bill_actual_last_bill@@' %}
+              {% set unit = state_attr(now_id, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% macro m(v) %}{{ '−' if v < 0 else '' }}{{ sym }}{{ '%.2f' | format(v | abs) }}{% endmacro %}
+              {% if not has_value(now_id) %}
+              <ha-alert alert-type="info" title="No bill yet">Choose your import meter in the options.</ha-alert>
+              {% else %}
+              {% set table = state_attr(now_id, 'rows') or [] %}
+              {% set rows = table | rejectattr('total') | list %}
+              {% set tot = table | selectattr('total') | first | default({'paid': 0, 'projected': none, 'last': none, 'change': none}) %}
+              {% set known = tot.projected is not none %}
+              {% set old = tot.last is not none %}
+              {% set compare = tot.change is not none %}
+              {% set big = namespace(rows=[], top=0.0001) %}
+              {% for r in rows if compare and r.change | abs >= 0.005 %}
+              {% set big.rows = big.rows + [{'line': r.line, 'move': r.change, 'size': r.change | abs}] %}
+              {% set big.top = [big.top, r.change | abs] | max %}
+              {% endfor %}
+              {% set ups = big.rows | sort(attribute='size', reverse=true) | list %}
+              {% set plans = state_attr(now_id, 'plans') or [] %}
+              {% set split = plans | count > 1 %}
+              {% set gain = state_attr(now_id, 'switch_saving') %}
+              {% set off = (30 + 15 * (plans | count) + (28 if gain is not none else 6)) if split else 0 %}
+              {% set then = state_attr(last_id, 'plan') if old else none %}
+              {% set moved = then is not none and plans | count > 0 and then != (plans | last).plan %}
+              {% set y0 = off + (58 if compare and ups else 22) %}
+              {% set h = y0 + 22 * (rows | count) + 34 + (16 if moved else 0) %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ h }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              {% if split %}
+              {% set shades = ['#8e6bd8', '#26a69a', '#42a5f5'] %}
+              {% set of = [state_attr(now_id, 'days_in_period') | int(1), 1] | max %}
+              <rect x='4' y='4' width='392' height='14' rx='4' fill='#8b8f98' fill-opacity='0.18'/>
+              {% set bar = namespace(x=4) %}
+              {% for plan in plans %}
+              {% set w = 392 * plan.days / of %}
+              <rect x='{{ bar.x | round(1) }}' y='4' width='{{ w | round(1) }}' height='14' fill='{{ shades[loop.index0 % 3] }}'/>
+              {% set bar.x = bar.x + w %}
+              {% set y = 36 + 15 * loop.index0 %}
+              <circle cx='8' cy='{{ y - 4 }}' r='4' fill='{{ shades[loop.index0 % 3] }}'/>
+              <text x='18' y='{{ y }}' font-size='11' fill='#8b8f98'>{{ plan.plan | truncate(34, true, '…') | e }}</text>
+              <text x='300' y='{{ y }}' font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>from {{ (plan.from | as_datetime).strftime('%-d %b') }}</text>
+              <text x='396' y='{{ y }}' font-size='11' font-weight='600' text-anchor='end' fill='#8b8f98'>{{ m(plan.paid) }}</text>
+              {% endfor %}
+              {% if gain is not none %}
+              {% set y = 26 + 15 * (plans | count) %}
+              {% set hue = '#4caf50' if gain >= 0 else '#ef5350' %}
+              <rect x='4' y='{{ y }}' width='392' height='20' rx='10' fill='{{ hue }}' fill-opacity='0.14'/>
+              <text x='14' y='{{ y + 14 }}' font-size='10.5' font-weight='600' fill='{{ hue }}'>The change of plan has {{ 'saved' if gain >= 0 else 'cost' }} {{ sym }}{{ '%.2f' | format(gain | abs) }} so far</text>
+              {% endif %}
+              {% endif %}
+              <g transform='translate(0 {{ off }})'>
+              {% if compare and ups %}
+              <text x='4' y='12' font-size='11' fill='#8b8f98' fill-opacity='0.7'>Biggest changes on the last bill</text>
+              {% set px = namespace(x=4) %}
+              {% for r in ups[:3] %}
+              {% set label = r.line ~ (' +' if r.move > 0 else ' −') ~ sym ~ ('%.2f' | format(r.size)) %}
+              {% set hue = '#ef5350' if r.move > 0 else '#4caf50' %}
+              {% set w = 16 + 5.6 * (label | length) %}
+              {% if px.x + w <= 396 %}
+              <rect x='{{ px.x }}' y='20' width='{{ w | round(1) }}' height='20' rx='10' fill='{{ hue }}' fill-opacity='0.16'/>
+              <text x='{{ (px.x + w / 2) | round(1) }}' y='34' font-size='10.5' font-weight='600' text-anchor='middle' fill='{{ hue }}'>{{ label | e }}</text>
+              {% set px.x = px.x + w + 6 %}
+              {% endif %}
+              {% endfor %}
+              {% endif %}
+              </g>
+              <g font-size='10' fill='#8b8f98' fill-opacity='0.7' text-anchor='end'>
+              <text x='176' y='{{ y0 }}'>So far</text>
+              <text x='240' y='{{ y0 }}'>{{ 'Heading for' if known else '' }}</text>
+              <text x='298' y='{{ y0 }}'>{{ 'Last bill' if old else '' }}</text>
+              <text x='356' y='{{ y0 }}'>{{ 'Change' if compare else '' }}</text>
+              </g>
+              {% for r in rows %}
+              {% set y = y0 + 22 * loop.index %}
+              <line x1='4' x2='396' y1='{{ y - 15 }}' y2='{{ y - 15 }}' stroke='#8b8f98' stroke-opacity='0.16'/>
+              <text x='4' y='{{ y }}' font-size='11.5' fill='#8b8f98'>{{ r.line | e }}</text>
+              <g font-size='11' text-anchor='end'>
+              <text x='176' y='{{ y }}' fill='#8b8f98' fill-opacity='0.7'>{{ m(r.paid) }}</text>
+              {% if known %}<text x='240' y='{{ y }}' fill='#8b8f98'>{{ m(r.projected) }}</text>{% endif %}
+              {% if old %}<text x='298' y='{{ y }}' fill='#8b8f98' fill-opacity='0.7'>{{ m(r.last) }}</text>{% endif %}
+              {% if compare and r.change | abs >= 0.005 %}
+              {% set hue = '#ef5350' if r.change > 0 else '#4caf50' %}
+              <text x='356' y='{{ y }}' font-weight='600' fill='{{ hue }}'>{{ '+' if r.change > 0 else '−' }}{{ sym }}{{ '%.2f' | format(r.change | abs) }}</text>
+              {% set w = 17 * (r.change | abs) / big.top %}
+              <rect x='{{ (378 if r.change > 0 else 378 - w) | round(1) }}' y='{{ y - 8 }}' width='{{ w | round(1) }}' height='8' rx='1.5' fill='{{ hue }}'/>
+              {% endif %}
+              </g>
+              {% endfor %}
+              {% if compare %}<line x1='378' x2='378' y1='{{ y0 + 8 }}' y2='{{ y0 + 22 * (rows | count) + 4 }}' stroke='#8b8f98' stroke-opacity='0.4'/>{% endif %}
+              {% set y = y0 + 22 * (rows | count) + 26 %}
+              <line x1='4' x2='396' y1='{{ y - 17 }}' y2='{{ y - 17 }}' stroke='#8b8f98' stroke-opacity='0.6' stroke-width='1.5'/>
+              <text x='4' y='{{ y }}' font-size='11.5' font-weight='700' fill='#8b8f98'>{{ tot.line | default('Total') | e }}</text>
+              <g font-size='11' font-weight='700' text-anchor='end'>
+              <text x='176' y='{{ y }}' fill='#8b8f98'>{{ m(tot.paid) }}</text>
+              {% if known %}<text x='240' y='{{ y }}' fill='#8b8f98'>{{ m(tot.projected) }}</text>{% endif %}
+              {% if old %}<text x='298' y='{{ y }}' fill='#8b8f98'>{{ m(tot.last) }}</text>{% endif %}
+              {% if compare %}
+              {% set move = tot.change %}
+              <text x='356' y='{{ y }}' fill='{{ '#ef5350' if move > 0 else '#4caf50' }}'>{{ '+' if move > 0 else '−' }}{{ sym }}{{ '%.2f' | format(move | abs) }}</text>
+              {% endif %}
+              </g>
+              {% if moved %}<text x='4' y='{{ y + 18 }}' font-size='10' fill='#8b8f98' fill-opacity='0.7'>The last bill was on {{ then | truncate(48, true, '…') | e }}.</text>{% endif %}
+              </svg>{% endset %}
+              <img width="100%" alt="Each line of the bill so far, where it is going and the last bill" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% if not sym %}<font color="grey">In {{ unit }}.</font>{% endif %}
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Day by day
+            icon: mdi:calendar-month-outline
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set now_id = '@@uba.bill_actual_bill@@' %}
+              {% set last_id = '@@uba.bill_actual_last_bill@@' %}
+              {% set unit = state_attr(now_id, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set days = state_attr(now_id, 'days') or [] %}
+              {% if not days %}
+              <ha-alert alert-type="info" title="No day yet">Each day shows here once the meter has counted it.</ha-alert>
+              {% else %}
+              {% set hues = ['#8e6bd8', '#ffb300', '#26a69a'] %}
+              {% set lines = (state_attr(now_id, 'lines') or []) | rejectattr('included') | selectattr('paid', 'gt', 0) | sort(attribute='paid', reverse=true) | list %}
+              {% set top = (lines | map(attribute='line') | list)[:3] %}
+              {% set rest = (lines | map(attribute='line') | list)[3:] %}
+              {% set start = state_attr(now_id, 'period_start') | as_datetime %}
+              {% set span = [state_attr(now_id, 'days_in_period') | int(1), days | count] | max %}
+              {% set left = state_attr(now_id, 'days_left') | int(0) %}
+              {% set pace = state_attr(now_id, 'projected_bill') %}
+              {% set each = ((pace - states(now_id) | float(0)) / left) if pace is not none and left > 0 else 0 %}
+              {% set before = (state_attr(last_id, 'days') or []) if has_value(last_id) else [] %}
+              {% set then = (state_attr(last_id, 'period_start') | as_datetime) if before else none %}
+              {% set high = [days | map(attribute='total') | max, before | map(attribute='total') | max | default(0), each, 0.01] | max %}
+              {% set bw = 392 / span %}
+              {% set whole = days[:-1] if days | count > 1 else days %}
+              {% set dear = whole | sort(attribute='total') | last %}
+              {% set cheap = whole | sort(attribute='total') | first %}
+              {% set rowh = 17 %}
+              {% set h = 232 + rowh * (days | count) %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ h }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              {% set px = namespace(x=4) %}
+              {% for name in top + (['Other'] if rest else []) %}
+              <circle cx='{{ px.x + 4 }}' cy='8' r='4' fill='{{ hues[loop.index0] if loop.index0 < 3 else '#8b8f98' }}' fill-opacity='{{ 1 if loop.index0 < 3 else 0.5 }}'/>
+              <text x='{{ px.x + 12 }}' y='12' font-size='10' fill='#8b8f98' fill-opacity='0.8'>{{ name | e }}</text>
+              {% set px.x = px.x + 22 + 5.4 * (name | length) %}
+              {% endfor %}
+              {% if before %}
+              <rect x='{{ px.x }}' y='7' width='10' height='2' fill='#8b8f98'/>
+              <text x='{{ px.x + 14 }}' y='12' font-size='10' fill='#8b8f98' fill-opacity='0.8'>last bill</text>
+              {% endif %}
+              <line x1='4' x2='396' y1='150' y2='150' stroke='#8b8f98' stroke-opacity='0.3'/>
+              {% for d in days %}
+              {% set i = ((d.date | as_datetime) - start).days %}
+              {% set x = 4 + bw * i + bw * 0.12 %}
+              {% set w = bw * 0.76 %}
+              {% set full = 112 * ([d.total, 0] | max) / high %}
+              {% set plus = namespace(sum=0.0001) %}
+              {% for name in top + rest %}{% set plus.sum = plus.sum + ([d.lines.get(name, 0), 0] | max) %}{% endfor %}
+              {% set at = namespace(y=150, used=0) %}
+              {% for name in top %}
+              {% set part = full * ([d.lines.get(name, 0), 0] | max) / plus.sum %}
+              {% set at.y = at.y - part %}
+              {% set at.used = at.used + part %}
+              <rect x='{{ x | round(1) }}' y='{{ at.y | round(1) }}' width='{{ w | round(1) }}' height='{{ part | round(1) }}' fill='{{ hues[loop.index0] }}'/>
+              {% endfor %}
+              <rect x='{{ x | round(1) }}' y='{{ (150 - full) | round(1) }}' width='{{ w | round(1) }}' height='{{ ([full - at.used, 0] | max) | round(1) }}' fill='#8b8f98' fill-opacity='0.5'/>
+              <text x='{{ (x + w / 2) | round(1) }}' y='{{ (150 - full - 3) | round(1) }}' font-size='{{ [6.5, bw * 0.55] | min | round(1) }}' text-anchor='middle' fill='#8b8f98'>{{ '%.0f' | format(d.total) }}</text>
+              {% if loop.first or (d.date | as_datetime).day == 1 or loop.last %}
+              <text x='{{ (x + w / 2) | round(1) }}' y='162' font-size='8' text-anchor='{{ 'start' if loop.first else 'middle' }}' fill='#8b8f98' fill-opacity='0.7'>{{ (d.date | as_datetime).strftime('%-d %b') }}</text>
+              {% endif %}
+              {% endfor %}
+              {% if each > 0 %}
+              {% for i in range(span - left, span) %}
+              {% set full = 112 * each / high %}
+              <rect x='{{ (4 + bw * i + bw * 0.12) | round(1) }}' y='{{ (150 - full) | round(1) }}' width='{{ (bw * 0.76) | round(1) }}' height='{{ full | round(1) }}' fill='#8e6bd8' fill-opacity='0.22'/>
+              {% endfor %}
+              {% if left * bw > 120 %}<text x='396' y='162' font-size='8' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>days to come, at the recent pace</text>{% endif %}
+              {% endif %}
+              {% for d in before %}
+              {% set i = ((d.date | as_datetime) - then).days %}
+              {% if i < span %}
+              <rect x='{{ (4 + bw * i + bw * 0.04) | round(1) }}' y='{{ (150 - 112 * ([d.total, 0] | max) / high - 0.75) | round(1) }}' width='{{ (bw * 0.92) | round(1) }}' height='1.5' fill='#8b8f98'/>
+              {% endif %}
+              {% endfor %}
+              {% for d, word, hue in [(dear, 'Dearest', '#ef5350'), (cheap, 'Cheapest', '#4caf50')] %}
+              {% set y = 172 + 24 * loop.index0 %}
+              {% set big = namespace(name='', value=0) %}
+              {% for name in top %}{% if d.lines.get(name, 0) > big.value %}{% set big.name = name %}{% set big.value = d.lines.get(name, 0) %}{% endif %}{% endfor %}
+              <rect x='4' y='{{ y }}' width='392' height='20' rx='10' fill='{{ hue }}' fill-opacity='0.14'/>
+              <text x='14' y='{{ y + 14 }}' font-size='10.5' font-weight='600' fill='{{ hue }}'>{{ word }}: {{ (d.date | as_datetime).strftime('%a %-d %b') }} · {{ sym }}{{ '%.2f' | format(d.total) }}{% if big.name %} · {{ big.name | e }} {{ sym }}{{ '%.2f' | format(big.value) }}{% endif %}</text>
+              {% endfor %}
+              <text x='332' y='228' font-size='9' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>cost</text>
+              {% if before %}<text x='396' y='228' font-size='9' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>last bill</text>{% endif %}
+              {% for d in days | reverse %}
+              {% set y = 232 + rowh * loop.index0 %}
+              {% set when = d.date | as_datetime %}
+              {% set i = (when - start).days %}
+              <line x1='4' x2='396' y1='{{ y }}' y2='{{ y }}' stroke='#8b8f98' stroke-opacity='0.14'/>
+              <text x='4' y='{{ y + 12 }}' font-size='10' fill='#8b8f98'>{{ when.strftime('%a %-d %b') }}</text>
+              {% set full = 200 * ([d.total, 0] | max) / high %}
+              {% set plus = namespace(sum=0.0001) %}
+              {% for name in top + rest %}{% set plus.sum = plus.sum + ([d.lines.get(name, 0), 0] | max) %}{% endfor %}
+              {% set at = namespace(x=78) %}
+              {% for name in top %}
+              {% set part = full * ([d.lines.get(name, 0), 0] | max) / plus.sum %}
+              <rect x='{{ at.x | round(1) }}' y='{{ y + 5 }}' width='{{ part | round(1) }}' height='8' fill='{{ hues[loop.index0] }}'/>
+              {% set at.x = at.x + part %}
+              {% endfor %}
+              <rect x='{{ at.x | round(1) }}' y='{{ y + 5 }}' width='{{ ([78 + full - at.x, 0] | max) | round(1) }}' height='8' fill='#8b8f98' fill-opacity='0.5'/>
+              <text x='332' y='{{ y + 12 }}' font-size='10' font-weight='600' text-anchor='end' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(d.total) }}</text>
+              {% for b in before if ((b.date | as_datetime) - then).days == i %}
+              <text x='396' y='{{ y + 12 }}' font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ sym }}{{ '%.2f' | format(b.total) }}</text>
+              {% endfor %}
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="What each day of this bill cost, by rate, against the same day of the last bill" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% if not sym %}<font color="grey">In {{ unit }}.</font>{% endif %}
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Bill by bill
+            icon: mdi:calendar-month-outline
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set e = '@@uba.bill_actual_last_bill@@' %}
+              {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set bills = state_attr(e, 'bills') or [] %}
+              {% if bills | length < 2 %}
+              <ha-alert alert-type="info" title="One bill so far">Each bill that closes adds a row here, up to twelve.</ha-alert>
+              {% else %}
+              {% set now_id = '@@uba.bill_actual_bill@@' %}
+              {% set closes = state_attr(now_id, 'next_period_start') %}
+              {% set running = states(now_id) | float(0) if closes and has_value(now_id) else none %}
+              {% set top = [bills | map(attribute='total') | max, running or 0, 0.01] | max %}
+              {% set avg = state_attr(e, 'bills_per_day') %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ 74 + 26 * (bills | length + (0 if running is none else 1)) }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>THE LAST {{ bills | length }} BILLS</text>
+              {% if avg %}
+              <text x='4' y='46' font-size='28' font-weight='700' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(avg.cost) }}</text>
+              <text x='396' y='46' font-size='13' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>a day over {{ avg.days }} days, whole bills only</text>
+              {% endif %}
+              <text x='330' y='66' font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>Bill</text>
+              <text x='396' y='66' font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>A day</text>
+              {% for b in bills %}
+              {% set y = 74 + 26 * loop.index0 %}
+              {% set part = not b.whole %}
+              {% set a = (b.period_end | as_datetime) + timedelta(days=1) %}
+              <text x='4' y='{{ y + 14 }}' font-size='12' fill='#8b8f98'>{{ a.strftime('%-d %b %y') }}</text>
+              <rect x='78' y='{{ y + 3 }}' width='{{ ([190 * b.total / top, 2] | max) | round(1) }}' height='14' rx='3' fill='#8e6bd8' fill-opacity='{{ 0.4 if part else 1 }}'/>
+              {% if part %}<text x='396' y='{{ y + 14 }}' font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ b.days_recorded }} of {{ b.days_in_period }} days</text>
+              {% endif %}
+              {% if b.new_plan %}<text x='{{ (84 + 190 * b.total / top) | round(1) }}' y='{{ y + 14 }}' font-size='10' fill='#26a69a'>new plan</text>{% endif %}
+              <text x='330' y='{{ y + 14 }}' font-size='12' font-weight='600' text-anchor='end' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(b.total) }}</text>
+              {% if not part %}<text x='396' y='{{ y + 14 }}' font-size='12' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ sym }}{{ '%.2f' | format(b.per_day) }}</text>{% endif %}
+              {% endfor %}
+              {% if running is not none %}
+              {% set y = 74 + 26 * bills | length %}
+              {% set b = {'days_recorded': state_attr(now_id, 'days_priced') | int(0), 'days_in_period': state_attr(now_id, 'days_in_period') | int(0)} %}
+              {% set wide = ([190 * running / top, 2] | max) | round(1) %}
+              <text x='4' y='{{ y + 14 }}' font-size='12' fill='#8b8f98'>{{ (closes | as_datetime).strftime('%-d %b %y') }}</text>
+              <rect x='78.5' y='{{ y + 3.5 }}' width='{{ wide }}' height='13' rx='3' fill='#8e6bd8' fill-opacity='0.15' stroke='#8e6bd8' stroke-dasharray='3 2'/>
+              {% if wide < 150 %}<text x='{{ 84 + wide }}' y='{{ y + 14 }}' font-size='10' fill='#8b8f98' fill-opacity='0.7'> so far</text>{% endif %}
+              <text x='330' y='{{ y + 14 }}' font-size='12' font-weight='600' text-anchor='end' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(running) }}</text>
+              <text x='396' y='{{ y + 14 }}' font-size='10' text-anchor='end' fill='#8b8f98' fill-opacity='0.7'>{{ b.days_recorded }} of {{ b.days_in_period }} days</text>
+              {% endif %}
+              </svg>{% endset %}
+              <img width="100%" alt="What each of the last {{ bills | length }} bills cost, and what that was a day" src="data:image/svg+xml,{{ svg | urlencode }}">
+              <font color="grey" size="2">At each plan's prices as they stand today.{% if not sym %} In {{ unit }}.{% endif %}</font>
+              {% endif %}
+  - title: Plan
+    path: plan
+    icon: mdi:trophy-outline
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set rank = '@@eta.cheapest_plan@@' %}
+              {% set unit = state_attr('@@uba.bill_actual_bill@@', 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% set tail = '' if sym else ' ' ~ unit %}
+              {# UBA: Energy Tariff Assistant's plans, cheapest first, this bill so far #}
+              {% set pl = namespace(rows=[]) %}
+              {% for p in state_attr(rank, 'plans') or [] %}{% set pl.rows = pl.rows + [{'rank': loop.index, 'plan': p.plan, 'bill': p.this_bill, 'yours': p.in_use}] %}{% endfor %}
+              {% set rows = pl.rows %}
+              {% if not rows %}
+              <ha-alert alert-type="info" title="Not compared yet">Plans are compared once a whole bill of energy is recorded.</ha-alert>
+              {% else %}
+              {% set place = rows | selectattr('yours') | map(attribute='rank') | first | default(0) %}
+              {% set of = rows | count %}
+              {% set mine = rows | selectattr('yours') | map(attribute='bill') | first | default(0) %}
+              {% set rivals = rows | rejectattr('yours') | list %}
+              {% set best = rivals | map(attribute='bill') | min | default(mine) %}
+              {% set low = rows | map(attribute='bill') | min %}
+              {% set high = rows | map(attribute='bill') | max %}
+              {% set span = [high - low, 0.01] | max %}
+              {% set h = 96 + 30 * (rows | count) %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ h }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>YOUR PLAN</text>
+              {% if place == 1 %}
+              <text x='4' y='52' font-size='30' font-weight='700' fill='#4caf50'>The cheapest of {{ of }}</text>
+              {% if rivals %}<text x='4' y='74' font-size='13' fill='#8b8f98' fill-opacity='0.7'>{{ sym }}{{ '%.2f' | format(best - mine) }}{{ tail }} a bill less than the next</text>{% endif %}
+              {% else %}
+              <text x='4' y='52' font-size='30' font-weight='700' fill='#ffb300'>Rank {{ place }} of {{ of }}</text>
+              <text x='4' y='74' font-size='13' fill='#8b8f98' fill-opacity='0.7'>the cheapest would have saved <tspan font-weight='700' fill='#4caf50' fill-opacity='1'>{{ sym }}{{ '%.2f' | format(mine - best) }}{{ tail }}</tspan> on the last bill</text>
+              {% endif %}
+              {% for r in rows %}
+              {% set y = 96 + 30 * loop.index0 %}
+              {% set hue = '#8e6bd8' if r.yours else '#4caf50' if r.bill < mine else '#8b8f98' %}
+              <text x='4' y='{{ y + 11 }}' font-size='11' font-weight='{{ 700 if r.yours else 400 }}' fill='#8b8f98'>{{ r.rank }}. {{ ('Your plan' if r.yours else r.plan) | truncate(40, true, '…') | e }}</text>
+              <text x='330' y='{{ y + 11 }}' font-size='11' font-weight='600' text-anchor='end' fill='#8b8f98'>{{ sym }}{{ '%.2f' | format(r.bill) }}{{ tail }}</text>
+              {% if not r.yours %}<text x='396' y='{{ y + 11 }}' font-size='10.5' font-weight='600' text-anchor='end' fill='{{ '#4caf50' if r.bill < mine else '#ef5350' }}'>{{ '−' if r.bill < mine else '+' }}{{ sym }}{{ '%.2f' | format((r.bill - mine) | abs) }}</text>{% endif %}
+              <rect x='4' y='{{ y + 17 }}' width='392' height='5' rx='2.5' fill='#8b8f98' fill-opacity='0.16'/>
+              <rect x='4' y='{{ y + 17 }}' width='{{ (392 * (0.25 + 0.75 * (r.bill - low) / span)) | round(1) }}' height='5' rx='2.5' fill='{{ hue }}'/>
+              {% endfor %}
+              </svg>{% endset %}
+              <img width="100%" alt="Your plan is rank {{ place }} of {{ of }}" src="data:image/svg+xml,{{ svg | urlencode }}">
+              {% set a = ((state_attr(rank, 'plans') or [{}])[0].start or now().isoformat()) | as_datetime %}
+              {% set b = now() %}
+              <font color="grey" size="2">Your usage from {{ a.strftime('%-d %b') }} to {{ b.strftime('%-d %b %Y') }} priced on each plan. Not a bill.</font>
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: What if you switched
+            icon: mdi:swap-horizontal
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {% set rank = '@@eta.cheapest_plan@@' %}
+              {% set unit = state_attr('@@uba.bill_actual_bill@@', 'unit_of_measurement') or '' %}
+              {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
+              {% macro m(v) %}{{ '−' if v < 0 else '' }}{{ sym }}{{ '%.2f' | format(v | abs) }}{% endmacro %}
+              {% set all = state_attr(rank, 'plan_lines') or {} %}
+              {% set rival = (state_attr(rank, 'top_plans') or []) | rejectattr('yours') | sort(attribute='bill') | first %}
+              {% set mine = all.get('Your plan') %}
+              {% set theirs = all.get(rival.plan) if rival else none %}
+              {% if not mine or not theirs %}
+              <ha-alert alert-type="info" title="Nothing to compare yet">This shows your last bill line by line on another plan once plans are compared.</ha-alert>
+              {% else %}
+              {% set ns = namespace(rows=[], top=0.0001, a=0, b=0) %}
+              {% for l in mine %}
+              {% set other = theirs | selectattr('line', 'eq', l.line) | map(attribute='paid') | first | default(0) %}
+              {% set ns.rows = ns.rows + [{'line': l.line, 'mine': l.paid, 'other': other, 'move': other - l.paid}] %}
+              {% endfor %}
+              {% for l in theirs if l.line not in (mine | map(attribute='line') | list) %}
+              {% set ns.rows = ns.rows + [{'line': l.line, 'mine': 0, 'other': l.paid, 'move': l.paid}] %}
+              {% endfor %}
+              {% for r in ns.rows %}
+              {% set ns.top = [ns.top, r.move | abs] | max %}
+              {% set ns.a = ns.a + r.mine %}
+              {% set ns.b = ns.b + r.other %}
+              {% endfor %}
+              {% set y0 = 52 %}
+              {% set h = y0 + 22 * (ns.rows | count) + 34 %}
+              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 {{ h }}' font-family='Roboto, Helvetica, Arial, sans-serif'>
+              <text x='4' y='12' font-size='11' fill='#8b8f98' fill-opacity='0.7'>Your last bill on</text>
+              <text x='4' y='30' font-size='14' font-weight='700' fill='#8b8f98'>{{ rival.plan | truncate(46, true, '…') | e }}</text>
+              <g font-size='10' fill='#8b8f98' fill-opacity='0.7' text-anchor='end'>
+              <text x='216' y='{{ y0 }}'>Your plan</text>
+              <text x='290' y='{{ y0 }}'>This plan</text>
+              <text x='356' y='{{ y0 }}'>Change</text>
+              </g>
+              {% for r in ns.rows %}
+              {% set y = y0 + 22 * loop.index %}
+              <line x1='4' x2='396' y1='{{ y - 15 }}' y2='{{ y - 15 }}' stroke='#8b8f98' stroke-opacity='0.16'/>
+              <text x='4' y='{{ y }}' font-size='11.5' fill='#8b8f98'>{{ r.line | e }}</text>
+              <g font-size='11' text-anchor='end'>
+              <text x='216' y='{{ y }}' fill='#8b8f98' fill-opacity='0.7'>{{ m(r.mine) if r.mine | abs >= 0.005 else '–' }}</text>
+              <text x='290' y='{{ y }}' fill='#8b8f98'>{{ m(r.other) if r.other | abs >= 0.005 else '–' }}</text>
+              {% if r.move | abs >= 0.005 %}
+              {% set hue = '#ef5350' if r.move > 0 else '#4caf50' %}
+              <text x='356' y='{{ y }}' font-weight='600' fill='{{ hue }}'>{{ '+' if r.move > 0 else '−' }}{{ sym }}{{ '%.2f' | format(r.move | abs) }}</text>
+              {% set w = 17 * (r.move | abs) / ns.top %}
+              <rect x='{{ (378 if r.move > 0 else 378 - w) | round(1) }}' y='{{ y - 8 }}' width='{{ w | round(1) }}' height='8' rx='1.5' fill='{{ hue }}'/>
+              {% endif %}
+              </g>
+              {% endfor %}
+              <line x1='378' x2='378' y1='{{ y0 + 8 }}' y2='{{ y0 + 22 * (ns.rows | count) + 4 }}' stroke='#8b8f98' stroke-opacity='0.4'/>
+              {% set y = y0 + 22 * (ns.rows | count) + 26 %}
+              {% set move = ns.b - ns.a %}
+              <line x1='4' x2='396' y1='{{ y - 17 }}' y2='{{ y - 17 }}' stroke='#8b8f98' stroke-opacity='0.6' stroke-width='1.5'/>
+              <text x='4' y='{{ y }}' font-size='11.5' font-weight='700' fill='#8b8f98'>Total</text>
+              <g font-size='11' font-weight='700' text-anchor='end'>
+              <text x='216' y='{{ y }}' fill='#8b8f98'>{{ m(ns.a) }}</text>
+              <text x='290' y='{{ y }}' fill='#8b8f98'>{{ m(ns.b) }}</text>
+              <text x='356' y='{{ y }}' fill='{{ '#ef5350' if move > 0 else '#4caf50' }}'>{{ '+' if move > 0 else '−' }}{{ sym }}{{ '%.2f' | format(move | abs) }}</text>
+              </g>
+              </svg>{% endset %}
+              <img width="100%" alt="Your last bill line by line on {{ rival.plan | e }}" src="data:image/svg+xml,{{ svg | urlencode }}">
+              <font color="grey" size="2">The same half hours on the {{ 'cheapest' if rival.bill < ns.a else 'next cheapest' }} plan. A rate the other plan does not have shows as a dash.{{ '' if sym else ' In ' ~ unit ~ '.' }}</font>
+              {% endif %}

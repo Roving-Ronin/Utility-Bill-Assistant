@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
-from .dashboard import build_dashboard, entity_ids
+from .dashboard import TEMPLATE_KEY, build_dashboard, entity_ids, load_template
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -47,6 +47,7 @@ async def async_register_strategy(hass: HomeAssistant) -> None:
     if hass.data.get(_REGISTERED):
         return
     hass.data[_REGISTERED] = True
+    hass.data[TEMPLATE_KEY] = await hass.async_add_executor_job(load_template)
     websocket_api.async_register_command(hass, ws_dashboard)
     websocket_api.async_register_command(hass, ws_entities)
     if getattr(hass, "http", None) is None:

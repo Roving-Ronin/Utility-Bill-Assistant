@@ -160,13 +160,12 @@ strategy:
   type: custom:utility-bill-assistant
 ```
 
-It's built from your own entities each time it opens (renamed ones too), using Home Assistant's standard cards and
-the integration's own savings card, so there's nothing to install. Its pages, after Utility Tariffs' bill dashboard and Utility Costs' panel:
-**Savings** (what solar and the battery saved, the bill three ways, payback), **This bill** (so far, heading for,
-last bill, day by day and month by month), **Plan** (your Energy Tariff Assistant plans priced on your usage),
-**Efficiency**, **Best time** (with the price forecast), **Tariff history** (your prices over time), **Save money**,
-**Bills** (bills entered against your meters, instalments) and **Water** (with Energy Tariff Assistant's water: the
-water bill so far and what's in it, prices, water used each day). To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+It's built from your own entities each time it opens (renamed ones too), using Home Assistant's standard cards, so
+there's nothing to install. **Beta:** the electricity pages are a copy of Utility Tariffs' bill dashboard, card for
+card, on Utility Bill Assistant's and Energy Tariff Assistant's figures: **Electricity** (this bill and where it's
+heading, the price right now), **Save money**, **Savings**, **Best time**, **Tariff history**, **Efficiency**,
+**This bill** and **Plan**. Cards for figures that aren't published yet say "No data yet" or show their own "not
+yet" note. **Water** follows with Energy Tariff Assistant's water. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
 card picker, or
@@ -201,6 +200,9 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
 - Bills checked against the meters, instalments, the CSV export and import, and other investments follow
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (MIT); the bill, plan, efficiency, best-time,
   tariff-history and save-money pages follow Utility Tariffs' bill dashboard.
+- The dashboard's electricity pages are a copy of Utility Tariffs' bill dashboard
+  ([macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs),
+  `custom_components/utility_tariffs/dashboard_bill.yaml`, MIT), pointed at this integration's entities.
 - The savings card follows Home Energy Advisor's "What your installation earned" card (MIT).
 - The dashboard strategy script and its registration are adapted from
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) (MIT).
