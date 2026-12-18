@@ -1,6 +1,6 @@
 """Utility Bill Assistant: what your bill would be without solar and a battery, what they saved, and their payback.
 
-Electricity first; bills are kept per utility so gas and water can follow once Energy Tariff Assistant has their
+Electricity first; bills are kept per utility so gas and water can follow once Utility Tariff Assistant has their
 plans.
 """
 

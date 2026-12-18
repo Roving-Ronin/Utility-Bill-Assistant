@@ -5,10 +5,10 @@ from datetime import timedelta
 DOMAIN = "utility_bill_assistant"
 NAME = "Utility Bill Assistant"
 
-#: Bills are kept per utility; electricity is the first (gas and water follow Energy Tariff Assistant).
+#: Bills are kept per utility; electricity is the first (gas and water follow Utility Tariff Assistant).
 UTILITY_ELECTRICITY = "electricity"
 
-ETA_DOMAIN = "energy_tariff_assistant"
+UTA_DOMAIN = "utility_tariff_assistant"
 
 # Prices (plan in use)
 CONF_IMPORT_PRICE = "import_price"
@@ -31,7 +31,7 @@ CONF_EXPORT_LIMIT = "export_limit"  # a power sensor or number (W or kW)
 CONF_EXPORT_LIMIT_FIXED = "export_limit_fixed"  # kW, when there's no entity
 
 # The plan without solar or battery
-CONF_ALT_PLAN = "alt_plan"  # ALT_SAME, ALT_SENSORS, or an Energy Tariff Assistant plan entry's id
+CONF_ALT_PLAN = "alt_plan"  # ALT_SAME, ALT_SENSORS, or an Utility Tariff Assistant plan entry's id
 ALT_SAME = "same"
 ALT_SENSORS = "sensors"
 CONF_ALT_IMPORT_PRICE = "alt_import_price"
@@ -55,7 +55,7 @@ DEFAULT_LOAD_KWH = 2.0
 #: Investments that replace something: [{id, name, cost, installed, sensor, replaced_per_kwh}]
 CONF_INVESTMENTS = "investments"
 
-#: Bill periods: Energy Tariff Assistant's when it's installed, else monthly on this day
+#: Bill periods: Utility Tariff Assistant's when it's installed, else monthly on this day
 CONF_BILL_DAY = "bill_day"
 
 #: How often the live count runs, and how far behind now it stays (statistics are compiled just after each 5 minutes)

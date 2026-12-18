@@ -8,7 +8,7 @@ A dashboard whose whole configuration is
 asks for its cards each time it opens (`strategy.py` serves the script that asks). Entities are found by unique ID,
 so a renamed entity still shows. The electricity pages are a copy of Utility Tariffs' bill dashboard
 (`dashboard_bill.yaml`, from macuistin/ha-utility-tariffs, MIT): standard cards, its pictures drawn by markdown
-templates. Water follows when Energy Tariff Assistant has it.
+templates. Water follows when Utility Tariff Assistant has it.
 """
 
 from __future__ import annotations
@@ -22,11 +22,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
-from .sources import eta_entity, eta_water_entity
+from .sources import uta_entity, uta_water_entity
 
 TEMPLATE = Path(__file__).with_name("dashboard_bill.yaml")
 TEMPLATE_KEY = f"{DOMAIN}_dashboard_template"
-TOKEN = re.compile(r"@@(uba|eta|none)\.([a-z0-9_]+)@@")
+TOKEN = re.compile(r"@@(uba|uta|none)\.([a-z0-9_]+)@@")
 NO_DATA = "uba_no_data_"
 
 
@@ -85,10 +85,10 @@ def _money(entity: str, attr: str | None = None) -> str:
 
 
 def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
-    """Energy Tariff Assistant's Water Tariff (v1.5.0): the water bill so far, what's in it and the water used. ETA
+    """Utility Tariff Assistant's Water Tariff (v1.5.0): the water bill so far, what's in it and the water used. UTA
     prices water (steps, fixed charges, sewerage), so UBA shows its figures rather than counting its own."""
     def water(key: str, domain: str = "sensor") -> str | None:
-        return eta_water_entity(hass, key, domain)
+        return uta_water_entity(hass, key, domain)
 
     bill, usage_cost, fixed = water("bill_total"), water("usage_cost_total"), water("fixed_charges_total")
     if not bill:
@@ -110,7 +110,7 @@ def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
     summary += [
         f"| **Water bill so far** | **{_money(bill)}** |",
         "",
-        "The water bill is what Energy Tariff Assistant's *Water bill includes* names: the water used, and the fixed "
+        "The water bill is what Utility Tariff Assistant's *Water bill includes* names: the water used, and the fixed "
         "charges your water bill carries (charges on a council rates notice aren't in it). Water is GST-free.",
     ]
     usage, lifetime = water("usage"), water("bill_lifetime")
@@ -143,10 +143,10 @@ def load_template() -> dict[str, Any]:
 
 
 def _resolve(hass: HomeAssistant, ids: _Ids, template: dict[str, Any]) -> dict[str, Any]:
-    """Each @@source.key@@ in the copy as an entity ID: ours or Energy Tariff Assistant's by unique ID, else a name that
+    """Each @@source.key@@ in the copy as an entity ID: ours or Utility Tariff Assistant's by unique ID, else a name that
     doesn't exist, so the card's own "not yet" shows. A tile on one of those says "No data yet" instead."""
     def entity(source: str, key: str) -> str:
-        found = ids(key) if source == "uba" else eta_entity(hass, key) if source == "eta" else None
+        found = ids(key) if source == "uba" else uta_entity(hass, key) if source == "uta" else None
         return found or f"sensor.{NO_DATA}{key}"
 
     def walk(node: Any) -> Any:
@@ -168,7 +168,7 @@ def _resolve(hass: HomeAssistant, ids: _Ids, template: dict[str, Any]) -> dict[s
 
 def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     """The dashboard for the first loaded entry, or None when there's none: the copy of Utility Tariffs' bill
-    dashboard, then Water when Energy Tariff Assistant has it."""
+    dashboard, then Water when Utility Tariff Assistant has it."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     template = hass.data.get(TEMPLATE_KEY)
     if not entries or template is None:

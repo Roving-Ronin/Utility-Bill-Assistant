@@ -10,7 +10,7 @@ body:
         - Read the [README](https://github.com/Roving-Ronin/Utility-Bill-Assistant/blob/main/README.md).
         - Make sure no [similar issues (including closed ones)](https://github.com/Roving-Ronin/Utility-Bill-Assistant/issues?q=is%3Aissue+label%3Abug) exist.
         - Make sure you are on the latest release, and have restarted Home Assistant after updating.
-        - **Wrong rates or times in a tariff plan?** Those come from Energy Tariff Assistant: please report them on its [plan submission form](https://github.com/Roving-Ronin/energy-tariff-assistant/issues/new?template=plan_submission.yml).
+        - **Wrong rates or times in a tariff plan?** Those come from Utility Tariff Assistant: please report them on its [plan submission form](https://github.com/Roving-Ronin/Utility-Tariff-Assistant/issues/new?template=plan_submission.yml).
 
         Thanks for taking the time to help improve this project!
   - type: checkboxes
@@ -76,7 +76,7 @@ body:
     id: price-source
     attributes:
       label: Price source
-      description: Energy Tariff Assistant (and the plan in use), or the price sensors you chose and the integration that provides them.
+      description: Utility Tariff Assistant (and the plan in use), or the price sensors you chose and the integration that provides them.
     validations:
       required: true
   - type: textarea
