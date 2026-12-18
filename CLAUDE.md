@@ -44,8 +44,9 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
     `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ, `total_increasing`) / `_usage_m3`,
     `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_today` / `_total`
     / `_lifetime`, `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; `select`
-    `active_gas_tariff_active_plan`. Each gas plan entry: the plan entry patterns above (its `_import_price` per MJ)
-    plus `{entry_id}_import_price_m3`.
+    `active_gas_tariff_active_plan`; `active_gas_tariff_bill_today` / `_total` / `_lifetime` (usage + supply),
+    `active_gas_tariff_usage_mj_today` / `_total`, `_usage_m3_today` / `_total` (UTA v2.0.0b4). Each gas plan entry: the
+    plan entry patterns above (its `_import_price` per MJ) plus `{entry_id}_import_price_m3`.
   - **Water** (UTA v1.5.0; no plan comparison). **Read** by UBA's Water view (and `_bill_total` by setup's Utilities line): `active_water_tariff_bill_total`,
     `_bill_today`, `_bill_lifetime`, `_usage_cost_total`, `_fixed_charges_total`, `_usage`, `_import_price`,
     `_fixed_charges_rate`, `select` `active_water_tariff_active_plan`. The rest **available, not read yet**. Water Tariff
