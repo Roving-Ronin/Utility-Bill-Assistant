@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for taking the time to help improve this project!
 
-        **Need a tariff plan added?** Plans live in Energy Tariff Assistant's library: use its [plan submission form](https://github.com/Roving-Ronin/energy-tariff-assistant/issues/new?template=plan_submission.yml).
+        **Need a tariff plan added?** Plans live in Utility Tariff Assistant's library: use its [plan submission form](https://github.com/Roving-Ronin/Utility-Tariff-Assistant/issues/new?template=plan_submission.yml).
   - type: checkboxes
     attributes:
       label: Is there an existing issue for this?

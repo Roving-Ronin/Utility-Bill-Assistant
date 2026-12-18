@@ -65,7 +65,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     savings = next(v for v in config["views"] if v["title"] == "Savings")
     assert any("Share of the bill saved" in c.get("content", "") and "No data yet" in c["content"]
                for s in savings["sections"] for c in s["cards"])
-    # Energy Tariff Assistant isn't installed: its cards read a name that doesn't exist and show their "not yet"
+    # Utility Tariff Assistant isn't installed: its cards read a name that doesn't exist and show their "not yet"
     assert "sensor.uba_no_data_import_price" in text
 
     await client.send_json({"id": 2, "type": "utility_bill_assistant/entities"})
@@ -103,7 +103,7 @@ async def test_script_is_served(hass: HomeAssistant, hass_client_no_auth) -> Non
 
 
 async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, freezer) -> None:
-    """The import price's forecast gives the best time; Energy Tariff Assistant's plans give the Plan view."""
+    """The import price's forecast gives the best time; Utility Tariff Assistant's plans give the Plan view."""
     from datetime import datetime, timedelta
 
     client = await hass_ws_client(hass)  # before the clock moves: its token is checked against the time
@@ -113,23 +113,23 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
                 for i in range(16)]
     hass.states.async_set("sensor.price", "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
     reg = er.async_get(hass)
-    eta_price = reg.async_get_or_create("sensor", "energy_tariff_assistant", "active_tariff_import_price")
-    hass.states.async_set(eta_price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
-    plan = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
+    uta_price = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_import_price")
+    hass.states.async_set(uta_price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
+    plan = MockConfigEntry(domain="utility_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
     plan.add_to_hass(hass)
-    last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
+    last = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
     hass.states.async_set(last.entity_id, "123.45")
-    # A gas plan entry (ETA v1.4.0) has the same unique ID patterns, priced per MJ: never an electricity plan
-    gas = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="AGL - Residential Seniors",
+    # A gas plan entry (UTA v1.4.0) has the same unique ID patterns, priced per MJ: never an electricity plan
+    gas = MockConfigEntry(domain="utility_tariff_assistant", data={"kind": "plan"}, title="AGL - Residential Seniors",
                           options={"plan": {"fuel": "gas"}})
     gas.add_to_hass(hass)
-    gas_last = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{gas.entry_id}_bill_estimate_last_bill")
+    gas_last = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{gas.entry_id}_bill_estimate_last_bill")
     hass.states.async_set(gas_last.entity_id, "88.00")
-    # So does a water plan entry (ETA v1.5.0), priced per kL
-    water = MockConfigEntry(domain="energy_tariff_assistant", data={"kind": "plan"}, title="Sydney Water - Residential",
+    # So does a water plan entry (UTA v1.5.0), priced per kL
+    water = MockConfigEntry(domain="utility_tariff_assistant", data={"kind": "plan"}, title="Sydney Water - Residential",
                             options={"plan": {"fuel": "water"}})
     water.add_to_hass(hass)
-    reg.async_get_or_create("sensor", "energy_tariff_assistant", f"{water.entry_id}_import_price")
+    reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{water.entry_id}_import_price")
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -143,16 +143,16 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     config = (await client.receive_json())["result"]
     views = {v["title"]: v for v in config["views"]}
     assert "Plan" in views and "Tariff history" in views
-    # Energy Tariff Assistant's import price, found by unique ID, drives the price cards
-    assert eta_price.entity_id in str(views["Best time"])
+    # Utility Tariff Assistant's import price, found by unique ID, drives the price cards
+    assert uta_price.entity_id in str(views["Best time"])
     assert "AGL - Residential Seniors" not in str(views)
     assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
     assert any("rather than now" in t["tip"] for t in tips)
 
 
-async def test_water_view_from_energy_tariff_assistant(hass: HomeAssistant, hass_ws_client) -> None:
-    """ETA's Water Tariff (v1.5.0) gets its own view, from its entities by unique ID; none without it."""
+async def test_water_view_from_utility_tariff_assistant(hass: HomeAssistant, hass_ws_client) -> None:
+    """UTA's Water Tariff (v1.5.0) gets its own view, from its entities by unique ID; none without it."""
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -165,9 +165,9 @@ async def test_water_view_from_energy_tariff_assistant(hass: HomeAssistant, hass
     ids = {}
     for key in ("bill_total", "bill_today", "bill_lifetime", "usage_cost_total", "fixed_charges_total", "usage",
                 "import_price", "fixed_charges_rate"):
-        ids[key] = reg.async_get_or_create("sensor", "energy_tariff_assistant", f"active_water_tariff_{key}").entity_id
+        ids[key] = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"active_water_tariff_{key}").entity_id
         hass.states.async_set(ids[key], "1.0")
-    ids["active_plan"] = reg.async_get_or_create("select", "energy_tariff_assistant",
+    ids["active_plan"] = reg.async_get_or_create("select", "utility_tariff_assistant",
                                                  "active_water_tariff_active_plan").entity_id
     # A renamed one still shows
     reg.async_update_entity(ids["bill_total"], new_entity_id="sensor.my_water_bill")
@@ -197,7 +197,7 @@ async def test_water_view_from_energy_tariff_assistant(hass: HomeAssistant, hass
 
 
 async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freezer) -> None:
-    """Each markdown card's template renders: with Energy Tariff Assistant's price and plans, and before any of it."""
+    """Each markdown card's template renders: with Utility Tariff Assistant's price and plans, and before any of it."""
     from datetime import datetime, timedelta
 
     from homeassistant.helpers.template import Template
@@ -228,18 +228,18 @@ async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freez
         return out
 
     render_all.n = 1
-    assert len(await render_all()) > 15  # nothing from ETA yet
+    assert len(await render_all()) > 15  # nothing from UTA yet
 
     reg = er.async_get(hass)
     forecast = [{"time": (now + timedelta(minutes=30 * i)).isoformat(), "value": 0.4 if i < 4 or i > 7 else 0.1}
                 for i in range(40)]
-    price = reg.async_get_or_create("sensor", "energy_tariff_assistant", "active_tariff_import_price")
+    price = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_import_price")
     hass.states.async_set(price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh",
                                                    "period_name": "Peak"})
-    cheapest = reg.async_get_or_create("sensor", "energy_tariff_assistant", "active_tariff_cheapest_plan")
+    cheapest = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_cheapest_plan")
     hass.states.async_set(cheapest.entity_id, "GloBird - ZeroHero", {"plans": [
         {"plan": "GloBird - ZeroHero", "in_use": False, "this_bill": 80.0, "start": "2026-12-01"},
         {"plan": "CovaU - SolarMax", "in_use": True, "this_bill": 95.5, "start": "2026-12-01"},
     ]})
     rendered = "\n".join(await render_all())
-    assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from ETA's plans
+    assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from UTA's plans

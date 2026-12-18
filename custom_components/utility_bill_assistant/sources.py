@@ -1,6 +1,6 @@
-"""Where the sensors come from: Home Assistant's Energy dashboard and Energy Tariff Assistant.
+"""Where the sensors come from: Home Assistant's Energy dashboard and Utility Tariff Assistant.
 
-Energy Tariff Assistant is read only through its entities (found by unique ID, so renamed entities still match); no
+Utility Tariff Assistant is read only through its entities (found by unique ID, so renamed entities still match); no
 code of it is used here (it is GPL-3.0, this integration MIT).
 """
 
@@ -23,7 +23,7 @@ from .const import (
     CONF_GRID_OUT,
     CONF_SOLAR,
     CONF_SOLAR_INCLUDES_BATTERY,
-    ETA_DOMAIN,
+    UTA_DOMAIN,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,10 +34,10 @@ POWER_UNITS = ("W", "kW", "MW")
 #: Grid meters are one per house: several matches in one system mean it can't tell which is the grid
 SINGLE_ROLES = (CONF_GRID_IN, CONF_GRID_OUT)
 
-# Energy Tariff Assistant's unique IDs (its CLAUDE.md lists them; renaming one there breaks users' dashboards, so
+# Utility Tariff Assistant's unique IDs (its CLAUDE.md lists them; renaming one there breaks users' dashboards, so
 # they stay put).
-ETA_ACTIVE = "active_tariff"
-ETA_WATER = "active_water_tariff"  # the Water Tariff device (ETA v1.5.0) and its entities' unique IDs
+UTA_ACTIVE = "active_tariff"
+UTA_WATER = "active_water_tariff"  # the Water Tariff device (UTA v1.5.0) and its entities' unique IDs
 
 
 def _sensor_ids(values: list[Any]) -> list[str]:
@@ -77,34 +77,34 @@ async def async_energy_suggestions(hass: HomeAssistant) -> dict[str, list[str]]:
 
 
 def _by_unique_id(hass: HomeAssistant, unique_id: str) -> str | None:
-    return er.async_get(hass).async_get_entity_id("sensor", ETA_DOMAIN, unique_id)
+    return er.async_get(hass).async_get_entity_id("sensor", UTA_DOMAIN, unique_id)
 
 
 # Active Tariff's supply charge, best first: every supply charge added up (the house's and each control load's own;
 # only made when there are control loads), the house's alone, then the plan in use's daily rate ($/day)
-ETA_SUPPLY_KEYS = ("supply_charges_lifetime", "supply_charge_lifetime", "supply_charge_rate")
+UTA_SUPPLY_KEYS = ("supply_charges_lifetime", "supply_charge_lifetime", "supply_charge_rate")
 
 
-def eta_active_prices(hass: HomeAssistant) -> dict[str, str | None]:
-    """Energy Tariff Assistant's Active Tariff: the grid prices (following the plan in use) and its supply charge
+def uta_active_prices(hass: HomeAssistant) -> dict[str, str | None]:
+    """Utility Tariff Assistant's Active Tariff: the grid prices (following the plan in use) and its supply charge
     (a running total, else the daily rate). None for any it doesn't have (not installed, or no plan yet)."""
     supply = next(
-        (entity_id for key in ETA_SUPPLY_KEYS if (entity_id := _by_unique_id(hass, f"{ETA_ACTIVE}_{key}"))), None
+        (entity_id for key in UTA_SUPPLY_KEYS if (entity_id := _by_unique_id(hass, f"{UTA_ACTIVE}_{key}"))), None
     )
     return {
-        "import_price": _by_unique_id(hass, f"{ETA_ACTIVE}_import_price"),
-        "export_price": _by_unique_id(hass, f"{ETA_ACTIVE}_export_price"),
+        "import_price": _by_unique_id(hass, f"{UTA_ACTIVE}_import_price"),
+        "export_price": _by_unique_id(hass, f"{UTA_ACTIVE}_export_price"),
         "supply": supply,
     }
 
 
-def eta_plans(hass: HomeAssistant) -> dict[str, str]:
-    """Energy Tariff Assistant's electricity plan entries: entry id → title. Its gas (ETA v1.4.0) and water (v1.5.0)
+def uta_plans(hass: HomeAssistant) -> dict[str, str]:
+    """Utility Tariff Assistant's electricity plan entries: entry id → title. Its gas (UTA v1.4.0) and water (v1.5.0)
     plan entries share the unique ID patterns but price per MJ or kL, so they're left out: a plan's fuel is the pinned
     plan's `fuel` (absent = electricity)."""
     return {
         entry.entry_id: entry.title
-        for entry in hass.config_entries.async_entries(ETA_DOMAIN)
+        for entry in hass.config_entries.async_entries(UTA_DOMAIN)
         if entry.data.get("kind") == "plan" and _fuel(entry) == "electricity"
     }
 
@@ -114,7 +114,7 @@ def _fuel(entry: Any) -> str:
     return str(plan.get("fuel") or "electricity") if isinstance(plan, dict) else "electricity"
 
 
-def eta_plan_sensors(hass: HomeAssistant, entry_id: str) -> dict[str, str | None]:
+def uta_plan_sensors(hass: HomeAssistant, entry_id: str) -> dict[str, str | None]:
     """One plan entry's import price and daily supply charge sensors."""
     return {
         "import_price": _by_unique_id(hass, f"{entry_id}_import_price"),
@@ -200,30 +200,30 @@ async def async_known_suggestions(hass: HomeAssistant) -> tuple[dict[str, list[s
     return known_system_matches(hass, systems)
 
 
-def eta_plan_bills(hass: HomeAssistant) -> list[dict[str, str | None]]:
-    """Each Energy Tariff Assistant plan's bill estimates (this bill so far, the last bill): title and entities."""
+def uta_plan_bills(hass: HomeAssistant) -> list[dict[str, str | None]]:
+    """Each Utility Tariff Assistant plan's bill estimates (this bill so far, the last bill): title and entities."""
     return [
         {
             "title": title,
             "last_bill": _by_unique_id(hass, f"{entry_id}_bill_estimate_last_bill"),
             "this_bill": _by_unique_id(hass, f"{entry_id}_bill_estimate_total"),
         }
-        for entry_id, title in eta_plans(hass).items()
+        for entry_id, title in uta_plans(hass).items()
     ]
 
 
-def eta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
+def uta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
     """One of Active Tariff's entities by its key (`cheapest_plan`, `active_plan`...)."""
-    return er.async_get(hass).async_get_entity_id(domain, ETA_DOMAIN, f"{ETA_ACTIVE}_{key}")
+    return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_ACTIVE}_{key}")
 
 
-def eta_water_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
-    """One of the Water Tariff's entities (ETA v1.5.0) by its key (`bill_total`, `usage`, `active_plan`...)."""
-    return er.async_get(hass).async_get_entity_id(domain, ETA_DOMAIN, f"{ETA_WATER}_{key}")
+def uta_water_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
+    """One of the Water Tariff's entities (UTA v1.5.0) by its key (`bill_total`, `usage`, `active_plan`...)."""
+    return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_WATER}_{key}")
 
 
 def forecast_points(state: Any) -> list[tuple[Any, float]]:
-    """A price sensor's forecast: Energy Tariff Assistant's `forecast` ({time, value}) or Amber's `forecasts`
+    """A price sensor's forecast: Utility Tariff Assistant's `forecast` ({time, value}) or Amber's `forecasts`
     ({start_time, per_kwh})."""
     from homeassistant.util import dt as dt_util  # noqa: PLC0415
 

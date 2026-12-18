@@ -56,7 +56,7 @@ from .const import (
     CONF_SUPPLY_FIXED,
     DEFAULT_HISTORY_DAYS,
     DOMAIN,
-    ETA_DOMAIN,
+    UTA_DOMAIN,
     SAVE_DELAY,
     SETTLE,
     SHORT_TERM_DAYS,
@@ -65,7 +65,7 @@ from .const import (
 )
 from .engine.billing import DAYS, MONTHLY, READS, BillCycle
 from .engine.savings import Day, Interval, Ledger, Payback, payback
-from .sources import eta_plan_sensors
+from .sources import uta_plan_sensors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,7 +88,7 @@ def _float(value: Any, default: float = 0.0) -> float:
 
 @dataclass
 class Settings:
-    """An entry's options, with Energy Tariff Assistant's plan resolved to its sensors."""
+    """An entry's options, with Utility Tariff Assistant's plan resolved to its sensors."""
 
     grid_in: list[str] = field(default_factory=list)
     grid_out: list[str] = field(default_factory=list)
@@ -152,7 +152,7 @@ class Settings:
             s.alt_supply = options.get(CONF_ALT_SUPPLY) or None
             s.alt_supply_fixed = _float(options.get(CONF_ALT_SUPPLY_FIXED))
         elif alt != ALT_SAME:
-            sensors = eta_plan_sensors(hass, alt)
+            sensors = uta_plan_sensors(hass, alt)
             s.alt_same = False
             s.alt_import_price = sensors["import_price"]
             s.alt_supply = sensors["supply"]
@@ -412,10 +412,10 @@ class Runtime:
 
     # Figures
     def cycle(self) -> BillCycle:
-        """Bill periods: Energy Tariff Assistant's Active Tariff settings (read, not its code), else monthly on
-        this entry's bill day. ETA's next scheduled meter read (`billing_next_read`, ETA v1.4.0) is a start on the
-        day after it, as ETA takes it, so both repos' periods roll on the same day."""
-        for entry in self.hass.config_entries.async_entries(ETA_DOMAIN):
+        """Bill periods: Utility Tariff Assistant's Active Tariff settings (read, not its code), else monthly on
+        this entry's bill day. UTA's next scheduled meter read (`billing_next_read`, UTA v1.4.0) is a start on the
+        day after it, as UTA takes it, so both repos' periods roll on the same day."""
+        for entry in self.hass.config_entries.async_entries(UTA_DOMAIN):
             if entry.data.get("kind") == "active":
                 o = entry.options
                 mode = o.get("billing_mode") or MONTHLY
@@ -425,7 +425,7 @@ class Runtime:
                 return BillCycle(
                     mode=mode if mode in (MONTHLY, DAYS, READS) else MONTHLY,
                     day=int(o.get("billing_day") or 1),
-                    every=int(o.get("billing_every") or 28),  # ETA's default
+                    every=int(o.get("billing_every") or 28),  # UTA's default
                     anchor=_date(o.get("billing_anchor")),
                     starts=tuple(sorted(starts)),
                 )

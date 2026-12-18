@@ -22,7 +22,7 @@ A Home Assistant custom integration for your utility bills. The first part is el
 battery have saved you, in dollars, and how far they've paid for themselves**, against the bill you'd have without
 them, on the plan you'd be on without them.
 
-It reads prices from [Energy Tariff Assistant][eta-url] by default (add your plans there and it follows the plan in
+It reads prices from [Utility Tariff Assistant][uta-url] by default (add your plans there and it follows the plan in
 use), or any other price sensors (Amber, a retailer's integration, your own templates).
 
 ## What it works out
@@ -35,7 +35,7 @@ ways:
 |---|---|
 | **Bill** | Your grid import and export as metered, at your plan, plus its supply charge |
 | **Bill Without Battery** | The same solar, no battery: solar covers the home first, the rest is exported up to your grid export limit; above it, it's curtailed and earns nothing |
-| **Bill Without Solar or Battery** | Everything from the grid, on the plan you'd be on without them (pick it from your Energy Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
+| **Bill Without Solar or Battery** | Everything from the grid, on the plan you'd be on without them (pick it from your Utility Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
 
 From those: **Battery Saving** (without battery less actual), **Solar Saving** (without either less without
 battery) and **Total Saving** (they add up). A battery charged dear and used cheap shows as a negative saving: that's
@@ -50,13 +50,13 @@ before Home Assistant's history starts, add what it saved before then.
 **Settings** > **Devices & services** > **Add integration** > **Utility Bill Assistant**. Every step is filled in
 from what's there already:
 
-1. **Prices**: Energy Tariff Assistant's Grid - Import Price, Grid - Export Price and Supply Charge - Lifetime when
+1. **Prices**: Utility Tariff Assistant's Grid - Import Price, Grid - Export Price and Supply Charge - Lifetime when
    it's installed; otherwise pick your price sensors, and a supply charge sensor or a daily figure.
 2. **Energy sensors**: suggested from the Energy dashboard; for anything it doesn't name, from the systems
    Utility Bill Assistant knows (below). Several of each are fine (two inverters, two batteries).
 3. **Grid export limit**: a fixed limit (often 5 kW), or a sensor or number showing a dynamic one (CSIP-AUS).
    Suggested from the systems below.
-4. **Without solar or a battery**: the plan you'd be on. Add it in Energy Tariff Assistant to pick it here, or pick
+4. **Without solar or a battery**: the plan you'd be on. Add it in Utility Tariff Assistant to pick it here, or pick
    other price sensors, or keep your current plan.
 5. **Your installations**: costs, install dates, savings before Home Assistant's history.
 
@@ -93,7 +93,7 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
 
 ## Bills, the estimate and ways to save
 
-- **Bill periods** follow Energy Tariff Assistant's billing settings (monthly, every N days, or meter reads) when
+- **Bill periods** follow Utility Tariff Assistant's billing settings (monthly, every N days, or meter reads) when
   it's installed; otherwise monthly on the day you give. Every figure also comes for **This Bill**, **Last Bill** and
   **This Year**.
 - **Bill Estimate**: where this bill is heading at the rate so far. **Year Forecast**: this year so far, plus the rest
@@ -101,8 +101,8 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
 - **Average Cost per kWh** (this bill, supply and feed-in included), with where the home's energy came from (solar,
   battery, grid) and what's always on (the quietest hour of each of the last 7 days) and what that costs a year.
 - **Best Time**: the cheapest time in the price forecast to run a load (2 hours and 2 kWh unless you set others),
-  with what it saves against starting now. Needs a price sensor with a forecast (Energy Tariff Assistant, Amber).
-- **Ways to Save**: a cheaper plan (from Energy Tariff Assistant's ranking), a battery that's costing money,
+  with what it saves against starting now. Needs a price sensor with a forecast (Utility Tariff Assistant, Amber).
+- **Ways to Save**: a cheaper plan (from Utility Tariff Assistant's ranking), a battery that's costing money,
   always-on use, cheap export you buy back dearer, the best time today, each with what it's worth.
 - **Your bills**: enter each bill in the integration's options (**Configure** > **Add a bill from your retailer**),
   with the **Add a bill** action (`utility_bill_assistant.add_invoice`), or many at once from a spreadsheet saved as
@@ -162,10 +162,10 @@ strategy:
 
 It's built from your own entities each time it opens (renamed ones too), using Home Assistant's standard cards, so
 there's nothing to install. **Beta:** the electricity pages are a copy of Utility Tariffs' bill dashboard, card for
-card, on Utility Bill Assistant's and Energy Tariff Assistant's figures: **Electricity** (this bill and where it's
+card, on Utility Bill Assistant's and Utility Tariff Assistant's figures: **Electricity** (this bill and where it's
 heading, the price right now), **Save money**, **Savings**, **Best time**, **Tariff history**, **Efficiency**,
 **This bill** and **Plan**. Cards for figures that aren't published yet say "No data yet" or show their own "not
-yet" note. **Water** follows with Energy Tariff Assistant's water. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+yet" note. **Water** follows with Utility Tariff Assistant's water. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
 card picker, or
@@ -184,7 +184,7 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
   less). From the last week on it's 5-minute.
 - **Prices are the rate the price sensors showed.** Tiered rates, caps on feed-in and demand charges are priced as
   your actual usage was, not as the "without" usage would have been. Supply charges are exact.
-- **A supply charge rate sensor's history** (Energy Tariff Assistant's plan Supply Charge sensors) is kept for about
+- **A supply charge rate sensor's history** (Utility Tariff Assistant's plan Supply Charge sensors) is kept for about
   10 days; older days use today's figure.
 - **Export limit history** is kept for about 10 days (it's a state, not a statistic). Before that, the fixed limit
   is used if you gave one, else the limit's value now. With no limit set, "without battery" assumes all spare solar
@@ -206,7 +206,7 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
 - The savings card follows Home Energy Advisor's "What your installation earned" card (MIT).
 - The dashboard strategy script and its registration are adapted from
   [macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs) (MIT).
-- Tariff plans and prices: [Energy Tariff Assistant][eta-url].
+- Tariff plans and prices: [Utility Tariff Assistant][uta-url].
 
 ## Licence
 
@@ -233,4 +233,4 @@ MIT: see [LICENSE](LICENSE).
 [validate-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant/actions/workflows/validate.yaml
 [tests-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant/actions/workflows/tests.yaml
 [license-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant/blob/main/LICENSE
-[eta-url]: https://github.com/Roving-Ronin/energy-tariff-assistant
+[uta-url]: https://github.com/Roving-Ronin/Utility-Tariff-Assistant

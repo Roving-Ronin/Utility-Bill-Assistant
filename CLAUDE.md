@@ -13,33 +13,37 @@ Utility Bill Assistant (UBA) is a Home Assistant custom integration (`custom_com
 for utility bills: the bill so far and its estimate, where the money went, and solar and battery savings.
 Licence: **MIT** (the repo's LICENSE).
 
-**Split with Energy Tariff Assistant** (maintainer 2026-12-09): ETA (`Roving-Ronin/energy-tariff-assistant`,
+**Split with Utility Tariff Assistant** (maintainer 2026-12-09): UTA (`Roving-Ronin/Utility-Tariff-Assistant`,
 GPL-3.0) stays as it is: tariff plans, the plan library and price sensors, for people who only want prices. UBA
-is the bill and savings side and **consumes** prices: ETA's sensors and active plan by default, or any other
+is the bill and savings side and **consumes** prices: UTA's sensors and active plan by default, or any other
 price sensors the user picks.
-- **No ETA code in UBA.** ETA is GPL-3.0 and UBA is MIT: reading ETA's entities, attributes and its active plan
+- **No UTA code in UBA.** UTA is GPL-3.0 and UBA is MIT: reading UTA's entities, attributes and its active plan
   file at runtime is fine; copying its source is not (unless the maintainer dual-licenses it).
 - MIT code from `macuistin/ha-utility-tariffs` and `kakaki/ha-utility-costs` may be adapted, with credit in the
   file and the README. `macuistin/utility-tariff-data` is "All rights reserved": never use it.
 
-## What UBA reads from Energy Tariff Assistant (the contract)
-Everything UBA takes from ETA, read at runtime by `sources.py` and `Runtime.cycle` (maintainer 2026-12-10). ETA's
+## What UBA reads from Utility Tariff Assistant (the contract)
+**Renamed** (maintainer 2026-12-15): Energy Tariff Assistant (ETA, domain `energy_tariff_assistant`) became Utility
+Tariff Assistant (UTA, domain `utility_tariff_assistant`, repo `Roving-Ronin/Utility-Tariff-Assistant`, releases from
+v2.0.0b1). UBA v0.1.0b5 reads the new domain only (no one else had installed either). Unique IDs and options are
+unchanged. UTA versions below 2 in these notes are ETA's.
+Everything UBA takes from UTA, read at runtime by `sources.py` and `Runtime.cycle` (maintainer 2026-12-10). UTA's
 CLAUDE.md keeps the same list ("Read by Utility Bill Assistant"), so a change on either side is seen from the other:
-**keep the two lists matching**. Reading anything new from ETA goes on both lists in the same change (a PR in each,
-linked). Every read must cope with it missing: ETA not installed, no plan yet, an older ETA.
-- **Entities, by unique ID** (`sensor` unless said; domain `energy_tariff_assistant`; never by entity ID):
+**keep the two lists matching**. Reading anything new from UTA goes on both lists in the same change (a PR in each,
+linked). Every read must cope with it missing: UTA not installed, no plan yet, an older UTA.
+- **Entities, by unique ID** (`sensor` unless said; domain `utility_tariff_assistant`; never by entity ID):
   - Active Tariff: `active_tariff_import_price`, `active_tariff_export_price`; the supply charge, first that
     exists: `active_tariff_supply_charges_lifetime` (house + control loads' fees), `active_tariff_supply_charge_lifetime`,
     `active_tariff_supply_charge_rate`; `active_tariff_cheapest_plan`; `select` `active_tariff_active_plan`.
   - Each plan entry: `{entry_id}_import_price`, `{entry_id}_supply_charge`, `{entry_id}_bill_estimate_total`,
     `{entry_id}_bill_estimate_last_bill`.
-  - **Gas, available, not read yet** (ETA v1.4.0; for UBA's gas view): Gas Tariff `active_gas_tariff_import_price_mj` /
+  - **Gas, available, not read yet** (UTA v1.4.0; for UBA's gas view): Gas Tariff `active_gas_tariff_import_price_mj` /
     `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ, `total_increasing`) / `_usage_m3`,
     `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_today` / `_total`
     / `_lifetime`, `active_gas_tariff_supply_charge_rate`, `active_gas_tariff_cheapest_plan`; `select`
     `active_gas_tariff_active_plan`. Each gas plan entry: the plan entry patterns above (its `_import_price` per MJ)
     plus `{entry_id}_import_price_m3`.
-  - **Water** (ETA v1.5.0; no plan comparison). **Read** by UBA's Water view: `active_water_tariff_bill_total`,
+  - **Water** (UTA v1.5.0; no plan comparison). **Read** by UBA's Water view: `active_water_tariff_bill_total`,
     `_bill_today`, `_bill_lifetime`, `_usage_cost_total`, `_fixed_charges_total`, `_usage`, `_import_price`,
     `_fixed_charges_rate`, `select` `active_water_tariff_active_plan`. The rest **available, not read yet**. Water Tariff
     `active_water_tariff_import_price` (currency per m³ = kL), `active_water_tariff_usage` (m³, water,
@@ -47,15 +51,15 @@ linked). Every read must cope with it missing: ETA not installed, no plan yet, a
     `_total` / `_lifetime`, `active_water_tariff_fixed_charges_today` / `_total` / `_lifetime`,
     `active_water_tariff_bill_today` / `_total` / `_lifetime` (usage + the kinds `water_bill_includes` names);
     `select` `active_water_tariff_active_plan`. Each water plan entry: `{entry_id}_import_price` (per kL),
-    `{entry_id}_fixed_charges`. Water plan entries' `options.plan.fuel` is `water` (UBA's `sources.eta_plans` must leave
+    `{entry_id}_fixed_charges`. Water plan entries' `options.plan.fuel` is `water` (UBA's `sources.uta_plans` must leave
     them out too); Active Tariff's `water_billing_*` and `water_bill_includes` options.
 - **Attributes**: the price sensors' `forecast` (`{time, value}`); the cheapest plan's `saving_this_bill`; water's
   `bill_total` `bill_start` (ISO date) and `fixed_charges_total` `charges` (`{id: {name, per_day, this_bill}}`).
 - **Config entries**: `data.kind` (`plan` / `active`), plan entries' titles and their pinned plan's `fuel`
-  (`options.plan.fuel`: gas (ETA v1.4.0) and water (v1.5.0) plan entries share electricity's unique ID patterns but
-  price per MJ or kL, so UBA's `sources.eta_plans` keeps electricity only, UBA #4; absent = electricity); Active Tariff's options
+  (`options.plan.fuel`: gas (UTA v1.4.0) and water (v1.5.0) plan entries share electricity's unique ID patterns but
+  price per MJ or kL, so UBA's `sources.uta_plans` keeps electricity only, UBA #4; absent = electricity); Active Tariff's options
   `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`, `billing_starts`, `billing_next_read` (UBA's
-  bill periods are ETA's; the next read is a start the day after it, never in `billing_starts`: UBA v0.1.0b2);
+  bill periods are UTA's; the next read is a start the day after it, never in `billing_starts`: UBA v0.1.0b2);
   **available, not read yet**: gas's own `gas_billing_*` (the same keys with `gas_`).
 - **Meanings**: prices in the currency per kWh (GST included), gas per MJ (and per m³), water per kL (GST-free);
   totals monetary, `state_class: total`; the supply rate per day (water's fixed charges too).
@@ -71,12 +75,12 @@ linked). Every read must cope with it missing: ETA not installed, no plan yet, a
 | `engine/windows.py` | `cheapest` / `now_window`: the cheapest stretch of a length in a price forecast (half-hour starts). Pure |
 | `invoices.py` | Bills entered (`add_invoice`, `import_csv`, `read_bill` via HA's AI Task, the options forms …, checked against the ledger for exactly their days, `check`), instalments and reminders, `export_csv`, notifications. After Utility Costs (MIT, credited) |
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
-| `runtime.py` | `Settings` (options + Energy Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
+| `runtime.py` | `Settings` (options + Utility Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
-| `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Energy Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; `eta_water_entity` for the Water Tariff's; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`, electricity only: `eta_plans` skips gas and water by the pinned plan's `fuel`) |
+| `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Utility Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; `uta_water_entity` for the Water Tariff's; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`, electricity only: `uta_plans` skips gas and water by the pinned plan's `fuel`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
 | `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`, `LastInvoiceSensor`, `NextInstalmentSensor` |
-| `dashboard.py`, `dashboard_bill.yaml` | `build_dashboard`: the electricity pages are `dashboard_bill.yaml`, a copy of Utility Tariffs' bill dashboard (MIT, credited; maintainer 2026-12-15), with `@@uba.<key>@@` / `@@eta.<key>@@` resolved by unique ID (`@@none.<key>@@` = not published yet: a tile becomes "No data yet", a template shows its own "not yet"); loaded in the executor by `async_register_strategy`. Then Water from ETA's Water Tariff entities when it has them. `test_every_template_renders` renders every markdown card |
+| `dashboard.py`, `dashboard_bill.yaml` | `build_dashboard`: the electricity pages are `dashboard_bill.yaml`, a copy of Utility Tariffs' bill dashboard (MIT, credited; maintainer 2026-12-15), with `@@uba.<key>@@` / `@@uta.<key>@@` resolved by unique ID (`@@none.<key>@@` = not published yet: a tile becomes "No data yet", a template shows its own "not yet"); loaded in the executor by `async_register_strategy`. Then Water from UTA's Water Tariff entities when it has them. `test_every_template_renders` renders every markdown card |
 | `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
 | `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
 
@@ -90,7 +94,7 @@ pip install ruff && ruff check .        # lint incl. security rules (ruff.toml);
 pip install zizmor actionlint-py && zizmor . && actionlint   # workflow security + syntax; Security workflow runs both
 ```
 
-**Minimum Home Assistant** (`hacs.json`): 2026.11.0, as ETA. Workflows run Python 3.14.
+**Minimum Home Assistant** (`hacs.json`): 2026.11.0, as UTA. Workflows run Python 3.14.
 
 CI on every push and PR: Tests (Ruff, pytest), Pull Requests (compile, strings = en.json, `engine/` has no HA
 imports, manifest), Security (zizmor, actionlint, CodeQL for actions, python and javascript-typescript), hassfest and the HACS validator.
@@ -126,10 +130,10 @@ Tests never touch the network.
   day (`supply_days`). "Same plan" mirrors the actual supply into the alternative.
 - **Dashboard**: standard cards and this integration's own (a test checks the types); entities by unique ID, never hard-coded entity
   IDs; a card for an entity that doesn't exist is left out. A gas or water view is a new view, not more sections.
-- **Bill periods** come from Energy Tariff Assistant's Active Tariff **options** (`billing_mode`, `billing_day`,
+- **Bill periods** come from Utility Tariff Assistant's Active Tariff **options** (`billing_mode`, `billing_day`,
   `billing_every`, `billing_anchor`, `billing_starts`, and the day after `billing_next_read`: read, its code isn't
   used), else `bill_day`. Read each time
-  (`Runtime.cycle`), never stored, so changing ETA's billing day moves UBA's periods with no recount.
+  (`Runtime.cycle`), never stored, so changing UTA's billing day moves UBA's periods with no recount.
 - **Bills entered and instalments** live in the Store beside the ledger and survive a recount. An invoice is only
   "complete" when every one of its days was counted; a notification only for complete ones.
 - **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =

@@ -4,6 +4,19 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b5 (2026-12-16)
+
+### TL;DR
+- Energy Tariff Assistant is now **Utility Tariff Assistant** (v2.0.0b1): Utility Bill Assistant reads it under its
+  new name, so install that one (and remove Energy Tariff Assistant) for prices, plans, bill periods and the Water page
+
+### Changed
+- Prices, plans, supply charges, bill periods and the Water page come from Utility Tariff Assistant (domain
+  `utility_tariff_assistant`, v2.0.0b1 or newer). Energy Tariff Assistant (`energy_tariff_assistant`) isn't read any
+  more: with only that installed, setup suggests nothing from it and its cards show "No data yet". Price sensors you
+  picked yourself keep working.
+- Its name and links everywhere (README, setup text, dashboard).
+
 ## v0.1.0b4 (2026-12-15)
 
 ### TL;DR

@@ -26,7 +26,7 @@ from .const import (
 )
 from .engine.windows import cheapest, now_window
 from .invoices import check, next_instalment
-from .sources import eta_entity, forecast_points
+from .sources import uta_entity, forecast_points
 from .engine.savings import Day
 from .runtime import Runtime
 
@@ -331,8 +331,8 @@ class SaveMoneySensor(UbaSensor):
     def _tips(self) -> list[dict[str, Any]]:
         tips: list[dict[str, Any]] = []
         money = self.hass.config.currency if self.hass else "AUD"
-        # A cheaper plan (Energy Tariff Assistant ranks the plans you've added on your own usage)
-        if (cheapest_id := eta_entity(self.hass, "cheapest_plan")) and (st := self.hass.states.get(cheapest_id)):
+        # A cheaper plan (Utility Tariff Assistant ranks the plans you've added on your own usage)
+        if (cheapest_id := uta_entity(self.hass, "cheapest_plan")) and (st := self.hass.states.get(cheapest_id)):
             saving = st.attributes.get("saving_this_bill")
             if isinstance(saving, int | float) and saving > 1:
                 tips.append({"tip": f"{st.state} would have cost {saving:.2f} {money} less this bill so far.",

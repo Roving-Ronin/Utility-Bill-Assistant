@@ -1,6 +1,6 @@
 """Setup and options: prices, energy sensors, the plan without solar or battery, and the installations.
 
-Suggestions come from Energy Tariff Assistant (its Active Tariff prices and supply charge) and the Energy dashboard
+Suggestions come from Utility Tariff Assistant (its Active Tariff prices and supply charge) and the Energy dashboard
 (grid, solar and battery sensors). The options flow walks the same steps with the current settings filled in.
 """
 
@@ -45,7 +45,7 @@ from .const import (
     ENERGY_KEYS,
     NAME,
 )
-from .sources import async_energy_suggestions, async_known_suggestions, eta_active_prices, eta_plans
+from .sources import async_energy_suggestions, async_known_suggestions, uta_active_prices, uta_plans
 
 SENSOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
 SENSORS = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", multiple=True))
@@ -109,8 +109,8 @@ def limit_schema(values: dict[str, Any]) -> vol.Schema:
 def alt_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
     options = [selector.SelectOptionDict(value=ALT_SAME, label="The plan I'm on now")]
     options += [
-        selector.SelectOptionDict(value=entry_id, label=f"Energy Tariff Assistant: {title}")
-        for entry_id, title in eta_plans(hass).items()
+        selector.SelectOptionDict(value=entry_id, label=f"Utility Tariff Assistant: {title}")
+        for entry_id, title in uta_plans(hass).items()
     ]
     options.append(selector.SelectOptionDict(value=ALT_SENSORS, label="Other price sensors"))
     return vol.Schema(
@@ -159,13 +159,13 @@ class _Steps:
     found: str
     found_energy: str = ""
 
-    def _suggest_eta(self) -> list[str]:
-        """Fill each blank price field from Energy Tariff Assistant's Active Tariff, on its own (one it doesn't have
+    def _suggest_uta(self) -> list[str]:
+        """Fill each blank price field from Utility Tariff Assistant's Active Tariff, on its own (one it doesn't have
         leaves the others alone); a fixed supply charge someone entered isn't replaced by a sensor. The labels of
         what was filled."""
         labels = {CONF_IMPORT_PRICE: "import price", CONF_EXPORT_PRICE: "export price", CONF_SUPPLY: "supply charge"}
         filled = []
-        for key, entity_id in eta_active_prices(self.hass).items():
+        for key, entity_id in uta_active_prices(self.hass).items():
             if not entity_id or self.values.get(key) or (key == CONF_SUPPLY and self.values.get(CONF_SUPPLY_FIXED)):
                 continue
             self.values[key] = entity_id
@@ -173,10 +173,10 @@ class _Steps:
         return filled
 
     async def _suggest(self) -> None:
-        """Fill blanks from Energy Tariff Assistant and the Energy dashboard."""
-        filled = self._suggest_eta()
+        """Fill blanks from Utility Tariff Assistant and the Energy dashboard."""
+        filled = self._suggest_uta()
         self.found = (
-            f"Energy Tariff Assistant ({', '.join(filled)})" if filled else "nothing found: pick them below"
+            f"Utility Tariff Assistant ({', '.join(filled)})" if filled else "nothing found: pick them below"
         )
         if self.values.get(CONF_GRID_IN):
             return
@@ -353,11 +353,11 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self.values = dict(self.config_entry.options)
-        # Blanks only, prices only (the energy step's blanks are often left empty on purpose): a sensor Energy Tariff
+        # Blanks only, prices only (the energy step's blanks are often left empty on purpose): a sensor Utility Tariff
         # Assistant added since setup shows up here, and nothing already set changes
-        filled = self._suggest_eta()
+        filled = self._suggest_uta()
         self.found = "your current settings" + (
-            f", plus Energy Tariff Assistant for what was empty ({', '.join(filled)})" if filled else ""
+            f", plus Utility Tariff Assistant for what was empty ({', '.join(filled)})" if filled else ""
         )
         return await self.async_step_prices()
 

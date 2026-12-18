@@ -1,8 +1,8 @@
 # The Utility Bill Assistant dashboard: a copy of Utility Tariffs' bill dashboard
 # (macuistin/ha-utility-tariffs, custom_components/utility_tariffs/dashboard_bill.yaml, MIT, Copyright (c) 2026
-# macuistin), card for card, pointed at Utility Bill Assistant's and Energy Tariff Assistant's entities.
+# macuistin), card for card, pointed at Utility Bill Assistant's and Utility Tariff Assistant's entities.
 #
-# @@uba.<key>@@ is one of ours, @@eta.<key>@@ one of Energy Tariff Assistant's Active Tariff, both found by unique ID
+# @@uba.<key>@@ is one of ours, @@uta.<key>@@ one of Utility Tariff Assistant's Active Tariff, both found by unique ID
 # (dashboard.py); @@none.<key>@@ is a figure nobody publishes yet: its tiles show "No data yet" and its templates
 # their own "not yet" message. Templates that read an attribute under another name read ours (marked "UBA:").
 views:
@@ -84,12 +84,12 @@ views:
             grid_options:
               columns: 12
             content: |-
-              {% set price_id = '@@eta.import_price@@' %}
+              {% set price_id = '@@uta.import_price@@' %}
               {% set rate_id = '@@none.cost_rate@@' %}
               {% set unit = (state_attr(price_id, 'unit_of_measurement') or '').split('/')[0] %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set tail = '' if sym else ' ' ~ unit %}
-              {# UBA: Energy Tariff Assistant's forecast ({time, value}, from now on) as today's rows #}
+              {# UBA: Utility Tariff Assistant's forecast ({time, value}, from now on) as today's rows #}
               {% set fc = state_attr(price_id, 'forecast') or [] %}
               {% set fr = namespace(rows=[]) %}
               {% for p in fc %}{% set a = p.time | as_datetime | as_local %}{% if a.date() == now().date() %}{% set b = (fc[loop.index].time | as_datetime | as_local) if not loop.last else a + timedelta(minutes=30) %}{% set fr.rows = fr.rows + [{'start': p.time, 'end': b.isoformat(), 'value': p.value}] %}{% endif %}{% endfor %}
@@ -100,7 +100,7 @@ views:
               {% set low = rows | map(attribute='value') | min %}
               {% set high = rows | map(attribute='value') | max %}
               {% set price = states(price_id) | float(0) %}
-              {# UBA: the next price change, read off Energy Tariff Assistant's forecast #}
+              {# UBA: the next price change, read off Utility Tariff Assistant's forecast #}
               {% set nc = namespace(at=none, value=price) %}
               {% for p in state_attr(price_id, 'forecast') or [] %}{% if nc.at is none and (p.time | as_datetime) > utcnow() and (p.value - price) | abs > 0.00001 %}{% set nc.at = p.time | as_datetime %}{% set nc.value = p.value %}{% endif %}{% endfor %}
               {% set next = nc.value %}
@@ -141,11 +141,11 @@ views:
               columns: 12
             visibility:
               - condition: numeric_state
-                entity: "@@eta.import_price@@"
+                entity: "@@uta.import_price@@"
                 attribute: tier
                 above: 0
             content: |-
-              {% set e = '@@eta.import_price@@' %}
+              {% set e = '@@uta.import_price@@' %}
               {% set unit = (state_attr(e, 'unit_of_measurement') or '').split('/')[0] %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set left = state_attr(e, 'tier_kwh_left') %}
@@ -171,7 +171,7 @@ views:
               action: navigate
               navigation_path: efficiency
           - type: tile
-            entity: "@@eta.cheapest_plan@@"
+            entity: "@@uta.cheapest_plan@@"
             name: Cheapest plan
             icon: mdi:trophy-outline
             color: amber
@@ -241,7 +241,7 @@ views:
               {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set tail = '' if sym else ' ' ~ unit %}
-              {% set plan = states('@@eta.cheapest_plan@@') | float(0) %}
+              {% set plan = states('@@uta.cheapest_plan@@') | float(0) %}
               {% for way in state_attr(e, 'ways') or [] %}
               {% if way.kind == 'battery_empty' %}
               <font color="#ef5350"><ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon></font> **Keep the battery for the dear hours** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(way.amount) }}{{ tail }}** a month</font>
@@ -263,7 +263,7 @@ views:
               {% if plan > 0 %}
               <font color="#8e6bd8"><ha-icon icon="mdi:swap-horizontal"></ha-icon></font> **Switch to the cheapest plan** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(plan) }}{{ tail }}** a bill</font>
 
-              <font color="grey">{{ state_attr('@@eta.cheapest_plan@@', 'cheapest_plan') | e }} would have cost that much less for the same energy.</font>
+              <font color="grey">{{ state_attr('@@uta.cheapest_plan@@', 'cheapest_plan') | e }} would have cost that much less for the same energy.</font>
 
               {% endif %}
               {% if has_value(e) %}
@@ -279,7 +279,7 @@ views:
               columns: 12
             content: |-
               {% set e = '@@uba.save_money@@' %}
-              {% set rank = '@@eta.cheapest_plan@@' %}
+              {% set rank = '@@uta.cheapest_plan@@' %}
               {% set cheap = '@@none.cheap_electricity_used_this_bill_period@@' %}
               {% set kinds = (state_attr(e, 'ways') or []) | map(attribute='kind') | list %}
               {% set ns = namespace(any=false) %}
@@ -466,10 +466,10 @@ views:
             grid_options:
               columns: 12
             content: |-
-              {% set price_id = '@@eta.import_price@@' %}
+              {% set price_id = '@@uta.import_price@@' %}
               {% set unit = (state_attr(price_id, 'unit_of_measurement') or '').split('/')[0] %}
               {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
-              {# UBA: Energy Tariff Assistant's forecast ({time, value}, from now on) as today's rows #}
+              {# UBA: Utility Tariff Assistant's forecast ({time, value}, from now on) as today's rows #}
               {% set fc = state_attr(price_id, 'forecast') or [] %}
               {% set fr = namespace(rows=[]) %}
               {% for p in fc %}{% set a = p.time | as_datetime | as_local %}{% if a.date() == now().date() %}{% set b = (fc[loop.index].time | as_datetime | as_local) if not loop.last else a + timedelta(minutes=30) %}{% set fr.rows = fr.rows + [{'start': p.time, 'end': b.isoformat(), 'value': p.value}] %}{% endif %}{% endfor %}
@@ -547,11 +547,11 @@ views:
             grid_options:
               columns: 12
             content: |-
-              {% set price_id = '@@eta.import_price@@' %}
+              {% set price_id = '@@uta.import_price@@' %}
               {% set unit = (state_attr(price_id, 'unit_of_measurement') or '').split('/')[0] %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set tail = '' if sym else ' ' ~ unit %}
-              {% set rows = state_attr(price_id, 'forecast') or [] %}{# UBA: Energy Tariff Assistant's forecast, today and tomorrow #}
+              {% set rows = state_attr(price_id, 'forecast') or [] %}{# UBA: Utility Tariff Assistant's forecast, today and tomorrow #}
               {% if rows and has_value(price_id) %}
               {% set price = states(price_id) | float(0) %}
               {% set low = rows | map(attribute='value') | min %}
@@ -586,7 +586,7 @@ views:
               columns: 12
             content: |-
               {% set e = '@@none.tariff_price_changes@@' %}
-              {% set unit = (state_attr('@@eta.import_price@@', 'unit_of_measurement') or '').split('/')[0] %}
+              {% set unit = (state_attr('@@uta.import_price@@', 'unit_of_measurement') or '').split('/')[0] %}
               {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
               {% set revs = state_attr(e, 'revisions') or [] %}
               {% if not revs %}
@@ -637,7 +637,7 @@ views:
               columns: 12
             content: |-
               {% set e = '@@none.tariff_price_changes@@' %}
-              {% set unit = (state_attr('@@eta.import_price@@', 'unit_of_measurement') or '').split('/')[0] %}
+              {% set unit = (state_attr('@@uta.import_price@@', 'unit_of_measurement') or '').split('/')[0] %}
               {% set minor = {'EUR': 'c', 'USD': '¢', 'GBP': 'p', 'AUD': 'c'}.get(unit) %}
               {% set changes = state_attr(e, 'changes') or [] %}
               {% set revs = state_attr(e, 'revisions') or [] %}
@@ -678,7 +678,7 @@ views:
               <ha-alert alert-type="info" title="Nothing to show yet">Choose a sensor for the energy the whole home uses in the options.</ha-alert>
               {% else %}
               {% set cost = states(e) | float(0) %}
-              {% set dear = state_attr(e, 'dearest_import_price') or (state_attr('@@eta.import_price@@', 'forecast') or [{'value': 0}]) | map(attribute='value') | max %}
+              {% set dear = state_attr(e, 'dearest_import_price') or (state_attr('@@uta.import_price@@', 'forecast') or [{'value': 0}]) | map(attribute='value') | max %}
               {% set part = [[cost / [dear, 0.0001] | max, 0] | max, 1] | min %}
               {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 112' font-family='Roboto, Helvetica, Arial, sans-serif'>
               <text x='4' y='16' font-size='11' letter-spacing='1' fill='#8b8f98' fill-opacity='0.7'>WHAT A UNIT REALLY COSTS YOU</text>
@@ -1167,11 +1167,11 @@ views:
             grid_options:
               columns: 12
             content: |-
-              {% set rank = '@@eta.cheapest_plan@@' %}
+              {% set rank = '@@uta.cheapest_plan@@' %}
               {% set unit = state_attr('@@uba.bill_actual_bill@@', 'unit_of_measurement') or '' %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set tail = '' if sym else ' ' ~ unit %}
-              {# UBA: Energy Tariff Assistant's plans, cheapest first, this bill so far #}
+              {# UBA: Utility Tariff Assistant's plans, cheapest first, this bill so far #}
               {% set pl = namespace(rows=[]) %}
               {% for p in state_attr(rank, 'plans') or [] %}{% set pl.rows = pl.rows + [{'rank': loop.index, 'plan': p.plan, 'bill': p.this_bill, 'yours': p.in_use}] %}{% endfor %}
               {% set rows = pl.rows %}
@@ -1220,7 +1220,7 @@ views:
             grid_options:
               columns: 12
             content: |-
-              {% set rank = '@@eta.cheapest_plan@@' %}
+              {% set rank = '@@uta.cheapest_plan@@' %}
               {% set unit = state_attr('@@uba.bill_actual_bill@@', 'unit_of_measurement') or '' %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% macro m(v) %}{{ '−' if v < 0 else '' }}{{ sym }}{{ '%.2f' | format(v | abs) }}{% endmacro %}

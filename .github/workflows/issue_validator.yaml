@@ -151,7 +151,7 @@ jobs:
             const body = issue.body || '';
             const LABEL = 'question';
             const MARKER = '<!-- issue-validator -->';
-            const REQUIRED = [["Utility Bill Assistant Version", [], "**Utility Bill Assistant Version** is missing. It's shown in the Marketplace (or HACS), or under Settings → Devices & services → Utility Bill Assistant."], ["Home Assistant Version", [], "**Home Assistant Version** is missing. You can find it in Settings → About."], ["Price source", [], "**Price source** is missing: Energy Tariff Assistant (and which plan), or the price sensors and the integration that provides them."]];
+            const REQUIRED = [["Utility Bill Assistant Version", [], "**Utility Bill Assistant Version** is missing. It's shown in the Marketplace (or HACS), or under Settings → Devices & services → Utility Bill Assistant."], ["Home Assistant Version", [], "**Home Assistant Version** is missing. You can find it in Settings → About."], ["Price source", [], "**Price source** is missing: Utility Tariff Assistant (and which plan), or the price sensors and the integration that provides them."]];
             const VERSION_FIELD = "Utility Bill Assistant Version";
 
             const fieldLine = label => {

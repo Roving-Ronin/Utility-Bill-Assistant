@@ -206,7 +206,7 @@ async def test_solar_as_inverter_output(hass: HomeAssistant, setup) -> None:
 
 
 async def test_bill_periods_estimate_and_forecast(hass: HomeAssistant, setup) -> None:
-    """Monthly from the 15th (no Energy Tariff Assistant): this bill is 15 to 20 December, the last 15 November to
+    """Monthly from the 15th (no Utility Tariff Assistant): this bill is 15 to 20 December, the last 15 November to
     14 December (counted from the 1st)."""
     OPTIONS["bill_day"] = 15
     try:
@@ -231,9 +231,9 @@ async def test_bill_periods_estimate_and_forecast(hass: HomeAssistant, setup) ->
 
 
 async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None:
-    """Energy Tariff Assistant's Active Tariff bills every 28 days from 1 November: 29 Nov to 26 Dec."""
+    """Utility Tariff Assistant's Active Tariff bills every 28 days from 1 November: 29 Nov to 26 Dec."""
     MockConfigEntry(
-        domain="energy_tariff_assistant", data={"kind": "active"},
+        domain="utility_tariff_assistant", data={"kind": "active"},
         options={"billing_mode": "days", "billing_every": 28, "billing_anchor": "2026-11-01"},
     ).add_to_hass(hass)
     await setup()
@@ -244,9 +244,9 @@ async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None
 
 
 async def test_eta_next_meter_read_starts_a_bill(hass: HomeAssistant, setup) -> None:
-    """ETA's next scheduled meter read: the next bill period starts the day after it, as ETA counts it."""
+    """UTA's next scheduled meter read: the next bill period starts the day after it, as UTA counts it."""
     MockConfigEntry(
-        domain="energy_tariff_assistant", data={"kind": "active"},
+        domain="utility_tariff_assistant", data={"kind": "active"},
         options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2027-01-10"},
     ).add_to_hass(hass)
     await setup()
@@ -257,9 +257,9 @@ async def test_eta_next_meter_read_starts_a_bill(hass: HomeAssistant, setup) -> 
 
 
 async def test_eta_next_meter_read_passed(hass: HomeAssistant, setup) -> None:
-    """A next read already passed started this bill the day after it (never written into ETA's starts)."""
+    """A next read already passed started this bill the day after it (never written into UTA's starts)."""
     MockConfigEntry(
-        domain="energy_tariff_assistant", data={"kind": "active"},
+        domain="utility_tariff_assistant", data={"kind": "active"},
         options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2026-12-01"},
     ).add_to_hass(hass)
     await setup()
