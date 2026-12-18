@@ -165,7 +165,9 @@ there's nothing to install. **Beta:** the electricity pages are a copy of Utilit
 card, on Utility Bill Assistant's and Utility Tariff Assistant's figures: **Electricity** (this bill and where it's
 heading, the price right now), **Save money**, **Savings**, **Best time**, **Tariff history**, **Efficiency**,
 **This bill** and **Plan**. Cards for figures that aren't published yet say "No data yet" or show their own "not
-yet" note. **Water** follows with Utility Tariff Assistant's water. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+yet" note. **Gas** and **Water** follow when Utility Tariff Assistant has them: Utility Bill Assistant sets up
+electricity, and shows the gas and water bills Utility Tariff Assistant prices (setup's first step says which it
+found). To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
 card picker, or

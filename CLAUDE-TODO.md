@@ -131,7 +131,13 @@ install). Design agreed with the maintainer (2026-12-10):
 ### Gas and water
 **Status (2026-12-12):** both are in UTA: gas in v1.4.0 (PRs #186-#188), water in v1.5.0 (PR #194) and v1.5.1 (#196,
 water bill includes). Each is its own device on Active Tariff ("Gas Tariff", "Water Tariff") with its own plan entries
-and bill periods. Gas isn't read by UBA yet. **Water view, first part (2026-12-12, PR #9, released in v0.1.0b3):** a Water view
+and bill periods. **Gas page and the Utilities line (2026-12-18, not released):** a Gas page from the Gas Tariff's
+entities (`dashboard._gas_view`: the gas bill so far = gas used + supply charge, from `import_cost_total`'s
+`last_reset`; today; plan and cheapest plan; prices a MJ, a m³ and the supply a day; gas used and the bill each day /
+month), and setup's prices step names the utilities (`sources.utilities_found`: electricity here, gas and water from
+UTA or "not set up in Utility Tariff Assistant"); both contract lists updated (UTA's in its own PR). **Per-utility
+setup in UBA** (choose electricity, gas, water; each from UTA, or your own meter and a flat price without it; UBA's
+estimate, bills entered and instalments per utility): parked (maintainer 2026-12-15: "later if needed"). **Water view, first part (2026-12-12, PR #9, released in v0.1.0b3):** a Water view
 from the Water Tariff's entities (`dashboard._water_view`, `sources.uta_water_entity`): the bill so far, today, plan,
 what's in it (water used, each fixed charge from `fixed_charges_total` `charges`), price a kL, fixed charges a day,
 water used and the bill each day / month; the entities it reads are marked read on both contract lists (UTA's in its

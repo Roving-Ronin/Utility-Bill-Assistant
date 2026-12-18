@@ -243,3 +243,37 @@ async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freez
     ]})
     rendered = "\n".join(await render_all())
     assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from UTA's plans
+
+
+async def test_gas_view_from_utility_tariff_assistant(hass: HomeAssistant, hass_ws_client) -> None:
+    """UTA's Gas Tariff (v1.4.0) gets its own view, from its entities by unique ID; none without it. Its templates
+    render."""
+    from homeassistant.helpers.template import Template
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": WS_TYPE})
+    assert "Gas" not in [v["title"] for v in (await client.receive_json())["result"]["views"]]
+
+    reg = er.async_get(hass)
+    ids = {}
+    for key in ("import_cost_total", "supply_charge_total", "import_cost_today", "supply_charge_today",
+                "import_cost_lifetime", "supply_charge_lifetime", "usage_mj", "import_price_mj", "import_price_m3",
+                "supply_charge_rate", "cheapest_plan"):
+        ids[key] = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"active_gas_tariff_{key}").entity_id
+        hass.states.async_set(ids[key], "1.5")
+    hass.states.async_set(ids["import_cost_total"], "40.25", {"last_reset": "2026-11-20T12:00:00+00:00"})
+    await client.send_json({"id": 2, "type": WS_TYPE})
+    views = (await client.receive_json())["result"]["views"]
+    assert [v["title"] for v in views][-1] == "Gas"  # after the electricity pages (no water here)
+    gas = views[-1]
+    used = _entities(gas)
+    assert {ids["import_price_mj"], ids["usage_mj"], ids["import_cost_lifetime"], ids["cheapest_plan"]} <= used
+    text = "\n".join(Template(c["content"], hass).async_render(parse_result=False)
+                     for s in gas["sections"] for c in s["cards"] if c["type"] == "markdown")
+    assert "20 Nov 2026 to today" in text
+    assert "41.75" in text  # gas used 40.25 + supply 1.50
+    assert "**Today** 3.00" in text
