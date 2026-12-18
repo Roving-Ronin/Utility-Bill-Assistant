@@ -37,6 +37,7 @@ SINGLE_ROLES = (CONF_GRID_IN, CONF_GRID_OUT)
 # Utility Tariff Assistant's unique IDs (its CLAUDE.md lists them; renaming one there breaks users' dashboards, so
 # they stay put).
 UTA_ACTIVE = "active_tariff"
+UTA_GAS = "active_gas_tariff"  # the Gas Tariff device (UTA v1.4.0) and its entities' unique IDs
 UTA_WATER = "active_water_tariff"  # the Water Tariff device (UTA v1.5.0) and its entities' unique IDs
 
 
@@ -220,6 +221,28 @@ def uta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | N
 def uta_water_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
     """One of the Water Tariff's entities (UTA v1.5.0) by its key (`bill_total`, `usage`, `active_plan`...)."""
     return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_WATER}_{key}")
+
+
+def uta_gas_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
+    """One of the Gas Tariff's entities (UTA v1.4.0) by its key (`import_cost_total`, `usage_mj`, `active_plan`...)."""
+    return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_GAS}_{key}")
+
+
+def utilities_found(hass: HomeAssistant) -> str:
+    """Which utilities the dashboard shows, for setup and Settings: electricity is set up here; gas and water come
+    from Utility Tariff Assistant's Gas and Water Tariffs when it has them."""
+    def where(name: str, found: str | None) -> str:
+        if found:
+            return f"{name}: from Utility Tariff Assistant's {name} Tariff"
+        return f"{name}: not set up in Utility Tariff Assistant"
+
+    return " · ".join([
+        "Electricity: set up here",
+        where("Gas", uta_gas_entity(hass, "import_cost_total")),
+        where("Water", uta_water_entity(hass, "bill_total")),
+    ])
+
+
 
 
 def forecast_points(state: Any) -> list[tuple[Any, float]]:

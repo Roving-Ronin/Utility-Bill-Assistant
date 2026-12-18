@@ -367,3 +367,16 @@ async def test_bill_and_instalment_forms(hass: HomeAssistant) -> None:
     assert done["reason"] == "instalment_added"
     assert entry.runtime_data.instalments[0]["due"] == "2027-01-05"
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_setup_says_which_utilities(hass: HomeAssistant) -> None:
+    """The first step names the utilities: electricity here, gas and water from Utility Tariff Assistant."""
+    result = await _prices_form(hass)
+    assert result["description_placeholders"]["utilities"] == (
+        "Electricity: set up here · Gas: not set up in Utility Tariff Assistant · "
+        "Water: not set up in Utility Tariff Assistant"
+    )
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    er.async_get(hass).async_get_or_create("sensor", "utility_tariff_assistant", "active_water_tariff_bill_total")
+    result = await _prices_form(hass)
+    assert "Water: from Utility Tariff Assistant's Water Tariff" in result["description_placeholders"]["utilities"]

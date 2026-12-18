@@ -45,7 +45,13 @@ from .const import (
     ENERGY_KEYS,
     NAME,
 )
-from .sources import async_energy_suggestions, async_known_suggestions, uta_active_prices, uta_plans
+from .sources import (
+    async_energy_suggestions,
+    async_known_suggestions,
+    uta_active_prices,
+    uta_plans,
+    utilities_found,
+)
 
 SENSOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
 SENSORS = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", multiple=True))
@@ -207,7 +213,7 @@ class _Steps:
             step_id="prices",
             data_schema=prices_schema(self.values),
             errors=errors,
-            description_placeholders={"found": self.found},
+            description_placeholders={"found": self.found, "utilities": utilities_found(self.hass)},
         )
 
     async def async_step_energy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
-from .sources import uta_entity, uta_water_entity
+from .sources import uta_entity, uta_gas_entity, uta_water_entity
 
 TEMPLATE = Path(__file__).with_name("dashboard_bill.yaml")
 TEMPLATE_KEY = f"{DOMAIN}_dashboard_template"
@@ -82,6 +82,59 @@ def _view(title: str, path: str, icon: str, sections: list[dict[str, Any]]) -> d
 def _money(entity: str, attr: str | None = None) -> str:
     value = f"state_attr('{entity}', '{attr}')" if attr else f"states('{entity}')"
     return f"{{{{ '%.2f' | format({value} | float(0)) }}}}"
+
+
+def _chart(title: str, entities: list[str | None], period: str, days: int) -> dict[str, Any] | None:
+    entities = [e for e in entities if e]
+    if not entities:
+        return None
+    return {"type": "statistics-graph", "title": title, "entities": entities, "stat_types": ["change"],
+            "period": period, "days_to_show": days, "chart_type": "bar", "grid_options": {"columns": "full"}}
+
+
+def _gas_view(hass: HomeAssistant) -> dict[str, Any] | None:
+    """Utility Tariff Assistant's Gas Tariff (v1.4.0): the gas bill so far (gas used + supply charge), prices and the
+    gas used. UTA prices gas (blocks, heating values), so UBA shows its figures rather than counting its own."""
+    def gas(key: str, domain: str = "sensor") -> str | None:
+        return uta_gas_entity(hass, key, domain)
+
+    cost, supply = gas("import_cost_total"), gas("supply_charge_total")
+    if not cost:
+        return None
+    parts = [(cost, "Gas used")] + ([(supply, "Supply charge")] if supply else [])
+    total = " + ".join(f"(states('{e}') | float(0))" for e, _ in parts)
+    summary = [
+        f"**{{{{ (state_attr('{cost}', 'last_reset') | as_datetime(now())) | as_local | as_timestamp "
+        "| timestamp_custom('%-d %b %Y') }} to today**",
+        "",
+        "| | |",
+        "|---|---:|",
+        *(f"| {label} | {_money(e)} |" for e, label in parts),
+        f"| **Gas bill so far** | **{{{{ '%.2f' | format({total}) }}}}** |",
+        "",
+        "Utility Tariff Assistant prices the gas by its plan's blocks over the bill's days, in MJ (the meter's m³ times "
+        "the heating value and correction factor).",
+    ]
+    today = [e for e in (gas("import_cost_today"), gas("supply_charge_today")) if e]
+    today_sum = " + ".join(f"(states('{e}') | float(0))" for e in today)
+    today_card = _markdown(f"**Today** {{{{ '%.2f' | format({today_sum}) }}}}") if today else None
+    return _view("Gas", "gas", "mdi:fire", [
+        _section("This gas bill", [
+            _markdown("\n".join(summary)), today_card,
+            _tile(gas("active_plan", "select"), "Plan"), _tile(gas("cheapest_plan"), "Cheapest plan"),
+        ]),
+        _section("Prices", [
+            _tile(gas("import_price_mj"), "Gas, an MJ"), _tile(gas("import_price_m3"), "Gas, a m³"),
+            _tile(gas("supply_charge_rate"), "Supply charge, a day"),
+        ]),
+        _section("Day by day, month by month", [
+            _chart("Gas used each day (MJ)", [gas("usage_mj")], "day", 62),
+            _chart("The gas bill each day", [gas("import_cost_lifetime"), gas("supply_charge_lifetime")], "day", 62),
+            _chart("The gas bill each month", [gas("import_cost_lifetime"), gas("supply_charge_lifetime")], "month", 730),
+        ]),
+    ])
+
+
 
 
 def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
@@ -177,6 +230,5 @@ def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     if not ids("bill_actual_today"):
         return None
     views = _resolve(hass, ids, template)["views"]
-    if water := _water_view(hass):
-        views.append(water)
+    views += [v for v in (_gas_view(hass), _water_view(hass)) if v]
     return {"title": NAME, "views": views}
