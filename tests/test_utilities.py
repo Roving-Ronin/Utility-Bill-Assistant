@@ -29,6 +29,13 @@ def _uta_with(hass: HomeAssistant, *devices: str) -> dict[str, str]:
     return out
 
 
+def _device(hass: HomeAssistant, entry: MockConfigEntry, utility: str) -> dr.DeviceEntry | None:
+    """One of the entry's devices (the entry's own: identifiers aren't unique across config entries any more)."""
+    wanted = (DOMAIN, f"{entry.entry_id}_{utility}")
+    return next((d for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+                 if wanted in d.identifiers), None)
+
+
 async def _setup(hass: HomeAssistant, **kwargs) -> MockConfigEntry:
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS, **kwargs)
     entry.add_to_hass(hass)
@@ -42,10 +49,9 @@ async def test_gas_and_water_devices(hass: HomeAssistant, hass_ws_client) -> Non
     electricity's links to UTA's Electricity Tariff."""
     uta = _uta_with(hass, "active_tariff", "active_gas_tariff", "active_water_tariff")
     entry = await _setup(hass)
-    devices = dr.async_get(hass)
     for utility, via in (("electricity", "active_tariff"), ("gas", "active_gas_tariff"),
                          ("water", "active_water_tariff")):
-        device = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")})
+        device = _device(hass, entry, utility)
         assert device is not None and device.name == f"Utility Bill Assistant - {utility.capitalize()}"
         assert device.via_device_id == uta[via]
     assert hass.states.get("sensor.uba_gas_next_payment").state == "unknown"
@@ -84,7 +90,7 @@ async def test_gas_and_water_devices(hass: HomeAssistant, hass_ws_client) -> Non
 async def test_electricity_alone(hass: HomeAssistant) -> None:
     """Without Utility Tariff Assistant: the electricity device alone, linked to nothing."""
     entry = await _setup(hass)
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_electricity")})
+    device = _device(hass, entry, "electricity")
     assert device.via_device_id is None
     assert hass.states.get("sensor.uba_water_next_payment") is None
 
