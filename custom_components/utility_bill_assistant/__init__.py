@@ -17,7 +17,7 @@ from . import invoices
 from .runtime import Runtime
 from .strategy import async_register_strategy, async_remove_resource
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.NUMBER, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type UbaConfigEntry = ConfigEntry[Runtime]

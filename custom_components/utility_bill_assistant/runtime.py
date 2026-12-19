@@ -66,6 +66,7 @@ from .const import (
 from .engine.billing import DAYS, MONTHLY, READS, BillCycle
 from .engine.savings import Day, Interval, Ledger, Payback, payback
 from .sources import uta_plan_sensors
+from .utilities import GasTracker, WaterTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -195,6 +196,9 @@ class Runtime:
         self._listeners: list[Callable[[], None]] = []
         self._unsub: CALLBACK_TYPE | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        #: Gas and water, counted here when set up (each its own store)
+        self.gas = GasTracker(hass, entry, self._changed)
+        self.water = WaterTracker(hass, entry, self._changed)
 
     # Lifecycle
     async def async_start(self) -> None:
@@ -210,6 +214,8 @@ class Runtime:
             self.started = _date(saved.get("started"))
         else:
             self._reset()
+        await self.gas.async_start()
+        await self.water.async_start()
         self._unsub = async_track_time_interval(self.hass, self._async_tick, UPDATE_INTERVAL)
         self.entry.async_create_background_task(self.hass, self.async_run(), f"{DOMAIN} count")
 
@@ -217,6 +223,8 @@ class Runtime:
         if self._unsub:
             self._unsub()
             self._unsub = None
+        await self.gas.async_stop()
+        await self.water.async_stop()
         await self._store.async_save(self._data())
 
     def _reset(self) -> None:

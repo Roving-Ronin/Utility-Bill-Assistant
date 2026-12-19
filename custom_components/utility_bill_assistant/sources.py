@@ -1,7 +1,8 @@
 """Where the sensors come from: Home Assistant's Energy dashboard and Utility Tariff Assistant.
 
-Utility Tariff Assistant is read only through its entities (found by unique ID, so renamed entities still match); no
-code of it is used here (it is GPL-3.0, this integration MIT).
+Utility Tariff Assistant is read only through its entities (found by unique ID, so renamed entities still match), its
+config entries' options (its plan entries' pinned plans, Active Tariff's settings) and, once, its gas and water stores;
+no code of it is used here (it is GPL-3.0, this integration MIT).
 """
 
 from __future__ import annotations
@@ -41,8 +42,8 @@ SINGLE_ROLES = (CONF_GRID_IN, CONF_GRID_OUT)
 # Utility Tariff Assistant's unique IDs (its CLAUDE.md lists them; renaming one there breaks users' dashboards, so
 # they stay put).
 UTA_ACTIVE = "active_tariff"
-UTA_GAS = "active_gas_tariff"  # the Gas Tariff device (UTA v1.4.0) and its entities' unique IDs
-UTA_WATER = "active_water_tariff"  # the Water Tariff device (UTA v1.5.0) and its entities' unique IDs
+UTA_GAS = "active_gas_tariff"  # the Gas Tariff device (UTA v1.4.0)
+UTA_WATER = "active_water_tariff"  # the Water Tariff device (UTA v1.5.0)
 #: Utility Tariff Assistant's device for each utility (UBA's devices link to them)
 UTA_DEVICES = {UTILITY_ELECTRICITY: UTA_ACTIVE, UTILITY_GAS: UTA_GAS, UTILITY_WATER: UTA_WATER}
 
@@ -114,6 +115,31 @@ def uta_plans(hass: HomeAssistant) -> dict[str, str]:
         for entry in hass.config_entries.async_entries(UTA_DOMAIN)
         if entry.data.get("kind") == "plan" and _fuel(entry) == "electricity"
     }
+
+
+def uta_fuel_plans(hass: HomeAssistant, fuel: str) -> dict[str, str]:
+    """Utility Tariff Assistant's gas or water plan entries: entry id → title (their pinned plan's `fuel`)."""
+    return {
+        entry.entry_id: entry.title
+        for entry in hass.config_entries.async_entries(UTA_DOMAIN)
+        if entry.data.get("kind") == "plan" and _fuel(entry) == fuel
+    }
+
+
+def uta_pinned_plan(hass: HomeAssistant, entry_id: str | None) -> dict[str, Any] | None:
+    """A Utility Tariff Assistant plan entry's plan (the copy pinned in its options), and its title."""
+    entry = hass.config_entries.async_get_entry(entry_id) if entry_id else None
+    if entry is None or entry.domain != UTA_DOMAIN or not isinstance(entry.options.get("plan"), dict):
+        return None
+    return entry.options["plan"]
+
+
+def uta_active_options(hass: HomeAssistant) -> dict[str, Any]:
+    """Utility Tariff Assistant's Active Tariff options (its gas_* and water_* settings pre-fill ours)."""
+    for entry in hass.config_entries.async_entries(UTA_DOMAIN):
+        if entry.data.get("kind") == "active":
+            return dict(entry.options)
+    return {}
 
 
 def _fuel(entry: Any) -> str:
@@ -224,16 +250,6 @@ def uta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | N
     return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_ACTIVE}_{key}")
 
 
-def uta_water_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
-    """One of the Water Tariff's entities (UTA v1.5.0) by its key (`bill_total`, `usage`, `active_plan`...)."""
-    return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_WATER}_{key}")
-
-
-def uta_gas_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
-    """One of the Gas Tariff's entities (UTA v1.4.0) by its key (`import_cost_total`, `usage_mj`, `active_plan`...)."""
-    return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_GAS}_{key}")
-
-
 def uta_device(hass: HomeAssistant, utility: str) -> tuple[str, str] | None:
     """Utility Tariff Assistant's device for a utility (Electricity, Gas or Water Tariff), when it has one."""
     identifier = (UTA_DOMAIN, UTA_DEVICES[utility])
@@ -245,30 +261,16 @@ def uta_device(hass: HomeAssistant, utility: str) -> tuple[str, str] | None:
     return None
 
 
-def uta_has(hass: HomeAssistant, utility: str) -> bool:
-    """Utility Tariff Assistant prices this utility (gas: the Gas Tariff, water: the Water Tariff)."""
-    if utility == UTILITY_GAS:
-        return uta_gas_entity(hass, "import_cost_total") is not None
-    if utility == UTILITY_WATER:
-        return uta_water_entity(hass, "bill_total") is not None
-    return True
-
-
 def utilities_found(hass: HomeAssistant) -> str:
-    """Which utilities the dashboard shows, for setup and Settings: electricity is set up here; gas and water come
-    from Utility Tariff Assistant's Gas and Water Tariffs when it has them."""
-    def where(name: str, found: str | None) -> str:
-        if found:
-            return f"{name}: from Utility Tariff Assistant's {name} Tariff"
-        return f"{name}: not set up in Utility Tariff Assistant"
+    """Which utilities can be counted here, for setup and Settings: electricity always; gas and water when Utility
+    Tariff Assistant has a plan for them (chosen in the Gas and Water steps)."""
+    def where(name: str, fuel: str) -> str:
+        count = len(uta_fuel_plans(hass, fuel))
+        if count:
+            return f"{name}: {count} plan{'s' if count > 1 else ''} in Utility Tariff Assistant (choose it in its step)"
+        return f"{name}: no plan in Utility Tariff Assistant"
 
-    return " · ".join([
-        "Electricity: set up here",
-        where("Gas", uta_gas_entity(hass, "import_cost_total")),
-        where("Water", uta_water_entity(hass, "bill_total")),
-    ])
-
-
+    return " · ".join(["Electricity: set up here", where("Gas", "gas"), where("Water", "water")])
 
 
 def forecast_points(state: Any) -> list[tuple[Any, float]]:

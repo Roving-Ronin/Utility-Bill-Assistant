@@ -4,6 +4,40 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b8 (2026-12-19)
+
+### TL;DR
+- **Gas and water are counted here**: choose your plan (one of your Utility Tariff Assistant gas or water plans) in the
+  new Gas and Water steps, and Utility Bill Assistant counts the meter, readings and bills itself, with the bill so far
+  (today, this bill, lifetime), prices and usage
+- **What Utility Tariff Assistant had counted carries over** the first time, so nothing entered there is lost
+- **Record a meter reading** (and a Meter Reading for gas and water) for meters without a sensor
+- Needs **Utility Tariff Engine** 0.2.0b1, which Home Assistant installs with this release
+
+### Added
+- **Gas and Water steps** in setup and Settings (shown when Utility Tariff Assistant has a gas or water plan): the plan
+  you're on, a meter sensor (optional), the heating value and correction factor until a bill's (gas), a Victorian
+  heating value zone (gas), bill periods (meter reads by default), what the Water bill includes and how fixed charges
+  are billed (water), then the water plan's own settings (meter size, sewer, optional charges, property-value figures).
+  Filled from Utility Tariff Assistant's gas and water settings the first time.
+- **Gas sensors**: Gas Price (MJ, m³), Supply Charge Rate, Gas Usage (MJ for the Energy dashboard, m³), Usage Cost /
+  Supply Charge / Bill for today, this bill and lifetime (`sensor.uba_gas_*`). **Water sensors**: Water Price (kL),
+  Fixed Charges Rate, Water Usage, Usage Cost / Fixed Charges / Bill for today, this bill and lifetime
+  (`sensor.uba_water_*`, the fixed charges listed on This Bill's). **Meter Reading** for each (`number.uba_gas_meter_reading`,
+  `number.uba_water_meter_reading`): what the meter should read; type the dial's figure in to record a reading, or (with
+  a meter sensor) to line the reading up.
+- **Record a meter reading** (`record_meter_reading`: utility, reading, date, correct only): the usage since the last
+  reading spread over its days.
+- **Carried over from Utility Tariff Assistant**, once: the days it counted (same meter), bills and readings entered
+  there, its bill periods.
+
+### Changed
+- **Gas and water bills are counted here**, not passed to Utility Tariff Assistant: a bill with its figures reprices its
+  days and starts the next bill period, and is checked against what its days come to on your plan. `send_to_uta` is gone
+  from Add a bill. Utility Tariff Assistant's own gas and water figures follow only its meter until it hands them over.
+- The **Gas and Water pages** show Utility Bill Assistant's own figures.
+- Gas and water devices show when they're set up here (or something was entered for them).
+
 ## v0.1.0b7 (2026-12-19)
 
 ### TL;DR

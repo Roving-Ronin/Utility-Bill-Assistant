@@ -77,3 +77,27 @@ STORAGE_VERSION = 1
 SAVE_DELAY = 30
 
 SERVICE_RECALCULATE = "recalculate"
+
+# Gas and water, counted here (Option 1 stage 3): the plan in use is one of Utility Tariff Assistant's plan entries
+# (its pinned plan read from the entry); the meter, the bill's figures and bill periods are this entry's own options.
+CONF_GAS_PLAN = "gas_plan"  # a UTA gas plan entry's id
+CONF_GAS_SENSOR = "gas_sensor"  # m³ (or MJ / kWh); none: readings by hand and bills
+CONF_GAS_HEATING_VALUE = "gas_heating_value"  # MJ/m³ until a bill's are entered
+CONF_GAS_CORRECTION = "gas_correction"
+CONF_GAS_HEATING_ZONE = "gas_heating_zone"  # an AEMO heating value zone (Victoria)
+CONF_WATER_PLAN = "water_plan"  # a UTA water plan entry's id
+CONF_WATER_SENSOR = "water_sensor"  # any volume unit; none: readings by hand and bills
+CONF_WATER_METER_MM = "water_meter_mm"
+CONF_WATER_SEWERED = "water_sewered"
+CONF_WATER_SKIP = "water_skip"  # optional charges that don't apply
+CONF_WATER_FIGURES = "water_figures"  # property-value charges: the home's own figure, by charge id
+CONF_WATER_FIXED_BILLING = "water_fixed_billing"  # daily, or quarterly in advance
+CONF_WATER_BILL_INCLUDES = "water_bill_includes"  # usage, access, sewerage (default), all
+#: Each utility's bill period schedule (`<utility>_billing_mode` / `_day` / `_every` / `_anchor`); starts entered
+#: (a bill's end, `start_bill_period`) and the next scheduled read are kept in its store
+BILLING_FIELDS = ("billing_mode", "billing_day", "billing_every", "billing_anchor")
+#: The plan library's heating values (AEMO's, CC BY with attribution), read for a Victorian heating value zone
+HEATING_VALUES_URL = (
+    "https://raw.githubusercontent.com/Roving-Ronin/Utility-Tariff-Assistant/main/plans/AU/Gas/heating_values.json"
+)
+SERVICE_RECORD_METER_READING = "record_meter_reading"

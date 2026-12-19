@@ -376,13 +376,17 @@ async def test_bill_and_payment_forms(hass: HomeAssistant) -> None:
 
 
 async def test_setup_says_which_utilities(hass: HomeAssistant) -> None:
-    """The first step names the utilities: electricity here, gas and water from Utility Tariff Assistant."""
+    """The first step names the utilities: electricity here, gas and water when Utility Tariff Assistant has a plan
+    for them (chosen in their steps)."""
     result = await _prices_form(hass)
     assert result["description_placeholders"]["utilities"] == (
-        "Electricity: set up here · Gas: not set up in Utility Tariff Assistant · "
-        "Water: not set up in Utility Tariff Assistant"
+        "Electricity: set up here · Gas: no plan in Utility Tariff Assistant · "
+        "Water: no plan in Utility Tariff Assistant"
     )
     hass.config_entries.flow.async_abort(result["flow_id"])
-    er.async_get(hass).async_get_or_create("sensor", "utility_tariff_assistant", "active_water_tariff_bill_total")
+    from tests.test_gas_water import add_uta_plans
+
+    add_uta_plans(hass)
     result = await _prices_form(hass)
-    assert "Water: from Utility Tariff Assistant's Water Tariff" in result["description_placeholders"]["utilities"]
+    assert "Water: 1 plan in Utility Tariff Assistant" in result["description_placeholders"]["utilities"]
+

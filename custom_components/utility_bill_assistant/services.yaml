@@ -79,10 +79,6 @@ add_invoice:
     next_read:
       selector:
         date:
-    send_to_uta:
-      default: true
-      selector:
-        boolean:
 remove_invoice:
   fields:
     id:
@@ -178,3 +174,26 @@ read_bill:
             - electricity
             - gas
             - water
+record_meter_reading:
+  fields:
+    utility:
+      required: true
+      selector:
+        select:
+          options:
+            - gas
+            - water
+    reading:
+      required: true
+      selector:
+        number:
+          min: 0
+          step: any
+          mode: box
+    date:
+      selector:
+        date:
+    correct_only:
+      default: false
+      selector:
+        boolean:
