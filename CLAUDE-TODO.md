@@ -40,9 +40,12 @@ in `__init__.py`, returning True for the Gas and Water devices only (`{entry_id}
 which is the entry itself). Removing one clears that utility's settings (`gas_*` / `water_*`, `gas_plan` /
 `water_plan`), which reloads the entry and stops its counting; its store (`{DOMAIN}.{entry_id}.gas` / `.water`) is
 deleted too, so choosing a plan again starts fresh rather than reloading old counts (not re-seeded from UTA: only a
-missing store seeds). Bills and payments entered for it: removed with it, after a confirmation the device page can't
-give, so say so in the README; or kept and the device comes back while any remain (`utilities_shown`)? Decide with the
-maintainer. Test: remove each device, check its entities, options and store are gone and electricity is untouched.
+missing store seeds). **Bills and payments entered for it are kept** (maintainer 2026-12-19: "Kept, user can delete
+from HA statistics if needed"): they stay in the entry's Store, but the device and its entities go and don't come back
+because of them (`utilities_shown` today shows a utility with anything entered: add a `removed` set to the Store,
+cleared when that utility's plan is chosen again, which brings its bills back with it). The removed sensors' recorded
+history stays in Home Assistant's statistics; the user deletes it there (Developer tools > Statistics) if wanted:
+say so in the README. Test: remove each device, check its entities, options and store are gone and electricity is untouched.
 
 ### First beta
 **Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
