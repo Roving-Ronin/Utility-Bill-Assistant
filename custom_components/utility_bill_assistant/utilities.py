@@ -88,6 +88,7 @@ class Tracker:
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}.{self.utility}")
         self.starts: list[str] = []  # bill periods started (a bill's end, a meter read), ISO dates
         self.next_read: str | None = None  # the next scheduled meter read a bill printed
+        self.started: str | None = None  # the day counting began (ISO): the usage sensors count from it
         self.plan: dict[str, Any] | None = None
         self.plan_title: str | None = None
         self._unsubs: list[Callable[[], None]] = []
@@ -144,6 +145,8 @@ class Tracker:
         self.starts = list(stored.get("starts") or [])
         self.next_read = stored.get("next_read")
         self._load(stored, same_meter=stored.get("sensor") == self.sensor)
+        # The day counting began: kept from before, else the earliest day carried over or counted, else today
+        self.started = (stored.get("started") if stored.get("sensor") == self.sensor else None) or self._first_day()
         await self._async_prepare()
         if self.sensor:
             self._unsubs.append(async_track_state_change_event(self.hass, [self.sensor], self._async_meter_changed))
@@ -215,7 +218,14 @@ class Tracker:
         self._store.async_delay_save(self._data, SAVE_DELAY)
 
     def _data(self) -> dict[str, Any]:
-        return self.counter.to_dict() | {"sensor": self.sensor, "starts": self.starts, "next_read": self.next_read}
+        return self.counter.to_dict() | {"sensor": self.sensor, "starts": self.starts, "next_read": self.next_read,
+                                         "started": self.started}
+
+    def _first_day(self) -> str:
+        days = [d for d in self.counter.days if self.counter.days[d]]
+        since = getattr(self.counter, "since", None)  # water's first day (fixed charges count from it)
+        first = min([*days, *([since] if since else [])], default=None)
+        return (first or dt_util.now().date()).isoformat()
 
     # ----- for the actions -----
 
