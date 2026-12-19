@@ -33,6 +33,17 @@ Open:
 `holidays` (the engine needs it; UTA caps it below 0.110 for Home Assistant's python-dateutil pin: the cap moves to the
 engine).
 
+### Deleting a gas or water device (maintainer 2026-12-19)
+**Status (2026-12-19):** to do. Home Assistant offers no Delete on UBA's devices, so the only way to drop gas or water
+is to delete the whole integration (losing the electricity count, bills and payments). Plan: `async_remove_config_entry_device`
+in `__init__.py`, returning True for the Gas and Water devices only (`{entry_id}_gas` / `_water`; never Electricity,
+which is the entry itself). Removing one clears that utility's settings (`gas_*` / `water_*`, `gas_plan` /
+`water_plan`), which reloads the entry and stops its counting; its store (`{DOMAIN}.{entry_id}.gas` / `.water`) is
+deleted too, so choosing a plan again starts fresh rather than reloading old counts (not re-seeded from UTA: only a
+missing store seeds). Bills and payments entered for it: removed with it, after a confirmation the device page can't
+give, so say so in the README; or kept and the device comes back while any remain (`utilities_shown`)? Decide with the
+maintainer. Test: remove each device, check its entities, options and store are gone and electricity is untouched.
+
 ### First beta
 **Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
 against his Sigenergy meters and Utility Tariff Assistant plans, the dashboard at phone and laptop width (both themes),
