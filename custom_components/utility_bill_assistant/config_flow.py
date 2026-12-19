@@ -37,6 +37,8 @@ from .const import (
     CONF_GAS_PLAN,
     CONF_GAS_SENSOR,
     CONF_GRID_IN,
+    GAS_CORRECTION_RANGE,
+    GAS_HEATING_VALUE_RANGE,
     CONF_INVESTMENTS,
     CONF_IMPORT_PRICE,
     CONF_SOLAR,
@@ -219,8 +221,8 @@ def gas_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
     return vol.Schema({
         **_plan_choice(hass, "gas", CONF_GAS_PLAN, values),
         _opt(CONF_GAS_SENSOR, values): SENSOR,
-        _opt(CONF_GAS_HEATING_VALUE, values): RATE,
-        _opt(CONF_GAS_CORRECTION, values): RATE,
+        _opt(CONF_GAS_HEATING_VALUE, values): HEATING_VALUE,
+        _opt(CONF_GAS_CORRECTION, values): CORRECTION,
         _opt(CONF_GAS_HEATING_ZONE, values): selector.TextSelector(),
         **_billing("gas", values),
     })
@@ -267,6 +269,13 @@ def water_home_schema(plan: dict[str, Any], values: dict[str, Any]) -> vol.Schem
         value = figures.get(charge["id"])
         fields[vol.Optional(field, description={"suggested_value": value} if value is not None else None)] = RATE
     return vol.Schema(fields) if fields else None
+
+
+HEATING_VALUE = selector.NumberSelector(selector.NumberSelectorConfig(
+    min=GAS_HEATING_VALUE_RANGE[0], max=GAS_HEATING_VALUE_RANGE[1], step="any", unit_of_measurement="MJ/m³",
+    mode=selector.NumberSelectorMode.BOX))
+CORRECTION = selector.NumberSelector(selector.NumberSelectorConfig(
+    min=GAS_CORRECTION_RANGE[0], max=GAS_CORRECTION_RANGE[1], step="any", mode=selector.NumberSelectorMode.BOX))
 
 
 class _Steps:
@@ -521,8 +530,8 @@ PAYMENT_FORM = vol.Schema(
 OPTIONAL_NUMBER = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX))
 GAS_BILL_FORM = vol.Schema(
     {
-        vol.Optional("heating_value"): OPTIONAL_NUMBER,
-        vol.Optional("correction"): OPTIONAL_NUMBER,
+        vol.Optional("heating_value"): HEATING_VALUE,
+        vol.Optional("correction"): CORRECTION,
         vol.Optional("start_read"): OPTIONAL_NUMBER,
         vol.Optional("end_read"): OPTIONAL_NUMBER,
         vol.Optional("next_read"): DATE,

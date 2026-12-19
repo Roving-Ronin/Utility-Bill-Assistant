@@ -255,3 +255,31 @@ def test_manifest_and_requirements_pin_the_same_engine() -> None:
     pinned = re.search(r"^utility-tariff-engine==(\S+)", (root / "requirements_engine.txt").read_text(), re.M).group(1)
     manifest = json.loads((root / "custom_components" / DOMAIN / "manifest.json").read_text())["requirements"]
     assert [r for r in manifest if r.startswith("utility-tariff-engine")] == [f"utility-tariff-engine=={pinned}"]
+
+
+async def test_gas_bill_figures_are_kept_to_utility_tariff_assistant_s_limits(hass: HomeAssistant) -> None:
+    """A heating value outside 30-45 MJ/m³ or a correction factor outside 0.8-1.2 is refused (a typo: 386.6 for
+    38.66), in the action, a CSV row and the forms; the limits are Utility Tariff Assistant's."""
+    import voluptuous as vol
+
+    from custom_components.utility_bill_assistant.config_flow import GAS_BILL_FORM, gas_schema
+    from custom_components.utility_bill_assistant.invoices import parse_rows
+
+    plans = add_uta_plans(hass)
+    entry = await _setup(hass, gas_plan=plans["gas"])
+    base = {"start": "2026-09-01", "end": "2026-10-31", "amount": 200, "utility": "gas"}
+    for bad in ({"heating_value": 386.6, "correction": 0.97}, {"heating_value": 38.66, "correction": 9.708},
+                {"heating_value": 29.9, "correction": 1.0}, {"heating_value": 38.0, "correction": 1.21}):
+        with pytest.raises(vol.Invalid):
+            await hass.services.async_call(DOMAIN, "add_invoice", base | bad, blocking=True, return_response=True)
+    assert entry.runtime_data.invoices == []
+    reply = await hass.services.async_call(DOMAIN, "add_invoice", base | {"heating_value": 45, "correction": 0.8},
+                                           blocking=True, return_response=True)
+    assert reply["counting"] == "counted"  # the limits themselves are allowed
+    bills, _, skipped = parse_rows("type,start,end,amount,utility,heating_value,correction\n"
+                                   "bill,2026-09-01,2026-10-31,200,gas,386.6,0.97\n")
+    assert not bills and "row 2" in skipped[0]
+    with pytest.raises(vol.Invalid):
+        GAS_BILL_FORM({"heating_value": 386.6})
+    with pytest.raises(vol.Invalid):
+        gas_schema(hass, {})({"gas_plan": "none", "gas_billing_mode": "reads", "gas_correction": 0.5})
