@@ -6,6 +6,27 @@ they're released. Newest decisions win: date each status line.
 
 ## Waiting
 
+### Option 1: UTA provides tariffs, UBA tracks usage and bills, one shared engine
+**Status (2026-12-19):** decided (maintainer 2026-12-19: "Option 1 was what I originally asked for"); the split is in
+both repos' CLAUDE.md. Not started. Stages, each its own release(s), in this order:
+1. **The engine's repo and package**: Utility Tariff Engine (repo `Roving-Ronin/Utility-Tariff-Engine`, created by the
+   maintainer 2026-12-19 with its MIT licence; PyPI `utility-tariff-engine`, published by trusted publishing from its
+   release workflow: the maintainer sets up the PyPI side). Moves from UTA's `engine/`: `model`, `validate`, `resolver`, `meter`, `demand`, `gas`,
+   `water`, `billing`, `loads`, `plan_types`, `forecast` (what pricing and price sensors need). Stays in UTA (the library's
+   own): `importers/`, `library_paths`, `postcodes`, `plan_ids`, `plan_names`, and the schema unless the engine's
+   `validate` needs it. Published so both integrations install it (`requirements` in manifest.json, pinned).
+2. **UTA uses the package** in place of its `engine/`: no change in behaviour, its tests unchanged.
+3. **UBA counts gas and water itself** (meter sensors, readings by hand, bills entered, bill periods), priced with the
+   engine on the plan in use from UTA's plan entries; the Gas and Water pages and devices from UBA's own figures.
+4. **UBA compares plans**: every UTA plan entry (electricity and gas) priced on UBA's counts, including with and without
+   solar and the battery; which is cheapest and what switching saves, this bill and the last.
+5. **UTA drops what has moved**: usage counting (except the tier, block and demand position its prices need), cost and
+   bill totals, Cheapest Plan, bill estimates, enter_gas_bill / enter_water_bill / read_water_bill, meter readings; with
+   migrations (bills and readings entered into UTA carried to UBA) and the contract list shrunk on both sides.
+Open:
+`holidays` (the engine needs it; UTA caps it below 0.110 for Home Assistant's python-dateutil pin: the cap moves to the
+engine).
+
 ### First beta
 **Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
 against his Sigenergy meters and Utility Tariff Assistant plans, the dashboard at phone and laptop width (both themes),
