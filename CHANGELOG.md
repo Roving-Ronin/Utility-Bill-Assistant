@@ -4,6 +4,41 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b7 (2026-12-19)
+
+### TL;DR
+- **Payments** (were instalments): a bill's due date, an instalment, a regular payment or a direct debit, for any
+  utility, with a reminder before each
+- **Gas and Water devices**, each with its last bill entered and next payment, linked to Utility Tariff Assistant's
+- **Gas and water bills go to Utility Tariff Assistant**: enter one once, with its figures, and it's checked against what
+  Utility Tariff Assistant prices those days at (Utility Tariff Assistant v2.0.0b6 for gas)
+- **Read a bill with AI** reads gas and water bills too
+
+### Added
+- **Payments**: `add_payment` (due, amount, kind: bill, instalment, regular, direct_debit; utility; note),
+  `payment_made`, `remove_payment`, and **Add a payment** in the options. The reminder 3 days before says which utility
+  and kind.
+- **Gas and Water devices** ("Utility Bill Assistant - Gas" / "- Water") when Utility Tariff Assistant has a Gas or
+  Water Tariff: **Last Bill Entered** (`sensor.uba_gas_last_invoice`, `sensor.uba_water_last_invoice`) and **Next
+  Payment** (`sensor.uba_gas_next_payment`, `sensor.uba_water_next_payment`), also as tiles on the Gas and Water pages.
+  Each Utility Bill Assistant device (Electricity too) shows as connected via Utility Tariff Assistant's matching device.
+- **A Utility** on bills and payments: the actions, the options forms, the CSV import (`utility` column) and Read a
+  bill with AI.
+- **Gas and water bills passed on**: a gas bill with its heating value and correction factor (reads and the next read
+  date if you like), or a water bill with its kL or reads, goes to Utility Tariff Assistant's Enter a gas / water bill,
+  which counts the bill's days again from them and starts the next bill period. The bill is then checked against what
+  Utility Tariff Assistant prices those days at, with a notification when it's 10 % or more off. The options form asks
+  for those figures after you pick gas or water; **Pass on to Utility Tariff Assistant** off keeps the bill only. A
+  bill Utility Tariff Assistant refuses isn't kept.
+- **Read a bill with AI** for gas (heating value, correction factor, reads) and water (kL, reads), so they can be
+  passed on too.
+
+### Changed
+- **Next Instalment is now Next Payment** (`sensor.uba_electricity_next_payment`): the entity is moved, keeping its
+  history, and saved instalments carry over as payments. The actions `add_instalment`, `instalment_paid` and
+  `remove_instalment` are now `add_payment`, `payment_made` and `remove_payment`; update any automations that use them.
+- The CSV import's row type `instalment` is now `payment` (with a `kind` column).
+
 ## v0.1.0b6 (2026-12-19)
 
 ### TL;DR

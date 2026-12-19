@@ -46,6 +46,7 @@ from .const import (
     NAME,
     PAYMENT_KINDS,
     UTILITY_ELECTRICITY,
+    UTILITY_GAS,
 )
 from .sources import (
     async_energy_suggestions,
@@ -328,6 +329,30 @@ PAYMENT_FORM = vol.Schema(
 )
 
 
+OPTIONAL_NUMBER = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX))
+GAS_BILL_FORM = vol.Schema(
+    {
+        vol.Optional("heating_value"): OPTIONAL_NUMBER,
+        vol.Optional("correction"): OPTIONAL_NUMBER,
+        vol.Optional("start_read"): OPTIONAL_NUMBER,
+        vol.Optional("end_read"): OPTIONAL_NUMBER,
+        vol.Optional("next_read"): DATE,
+    }
+)
+WATER_BILL_FORM = vol.Schema(
+    {
+        vol.Optional("usage_kl"): OPTIONAL_NUMBER,
+        vol.Optional("start_read"): OPTIONAL_NUMBER,
+        vol.Optional("end_read"): OPTIONAL_NUMBER,
+        vol.Optional("next_read"): DATE,
+    }
+)
+
+
+def _dates(data: dict[str, Any]) -> dict[str, Any]:
+    return {k: cv.date(v) if k == "next_read" else v for k, v in data.items()}
+
+
 def _with_utility(schema: vol.Schema, utilities: list[str]) -> vol.Schema:
     """A bill or payment form, with a Utility choice when there's gas or water too."""
     if len(utilities) < 2:
@@ -381,33 +406,60 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         return await self.async_step_prices()
 
     async def async_step_add_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
-
-        from .invoices import add_invoice  # noqa: PLC0415
-
         errors: dict[str, str] = {}
         if user_input is not None:
             data = dict(user_input)
             data["start"], data["end"] = cv.date(data["start"]), cv.date(data["end"])
-            try:
-                checked = add_invoice(self.hass, self.config_entry.runtime_data, data)
-            except ServiceValidationError:
+            if data["end"] < data["start"]:
                 errors["end"] = "end_before_start"
+            elif data.get("utility", UTILITY_ELECTRICITY) != UTILITY_ELECTRICITY:
+                self._bill = data  # its figures next, for Utility Tariff Assistant
+                return await (self.async_step_add_gas_bill() if data["utility"] == UTILITY_GAS
+                              else self.async_step_add_water_bill())
             else:
-                if checked["counted"] is None:  # gas or water: Utility Tariff Assistant counts those
-                    return self.async_abort(reason="bill_kept", description_placeholders={"utility": checked["utility"]})
-                return self.async_abort(
-                    reason="bill_added",
-                    description_placeholders={
-                        "counted": f"{checked['counted']:.2f}",
-                        "difference": f"{checked['difference']:+.2f}",
-                        "complete": "" if checked["complete"] else " Some of its days weren't counted.",
-                    },
-                )
+                return await self._save_bill(data, "add_bill", {})
         return self.async_show_form(
             step_id="add_bill",
             data_schema=self.add_suggested_values_to_schema(_with_utility(BILL_FORM, self._utilities()), user_input or {}),
             errors=errors,
+        )
+
+    async def async_step_add_gas_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A gas bill's figures, passed on to Utility Tariff Assistant's enter_gas_bill (both factors needed)."""
+        if user_input is not None:
+            return await self._save_bill(self._bill | _dates(user_input), "add_gas_bill", user_input)
+        return self.async_show_form(step_id="add_gas_bill", data_schema=GAS_BILL_FORM)
+
+    async def async_step_add_water_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A water bill's kL or reads, passed on to Utility Tariff Assistant's enter_water_bill."""
+        if user_input is not None:
+            return await self._save_bill(self._bill | _dates(user_input), "add_water_bill", user_input)
+        return self.async_show_form(step_id="add_water_bill", data_schema=WATER_BILL_FORM)
+
+    async def _save_bill(self, data: dict[str, Any], step: str, user_input: dict[str, Any]) -> ConfigFlowResult:
+        from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
+
+        from .invoices import async_add_invoice  # noqa: PLC0415
+
+        try:
+            checked = await async_add_invoice(self.hass, self.config_entry.runtime_data, data)
+        except ServiceValidationError as err:  # Utility Tariff Assistant refused the bill's figures
+            schema = {"add_gas_bill": GAS_BILL_FORM, "add_water_bill": WATER_BILL_FORM}.get(step, BILL_FORM)
+            return self.async_show_form(
+                step_id=step, data_schema=self.add_suggested_values_to_schema(schema, user_input),
+                errors={"base": "uta_refused"},
+                description_placeholders={"detail": str(err) or str(err.translation_key or "")},
+            )
+        if checked["counted"] is None:  # gas or water not passed on: kept only
+            return self.async_abort(reason="bill_kept", description_placeholders={
+                "utility": checked["utility"], "why": checked.get("uta") or ""})
+        return self.async_abort(
+            reason="bill_added" if checked["utility"] == UTILITY_ELECTRICITY else "bill_added_uta",
+            description_placeholders={
+                "counted": f"{checked['counted']:.2f}",
+                "difference": f"{checked['difference']:+.2f}",
+                "complete": "" if checked["complete"] else " Some of its days weren't counted.",
+            },
         )
 
     async def async_step_add_payment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -143,14 +143,16 @@ what's in it (water used, each fixed charge from `fixed_charges_total` `charges`
 water used and the bill each day / month; the entities it reads are marked read on both contract lists (UTA's in its
 own PR). Next for water: UBA's own estimate for the bill period (`water_billing_*`, incl. `_next_read`), last water bill,
 water bills entered through UTA's `enter_water_bill` / `read_water_bill`. Gas the same way after.
-**Payments and gas and water devices (2026-12-19, not released):** instalments became **payments** (maintainer
+**Payments and gas and water devices (2026-12-19, v0.1.0b7):** instalments became **payments** (maintainer
 2026-12-19: "instalment" is only one kind; `add_payment` / `payment_made` / `remove_payment`, kind bill / instalment /
 regular / direct_debit, the Next Payment sensor with its registry entry moved, the Store's `instalments` read as
 payments). Bills and payments carry a `utility`; Gas and Water devices (Last Bill Entered, Next Payment, tiles on the
-Gas and Water pages) when UTA prices them, linked to UTA's devices (`via_device`; on both contract lists). Gas and
-water bills aren't checked against a count yet: UTA's lifetime totals jump when a bill reprices its days, so their
-statistics over a bill's dates aren't a clean figure. **Not done (proposed 2026-12-19):** a gas or water bill entered in
-UBA passed on to UTA's `enter_gas_bill` / `enter_water_bill` (one entry instead of two); UTA has no `read_gas_bill`.
+Gas and Water pages) when UTA prices them, linked to UTA's devices (`via_device`; on both contract lists). **Gas and
+water bills passed on to UTA (2026-12-19, v0.1.0b7; maintainer: "do the not dones"):** with their figures they go
+to UTA's `enter_gas_bill` / `enter_water_bill` (one entry instead of two) and are checked against the response's `bill`
+(UTA's statistics over a bill's dates weren't usable: its lifetime totals jump when a bill reprices its days). UTA's
+`enter_gas_bill` returns the amounts from UTA v2.0.0b6. `read_bill` reads the gas and water figures, which also covers UTA
+having no `read_gas_bill`.
 - **Done** (UBA #4, and the water case 2026-12-12): gas and water plan entries share electricity's unique ID
   patterns (`data.kind: plan`; `{entry_id}_import_price` is per MJ or per kL), so `sources.uta_plans` keeps only
   `entry.options["plan"].get("fuel")` electricity (absent = electricity). UTA's own `plan_entries` is electricity only.

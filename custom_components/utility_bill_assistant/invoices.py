@@ -1,8 +1,9 @@
 """Your actual bills (invoices) checked against what was counted, bill payments, the CSV export and notifications.
 
-Bills and payments are kept per utility (`utility`: electricity, gas, water; absent = electricity). Only electricity
-bills are checked against a count (UBA's own ledger); gas and water bills are kept and shown (Utility Tariff Assistant
-counts gas and water: enter the bill there to reprice its days).
+Bills and payments are kept per utility (`utility`: electricity, gas, water; absent = electricity). Electricity bills
+are checked against UBA's own count. A gas or water bill with its figures (gas: heating value and correction factor;
+water: kL or reads) is passed on to Utility Tariff Assistant's `enter_gas_bill` / `enter_water_bill`, which counts its
+days again from them, and is checked against the `bill` amount UTA's response gives for exactly those days.
 
 After Utility Costs' invoices and instalments (kakaki/ha-utility-costs, MIT licence, Copyright (c) 2026 Krzysztof
 (kakaki)): each invoice is compared with what the meters recorded over exactly its period. Written for this
@@ -26,7 +27,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PAYMENT_KINDS, UTILITIES, UTILITY_ELECTRICITY
+from .const import DOMAIN, PAYMENT_KINDS, UTA_DOMAIN, UTILITIES, UTILITY_ELECTRICITY, UTILITY_GAS
 from .sources import uta_has
 
 if TYPE_CHECKING:
@@ -47,8 +48,21 @@ ADD_INVOICE = vol.Schema(
         vol.Optional("export_kwh"): vol.Coerce(float),
         vol.Optional("note", default=""): cv.string,
         vol.Optional("utility", default=UTILITY_ELECTRICITY): UTILITY,
+        # Gas and water: passed on to Utility Tariff Assistant (gas needs both factors; water kL or both reads)
+        vol.Optional("heating_value"): vol.Coerce(float),
+        vol.Optional("correction"): vol.Coerce(float),
+        vol.Optional("usage_kl"): vol.Coerce(float),
+        vol.Optional("start_read"): vol.Coerce(float),
+        vol.Optional("end_read"): vol.Coerce(float),
+        vol.Optional("next_read"): cv.date,
+        vol.Optional("send_to_uta", default=True): cv.boolean,
     }
 )
+#: A gas or water bill's figures, as Utility Tariff Assistant's actions take them
+UTA_FIELDS = {
+    UTILITY_GAS: ("heating_value", "correction", "start_read", "end_read", "next_read"),
+    "water": ("usage_kl", "start_read", "end_read", "next_read"),
+}
 ADD_PAYMENT = vol.Schema(
     {
         vol.Required("due"): cv.date,
@@ -77,24 +91,29 @@ def _check_utility(runtime: Runtime, utility: str) -> None:
         )
 
 
+def _compared(amount: float, counted: float) -> dict[str, Any]:
+    return {
+        "counted": round(counted, 2),
+        "difference": round(amount - counted, 2),
+        "difference_percent": round(100 * (amount - counted) / counted, 1) if counted > 0.5 else None,
+    }
+
+
 def check(runtime: Runtime, invoice: dict[str, Any]) -> dict[str, Any]:
     """An invoice beside what was counted for exactly its days: the difference, and whether every day was counted.
-    Gas and water bills aren't counted here (Utility Tariff Assistant counts them): their figures are None."""
+    A gas or water bill beside what Utility Tariff Assistant priced its days at when it was passed on (`uta_bill`),
+    else its figures are None."""
     start, end = date.fromisoformat(invoice["start"]), date.fromisoformat(invoice["end"])
     days = (end - start).days + 1
     if utility_of(invoice) != UTILITY_ELECTRICITY:
-        return dict(invoice) | {"utility": utility_of(invoice), "counted": None, "difference": None,
-                                "difference_percent": None, "days": days, "complete": None}
+        out = dict(invoice) | {"utility": utility_of(invoice), "days": days}
+        if invoice.get("uta_bill") is None:
+            return out | {"counted": None, "difference": None, "difference_percent": None, "complete": None}
+        return out | _compared(invoice["amount"], invoice["uta_bill"]) | {"complete": True}
     counted = runtime.ledger.total(start=start, end=end)
     covered = sum(1 for k in runtime.ledger.days if start.isoformat() <= k <= end.isoformat())
     out = dict(invoice) | {"utility": UTILITY_ELECTRICITY}
-    out |= {
-        "counted": round(counted.bill_actual, 2),
-        "difference": round(invoice["amount"] - counted.bill_actual, 2),
-        "difference_percent": (
-            round(100 * (invoice["amount"] - counted.bill_actual) / counted.bill_actual, 1)
-            if counted.bill_actual > 0.5 else None
-        ),
+    out |= _compared(invoice["amount"], counted.bill_actual) | {
         "counted_import_kwh": round(counted.grid_in, 2),
         "counted_export_kwh": round(counted.grid_out, 2),
         "days": days,
@@ -123,11 +142,34 @@ def csv_rows(runtime: Runtime, year: int | None) -> str:
     return buffer.getvalue()
 
 
-def add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:
-    """Add a bill (dates as `date`s), check it against the meters, notify when it's off. Returns the check."""
+async def _send_to_uta(hass: HomeAssistant, utility: str, data: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """A gas or water bill to Utility Tariff Assistant's enter_gas_bill / enter_water_bill, which counts its days again
+    from the bill's figures and starts the next bill period after it. Returns its response (None when it wasn't sent)
+    and why not. A bill UTA refuses (a heating value out of range...) raises, so nothing is kept."""
+    action = f"enter_{utility}_bill"
+    if not data.get("send_to_uta", True):
+        return None, "not sent (send_to_uta off)"
+    if utility == UTILITY_GAS and (data.get("heating_value") is None or data.get("correction") is None):
+        return None, "not sent: Utility Tariff Assistant needs the bill's heating value and correction factor"
+    if utility != UTILITY_GAS and data.get("usage_kl") is None and None in (data.get("start_read"), data.get("end_read")):
+        return None, "not sent: Utility Tariff Assistant needs the bill's kL, or its start and end reads"
+    if not hass.services.has_service(UTA_DOMAIN, action):
+        return None, f"not sent: Utility Tariff Assistant has no {action} action"
+    call = {"start": data["start"], "end": data["end"]} | {
+        k: data[k] for k in UTA_FIELDS[utility] if data.get(k) is not None
+    }
+    reply = await hass.services.async_call(UTA_DOMAIN, action, call, blocking=True, return_response=True)
+    return dict(reply or {}), "sent"
+
+
+async def async_add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+    """Add a bill (dates as `date`s), check it (electricity against the meters, gas and water against what Utility
+    Tariff Assistant prices their days at, once passed on), notify when it's off. Returns the check."""
     if data["end"] < data["start"]:
         raise ServiceValidationError("The bill's end is before its start")
-    _check_utility(runtime, data.get("utility") or UTILITY_ELECTRICITY)
+    utility = data.get("utility") or UTILITY_ELECTRICITY
+    _check_utility(runtime, utility)
+    reply, sent = (None, "") if utility == UTILITY_ELECTRICITY else await _send_to_uta(hass, utility, data)
     invoice = {
         "id": uuid.uuid4().hex[:8],
         "start": data["start"].isoformat(),
@@ -138,8 +180,12 @@ def add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[str, Any]) -> 
         "note": data.get("note") or "",
         "utility": data.get("utility") or UTILITY_ELECTRICITY,
     }
-    if invoice["utility"] != UTILITY_ELECTRICITY:  # kWh are electricity's
+    if utility != UTILITY_ELECTRICITY:  # kWh are electricity's
         invoice["import_kwh"] = invoice["export_kwh"] = None
+        invoice |= {k: (v.isoformat() if isinstance(v, date) else v)
+                    for k in UTA_FIELDS[utility] if (v := data.get(k)) is not None}
+        invoice["uta"] = sent
+        invoice["uta_bill"] = (reply or {}).get("bill")
     runtime.invoices.append(invoice)
     runtime.saved()
     checked = check(runtime, invoice)
@@ -209,13 +255,26 @@ BILL_INSTRUCTIONS = (
     "included), the kWh bought from the grid and the kWh of solar exported. Use the period's dates, not the issue or "
     "due date. Leave out anything the bill doesn't show; never guess a figure."
 )
-#: Gas and water bills: the period and the total only (Utility Tariff Assistant reads their usage)
+#: Gas and water bills: the period, the total and what Utility Tariff Assistant needs to count the bill's days
 OTHER_INSTRUCTIONS = (
-    "This is an Australian {utility} bill. Read the billing period and the total charges for the period (GST included "
-    "where the bill charges it). Use the period's dates, not the issue or due date. Leave out anything the bill "
-    "doesn't show; never guess a figure."
+    "This is an Australian {utility} bill. Read the billing period, the total charges for the period (GST included "
+    "where the bill charges it), {figures}. Use the period's dates, not the issue or due date. Leave out anything the "
+    "bill doesn't show; never guess a figure."
 )
+OTHER_FIGURES = {
+    UTILITY_GAS: "the heating value (MJ/m³) and pressure correction factor, the meter's start and end reads (m³) and "
+                 "the next scheduled meter read date",
+    "water": "the water used (kL), the meter's start and end reads (kL) and the next scheduled meter read date",
+}
 OTHER_KEYS = ("start", "end", "amount", "retailer", "estimated_read")
+READS = {
+    "heating_value": {"description": "Heating value (MJ/m³), about 38", "selector": {"number": {"mode": "box", "step": 0.0001}}},
+    "correction": {"description": "Pressure correction factor, about 1", "selector": {"number": {"mode": "box", "step": 0.0001}}},
+    "usage_kl": {"description": "Water used in the period (kL)", "selector": {"number": {"mode": "box", "step": 0.001}}},
+    "start_read": {"description": "The meter's reading at the period's start", "selector": {"number": {"mode": "box", "step": 0.001}}},
+    "end_read": {"description": "The meter's reading at the period's end", "selector": {"number": {"mode": "box", "step": 0.001}}},
+    "next_read": {"description": "The next scheduled meter read date", "selector": {"date": {}}},
+}
 
 
 async def read_bill(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
@@ -223,10 +282,13 @@ async def read_bill(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]
     AI's reading of the bill: check them (they're returned, and the bill can be removed)."""
     utility = data.get("utility") or UTILITY_ELECTRICITY
     electricity = utility == UTILITY_ELECTRICITY
+    figures = () if electricity else UTA_FIELDS[utility]
     call: dict[str, Any] = {
         "task_name": f"Read a{'n' if electricity else ''} {utility} bill",
-        "instructions": BILL_INSTRUCTIONS if electricity else OTHER_INSTRUCTIONS.format(utility=utility),
-        "structure": BILL_STRUCTURE if electricity else {k: BILL_STRUCTURE[k] for k in OTHER_KEYS},
+        "instructions": BILL_INSTRUCTIONS if electricity else OTHER_INSTRUCTIONS.format(
+            utility=utility, figures=OTHER_FIGURES[utility]),
+        "structure": BILL_STRUCTURE if electricity else (
+            {k: BILL_STRUCTURE[k] for k in OTHER_KEYS} | {k: READS[k] for k in figures}),
         "attachments": [data["bill"]],
     }
     if data.get("entity_id"):
@@ -237,14 +299,15 @@ async def read_bill(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]
     read = dict((reply or {}).get("data") or {})
     out: dict[str, Any] = {"read": read}
     try:
-        bill = ADD_INVOICE({k: v for k, v in read.items() if k in ("start", "end", "amount", "import_kwh", "export_kwh")
+        bill = ADD_INVOICE({k: v for k, v in read.items()
+                            if k in ("start", "end", "amount", "import_kwh", "export_kwh", *figures)
                             and v not in (None, "")} | {"note": f"read by AI{' (estimated read)' if read.get('estimated_read') else ''}",
                                                      "utility": utility})
     except vol.Invalid as err:
         out["error"] = f"The bill couldn't be read fully: {err}"
         return out
     if data.get("add"):
-        out["added"] = add_invoice(hass, _runtime(hass), bill)
+        out["added"] = await async_add_invoice(hass, _runtime(hass), bill)
     return out
 
 
@@ -259,11 +322,13 @@ def _notify_difference(hass: HomeAssistant, checked: dict[str, Any]) -> None:
     pct = checked["difference_percent"]
     if not checked["complete"] or pct is None or abs(pct) < DIFFERENCE_NOTIFY * 100:
         return
+    counted_by = ("the meters recorded" if utility_of(checked) == UTILITY_ELECTRICITY
+                  else "Utility Tariff Assistant priced")
     persistent_notification.async_create(
         hass,
-        f"The bill for {checked['start']} to {checked['end']} is {checked['amount']:.2f}, but the meters recorded "
-        f"{checked['counted']:.2f} for those days ({pct:+.1f} %). Check the readings on the bill (an estimated read?) "
-        "and the prices it charged.",
+        f"The {utility_of(checked)} bill for {checked['start']} to {checked['end']} is {checked['amount']:.2f}, but "
+        f"{counted_by} {checked['counted']:.2f} for those days ({pct:+.1f} %). Check the readings on the bill (an "
+        "estimated read?) and the prices it charged.",
         title="Utility Bill Assistant: a bill doesn't match the meters",
         notification_id=f"{DOMAIN}_invoice_{checked['id']}",
     )
@@ -273,7 +338,7 @@ def async_register(hass: HomeAssistant) -> None:
     """The bill and payment actions, and the CSV export."""
 
     async def add_invoice_action(call: ServiceCall) -> ServiceResponse:
-        return add_invoice(hass, _runtime(hass), dict(call.data))
+        return await async_add_invoice(hass, _runtime(hass), dict(call.data))
 
     async def remove_invoice(call: ServiceCall) -> None:
         runtime = _runtime(hass)
@@ -298,7 +363,7 @@ def async_register(hass: HomeAssistant) -> None:
         except OSError as err:
             raise ServiceValidationError(f"Couldn't read {path}: {err}") from err
         bills, payments, skipped = parse_rows(text)
-        checked = [add_invoice(hass, runtime, b) for b in bills]
+        checked = [await async_add_invoice(hass, runtime, b) for b in bills]
         added = [add_payment(runtime, i) for i in payments]
         return {"bills": checked, "payments": added, "skipped": skipped}
 
