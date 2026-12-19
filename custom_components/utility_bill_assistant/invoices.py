@@ -30,6 +30,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
+    GAS_CORRECTION_RANGE,
+    GAS_HEATING_VALUE_RANGE,
     PAYMENT_KINDS,
     SERVICE_RECORD_METER_READING,
     UTILITIES,
@@ -57,8 +59,8 @@ ADD_INVOICE = vol.Schema(
         vol.Optional("note", default=""): cv.string,
         vol.Optional("utility", default=UTILITY_ELECTRICITY): UTILITY,
         # Gas and water: counted here (gas needs both factors; water kL or both reads)
-        vol.Optional("heating_value"): vol.Coerce(float),
-        vol.Optional("correction"): vol.Coerce(float),
+        vol.Optional("heating_value"): vol.All(vol.Coerce(float), vol.Range(*GAS_HEATING_VALUE_RANGE)),
+        vol.Optional("correction"): vol.All(vol.Coerce(float), vol.Range(*GAS_CORRECTION_RANGE)),
         vol.Optional("usage_kl"): vol.Coerce(float),
         vol.Optional("start_read"): vol.Coerce(float),
         vol.Optional("end_read"): vol.Coerce(float),
@@ -298,8 +300,10 @@ OTHER_FIGURES = {
 }
 OTHER_KEYS = ("start", "end", "amount", "retailer", "estimated_read")
 READS = {
-    "heating_value": {"description": "Heating value (MJ/m³), about 38", "selector": {"number": {"mode": "box", "step": "any"}}},
-    "correction": {"description": "Pressure correction factor, about 1", "selector": {"number": {"mode": "box", "step": "any"}}},
+    "heating_value": {"description": "Heating value (MJ/m³), about 38", "selector": {"number": {
+        "mode": "box", "step": "any", "min": GAS_HEATING_VALUE_RANGE[0], "max": GAS_HEATING_VALUE_RANGE[1]}}},
+    "correction": {"description": "Pressure correction factor, about 1", "selector": {"number": {
+        "mode": "box", "step": "any", "min": GAS_CORRECTION_RANGE[0], "max": GAS_CORRECTION_RANGE[1]}}},
     "usage_kl": {"description": "Water used in the period (kL)", "selector": {"number": {"mode": "box", "step": 0.001}}},
     "start_read": {"description": "The meter's reading at the period's start", "selector": {"number": {"mode": "box", "step": 0.001}}},
     "end_read": {"description": "The meter's reading at the period's end", "selector": {"number": {"mode": "box", "step": 0.001}}},

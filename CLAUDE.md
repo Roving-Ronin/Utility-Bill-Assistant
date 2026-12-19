@@ -188,6 +188,10 @@ Tests never touch the network.
   match. **Utility Tariff Assistant must pin the same version** (maintainer 2026-12-19: UTA on 0.1.0b1 and UBA on
   0.2.0b1 broke v0.1.0b8's start, Home Assistant loading one copy of the package for both): bump the engine in both
   repos together, and release them together.
+- **A gas bill's figures** are kept to Utility Tariff Assistant's limits (maintainer 2026-12-19: "should stop typos but
+  allow some leeway"): heating value 30-45 MJ/m³, correction factor 0.8-1.2 (`const.GAS_HEATING_VALUE_RANGE` /
+  `GAS_CORRECTION_RANGE`), everywhere one comes in (the action, forms, settings, CSV, the AI's structure). To move into
+  the engine (one definition for both) with its next release.
 - Gas and water usage sensors carry `counter_start_date` (`Tracker.started`, in the store): the first day carried over
   or counted, else the setup day; a new meter sensor starts it again.
 
