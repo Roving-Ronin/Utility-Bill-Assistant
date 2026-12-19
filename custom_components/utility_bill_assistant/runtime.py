@@ -188,9 +188,9 @@ class Runtime:
         #: The day counting started
         self.started: date | None = None
         self.backfilling = False
-        #: Bills entered by hand and instalments (kept through a recount)
+        #: Bills entered by hand and bill payments, each with its utility (kept through a recount)
         self.invoices: list[dict[str, Any]] = []
-        self.instalments: list[dict[str, Any]] = []
+        self.payments: list[dict[str, Any]] = []
         self._lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self._unsub: CALLBACK_TYPE | None = None
@@ -200,7 +200,8 @@ class Runtime:
     async def async_start(self) -> None:
         saved = await self._store.async_load() or {}
         self.invoices = list(saved.get("invoices", []))
-        self.instalments = list(saved.get("instalments", []))
+        # "instalments" before v0.1.0b7 (payments of every kind now)
+        self.payments = list(saved.get("payments", saved.get("instalments", [])))
         if saved.get("signature") == self.settings.signature():
             self.ledger = Ledger.from_dict(saved.get("ledger", {}))
             self.pointer = dt_util.parse_datetime(saved["pointer"]) if saved.get("pointer") else None
@@ -396,7 +397,7 @@ class Runtime:
             "supply_days": sorted(self.supply_days),
             "started": self.started.isoformat() if self.started else None,
             "invoices": self.invoices,
-            "instalments": self.instalments,
+            "payments": self.payments,
         }
 
     @callback

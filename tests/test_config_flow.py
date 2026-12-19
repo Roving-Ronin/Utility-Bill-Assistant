@@ -343,7 +343,7 @@ async def test_huawei_emma_pv_yield_wins(hass: HomeAssistant) -> None:
     assert schema["solar_includes_battery"].default() is False
 
 
-async def test_bill_and_instalment_forms(hass: HomeAssistant) -> None:
+async def test_bill_and_payment_forms(hass: HomeAssistant) -> None:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options={"grid_in": ["sensor.g"], "import_price": "sensor.p"})
@@ -362,10 +362,16 @@ async def test_bill_and_instalment_forms(hass: HomeAssistant) -> None:
     assert done["type"] is FlowResultType.ABORT and done["reason"] == "bill_added"
     assert entry.runtime_data.invoices[0]["amount"] == 10
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_instalment"})
-    done = await hass.config_entries.options.async_configure(result["flow_id"], {"due": "2027-01-05", "amount": 90})
-    assert done["reason"] == "instalment_added"
-    assert entry.runtime_data.instalments[0]["due"] == "2027-01-05"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_payment"})
+    assert "utility" not in {str(k) for k in result["data_schema"].schema}  # electricity alone: no Utility choice
+    done = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"due": "2027-01-05", "amount": 90, "kind": "direct_debit"}
+    )
+    assert done["reason"] == "payment_added"
+    assert entry.runtime_data.payments[0] | {"id": ""} == {
+        "id": "", "due": "2027-01-05", "amount": 90.0, "kind": "direct_debit", "utility": "electricity", "note": "",
+        "paid": False,
+    }
     await hass.async_block_till_done(wait_background_tasks=True)
 
 

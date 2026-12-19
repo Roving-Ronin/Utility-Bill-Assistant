@@ -171,29 +171,32 @@
         "menu_options": {
           "settings": "Settings (prices, sensors, plans, installations)",
           "add_bill": "Add a bill from your retailer",
-          "add_instalment": "Add an instalment",
+          "add_payment": "Add a payment (a due date, an instalment, a regular payment)",
           "add_investment": "Add an investment (an EV, a heat pump)",
           "remove_investment": "Remove an investment"
         }
       },
       "add_bill": {
         "title": "Add a bill",
-        "description": "The bill's dates and total (GST included; negative for a credit). It's checked against what your meters recorded for exactly those days.",
+        "description": "The bill's dates and total (GST included; negative for a credit). An electricity bill is checked against what your meters recorded for exactly those days; a gas or water bill is kept beside Utility Tariff Assistant's figures. The kWh are electricity's.",
         "data": {
           "start": "From",
           "end": "To",
           "amount": "Amount",
           "import_kwh": "kWh bought (optional)",
           "export_kwh": "kWh exported (optional)",
-          "note": "Note"
+          "note": "Note",
+          "utility": "Utility"
         }
       },
-      "add_instalment": {
-        "title": "Add an instalment",
-        "description": "A payment due on a day: a payment plan, bill smoothing, a quarterly bill.",
+      "add_payment": {
+        "title": "Add a payment",
+        "description": "A payment due on a day: a bill's due date, an instalment (part of a bill), a regular payment ahead of the bill (bill smoothing) or a direct debit. A notification comes a few days before it's due.",
         "data": {
           "due": "Due",
           "amount": "Amount",
+          "kind": "Kind",
+          "utility": "Utility",
           "note": "Note"
         }
       },
@@ -221,7 +224,8 @@
     },
     "abort": {
       "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}",
-      "instalment_added": "Instalment added.",
+      "bill_kept": "Bill added to {utility}. Utility Tariff Assistant counts {utility}: to reprice the bill's days from its readings, enter it there too.",
+      "payment_added": "Payment added.",
       "no_investments": "There are no investments to remove."
     }
   },
@@ -232,7 +236,7 @@
     },
     "add_invoice": {
       "name": "Add a bill",
-      "description": "Adds a bill from your retailer, checked against what the meters recorded for exactly its days. Returns the comparison.",
+      "description": "Adds a bill from your retailer. An electricity bill is checked against what the meters recorded for exactly its days; a gas or water bill is kept (Utility Tariff Assistant counts those: enter its usage there). Returns the comparison.",
       "fields": {
         "start": {
           "name": "From",
@@ -248,15 +252,19 @@
         },
         "import_kwh": {
           "name": "kWh bought",
-          "description": "The usage on the bill, to compare with the meters."
+          "description": "The usage on the bill, to compare with the meters (electricity only)."
         },
         "export_kwh": {
           "name": "kWh exported",
-          "description": "The feed-in on the bill."
+          "description": "The feed-in on the bill (electricity only)."
         },
         "note": {
           "name": "Note",
           "description": "Anything to remember, e.g. an estimated read."
+        },
+        "utility": {
+          "name": "Utility",
+          "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
         }
       }
     },
@@ -270,9 +278,9 @@
         }
       }
     },
-    "add_instalment": {
-      "name": "Add an instalment",
-      "description": "Adds a payment due on a day (a payment plan, smoothing, a quarterly bill).",
+    "add_payment": {
+      "name": "Add a payment",
+      "description": "Adds a payment due on a day: a bill's due date, an instalment, a regular payment (bill smoothing) or a direct debit. Its utility's Next Payment sensor shows the next one, and a notification comes a few days before it's due.",
       "fields": {
         "due": {
           "name": "Due",
@@ -282,29 +290,37 @@
           "name": "Amount",
           "description": "How much."
         },
+        "kind": {
+          "name": "Kind",
+          "description": "bill (a bill's due date, the default), instalment (part of a bill), regular (a regular payment ahead of the bill, bill smoothing) or direct_debit."
+        },
+        "utility": {
+          "name": "Utility",
+          "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
+        },
         "note": {
           "name": "Note",
           "description": "Anything to remember."
         }
       }
     },
-    "remove_instalment": {
-      "name": "Remove an instalment",
-      "description": "Removes an instalment.",
+    "remove_payment": {
+      "name": "Remove a payment",
+      "description": "Removes a payment.",
       "fields": {
         "id": {
           "name": "Id",
-          "description": "The instalment's id (in Next Instalment's unpaid)."
+          "description": "The payment's id (in Next Payment's unpaid)."
         }
       }
     },
-    "instalment_paid": {
-      "name": "Instalment paid",
-      "description": "Marks an instalment paid.",
+    "payment_made": {
+      "name": "Payment made",
+      "description": "Marks a payment paid.",
       "fields": {
         "id": {
           "name": "Id",
-          "description": "The instalment's id."
+          "description": "The payment's id (in Next Payment's unpaid)."
         }
       }
     },
@@ -320,7 +336,7 @@
     },
     "import_csv": {
       "name": "Import from CSV",
-      "description": "Adds bills and instalments from a CSV file in the config folder. Columns: type (bill or instalment), start, end, amount, import_kwh, export_kwh, note, due. Returns what was added and any rows left out.",
+      "description": "Adds bills and payments from a CSV file in the config folder. Columns: type (bill or payment), start, end, amount, import_kwh, export_kwh, due, kind, utility, note. Returns what was added and any rows left out.",
       "fields": {
         "file": {
           "name": "File",
@@ -330,7 +346,7 @@
     },
     "read_bill": {
       "name": "Read a bill with AI",
-      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns the period, total and kWh it found. With Add ticked, the bill is added and checked against your meters. Check what it read: an AI can misread.",
+      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns the period and total it found, and for electricity the kWh. With Add ticked, the bill is added (electricity's checked against your meters). Check what it read: an AI can misread.",
       "fields": {
         "bill": {
           "name": "Bill",
@@ -343,7 +359,28 @@
         "add": {
           "name": "Add it",
           "description": "Add the bill once it's read."
+        },
+        "utility": {
+          "name": "Utility",
+          "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
         }
+      }
+    }
+  },
+  "selector": {
+    "utility": {
+      "options": {
+        "electricity": "Electricity",
+        "gas": "Gas",
+        "water": "Water"
+      }
+    },
+    "payment_kind": {
+      "options": {
+        "bill": "A bill's due date",
+        "instalment": "An instalment (part of a bill)",
+        "regular": "A regular payment (bill smoothing)",
+        "direct_debit": "A direct debit"
       }
     }
   }

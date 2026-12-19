@@ -10,6 +10,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -22,11 +23,12 @@ from .const import (
     DEFAULT_WINDOW_HOURS,
     DOMAIN,
     NAME,
+    UTILITIES,
     UTILITY_ELECTRICITY,
 )
 from .engine.windows import cheapest, now_window
-from .invoices import check, next_instalment
-from .sources import uta_entity, forecast_points
+from .invoices import check, next_payment, unpaid, utility_of
+from .sources import forecast_points, uta_device, uta_entity, uta_has
 from .engine.savings import Day
 from .runtime import Runtime
 
@@ -61,28 +63,65 @@ async def async_setup_entry(
     entities += [PaybackSensor(runtime, which) for which in PAYBACKS]
     entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
     best = BestTimeSensor(runtime)
-    entities += [best, SaveMoneySensor(runtime, best), LastInvoiceSensor(runtime), NextInstalmentSensor(runtime)]
+    entities += [best, SaveMoneySensor(runtime, best)]
+    _move_next_instalment(hass, entry)
+    for utility in utilities_shown(hass, runtime):
+        entities += [LastInvoiceSensor(runtime, utility), NextPaymentSensor(runtime, utility)]
     entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
+    _remove_unshown(hass, entry, {e.unique_id for e in entities})
     async_add_entities(entities)
 
 
+def utilities_shown(hass: HomeAssistant, runtime: Runtime) -> list[str]:
+    """Electricity, and gas and water when Utility Tariff Assistant prices them or a bill or payment was entered for
+    them: each is a device with its last bill entered and next payment."""
+    entered = {utility_of(i) for i in [*runtime.invoices, *runtime.payments]}
+    return [u for u in UTILITIES if u == UTILITY_ELECTRICITY or u in entered or uta_has(hass, u)]
+
+
+def _move_next_instalment(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Next Instalment became Next Payment (v0.1.0b7): move its registry entry, keeping a renamed entity ID."""
+    registry = er.async_get(hass)
+    old = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{UTILITY_ELECTRICITY}_next_instalment")
+    if not old:
+        return
+    changes: dict[str, Any] = {"new_unique_id": f"{entry.entry_id}_{UTILITY_ELECTRICITY}_next_payment"}
+    if old == f"sensor.uba_{UTILITY_ELECTRICITY}_next_instalment":
+        changes["new_entity_id"] = f"sensor.uba_{UTILITY_ELECTRICITY}_next_payment"
+    registry.async_update_entity(old, **changes)
+
+
+def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | None]) -> None:
+    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good)."""
+    registry = er.async_get(hass)
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if item.domain == "sensor" and item.unique_id not in made and any(
+            item.unique_id.startswith(f"{entry.entry_id}_{u}_") for u in UTILITIES if u != UTILITY_ELECTRICITY
+        ):
+            registry.async_remove(item.entity_id)
+
+
 class UbaSensor(SensorEntity):
-    """An electricity figure, updated whenever the count moves on."""
+    """A utility's figure (electricity unless said), updated whenever the count moves on. Each utility is a device,
+    linked to Utility Tariff Assistant's device for it (its Electricity, Gas or Water Tariff) when there is one."""
 
     _attr_should_poll = False
     _attr_has_entity_name = False
 
-    def __init__(self, runtime: Runtime, key: str) -> None:
+    def __init__(self, runtime: Runtime, key: str, utility: str = UTILITY_ELECTRICITY) -> None:
         self.runtime = runtime
+        self.utility = utility
         entry = runtime.entry
-        self._attr_unique_id = f"{entry.entry_id}_{UTILITY_ELECTRICITY}_{key}"
-        self.entity_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{key}"
+        self._attr_unique_id = f"{entry.entry_id}_{utility}_{key}"
+        self.entity_id = f"sensor.uba_{utility}_{key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{UTILITY_ELECTRICITY}")},
-            name=f"{NAME} - Electricity",
+            identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")},
+            name=f"{NAME} - {utility.capitalize()}",
             manufacturer="Roving-Ronin",
             entry_type=DeviceEntryType.SERVICE,
         )
+        if via := uta_device(runtime.hass, utility):
+            self._attr_device_info["via_device"] = via
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.runtime.async_add_listener(self.async_write_ha_state))
@@ -180,9 +219,9 @@ class _Money(UbaSensor):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_suggested_display_precision = 2
 
-    def __init__(self, runtime: Runtime, key: str, name: str, icon: str) -> None:
-        super().__init__(runtime, key)
-        self._attr_name = f"Electricity {name}"
+    def __init__(self, runtime: Runtime, key: str, name: str, icon: str, utility: str = UTILITY_ELECTRICITY) -> None:
+        super().__init__(runtime, key, utility)
+        self._attr_name = f"{utility.capitalize()} {name}"
         self._attr_icon = icon
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
 
@@ -379,13 +418,15 @@ class SaveMoneySensor(UbaSensor):
 
 
 class LastInvoiceSensor(_Money):
-    """The latest bill entered (the add_invoice action), beside what the meters recorded for its days."""
+    """A utility's latest bill entered (the add_invoice action); electricity's beside what the meters recorded for its
+    days."""
 
-    def __init__(self, runtime: Runtime) -> None:
-        super().__init__(runtime, "last_invoice", "Last Bill Entered", "mdi:file-document-check")
+    def __init__(self, runtime: Runtime, utility: str = UTILITY_ELECTRICITY) -> None:
+        super().__init__(runtime, "last_invoice", "Last Bill Entered", "mdi:file-document-check", utility)
 
     def _checked(self) -> list[dict[str, Any]]:
-        ordered = sorted(self.runtime.invoices, key=lambda i: i["end"], reverse=True)
+        mine = (i for i in self.runtime.invoices if utility_of(i) == self.utility)
+        ordered = sorted(mine, key=lambda i: i["end"], reverse=True)
         return [check(self.runtime, i) for i in ordered]
 
     @property
@@ -401,26 +442,26 @@ class LastInvoiceSensor(_Money):
         return attrs
 
 
-class NextInstalmentSensor(UbaSensor):
-    """The next unpaid instalment (the add_instalment action)."""
+class NextPaymentSensor(UbaSensor):
+    """A utility's next unpaid payment (the add_payment action): its due date, with the amount and kind."""
 
     _attr_device_class = SensorDeviceClass.DATE
     _attr_icon = "mdi:calendar-cash"
 
-    def __init__(self, runtime: Runtime) -> None:
-        super().__init__(runtime, "next_instalment")
-        self._attr_name = "Electricity Next Instalment"
+    def __init__(self, runtime: Runtime, utility: str = UTILITY_ELECTRICITY) -> None:
+        super().__init__(runtime, "next_payment", utility)
+        self._attr_name = f"{utility.capitalize()} Next Payment"
 
     @property
     def native_value(self) -> date | None:
-        item = next_instalment(self.runtime)
+        item = next_payment(self.runtime, self.utility)
         return date.fromisoformat(item["due"]) if item else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        item = next_instalment(self.runtime)
-        upcoming = sorted((i for i in self.runtime.instalments if not i.get("paid")), key=lambda i: i["due"])
-        return {**({k: v for k, v in item.items() if k != "reminded"} if item else {}), "unpaid": upcoming[:12]}
+        item = next_payment(self.runtime, self.utility)
+        return {**({k: v for k, v in item.items() if k != "reminded"} if item else {}),
+                "unpaid": unpaid(self.runtime, self.utility)[:12]}
 
 
 class InvestmentSensor(UbaSensor):

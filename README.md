@@ -106,13 +106,15 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   always-on use, cheap export you buy back dearer, the best time today, each with what it's worth.
 - **Your bills**: enter each bill in the integration's options (**Configure** > **Add a bill from your retailer**),
   with the **Add a bill** action (`utility_bill_assistant.add_invoice`), or many at once from a spreadsheet saved as
-  CSV in your config folder (**Import from CSV**, `import_csv`: columns `type` (bill or instalment), `start`,
-  `end`, `amount`, `import_kwh`, `export_kwh`, `note`, `due`). Or let an AI read it: upload a photo or PDF of the
+  CSV in your config folder (**Import from CSV**, `import_csv`: columns `type` (bill or payment), `start`,
+  `end`, `amount`, `import_kwh`, `export_kwh`, `due`, `kind`, `utility`, `note`). Or let an AI read it: upload a photo or PDF of the
   bill in **Media**, then run **Read a bill with AI** (`read_bill`) with any AI Task entity (OpenAI, Google,
   Ollama...): it returns the period, total and kWh it read, and adds the bill if you tick **Add it**. Check what it
-  read: an AI can misread a bill. It's checked against what the meters recorded for exactly its days, and a bill 10 % or
-  more off raises a notification. **Instalments** (`add_instalment`, `instalment_paid`): the next one is a sensor,
-  with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
+  read: an AI can misread a bill. An electricity bill is checked against what the meters recorded for exactly its days, and a bill 10 %
+  or more off raises a notification. Gas and water bills (pick the **Utility**) are kept on their own device beside
+  Utility Tariff Assistant's figures, which count them. **Payments** (`add_payment`, `payment_made`): a bill's due
+  date, an instalment, a regular payment (bill smoothing) or a direct debit, for any utility; the next one is a
+  sensor, with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
   your config folder.
 
 ## The sensors
@@ -133,11 +135,16 @@ Month**, **This Year** and **Lifetime** (since counting began):
 | Electricity Bill Estimate, Year Forecast | `sensor.uba_electricity_bill_estimate`, `_year_forecast` |
 | Electricity Average Cost per kWh | `sensor.uba_electricity_average_rate` |
 | Electricity Best Time, Ways to Save | `sensor.uba_electricity_best_time`, `_save_money` |
-| Electricity Last Bill Entered, Next Instalment | `sensor.uba_electricity_last_invoice`, `_next_instalment` |
+| Electricity Last Bill Entered, Next Payment | `sensor.uba_electricity_last_invoice`, `_next_payment` |
 
 The Bill sensors' attributes give the kWh behind them (home, grid, solar, battery), the energy cost and supply
 charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
 (`meter_mismatch_kwh`).
+
+With Utility Tariff Assistant's Gas or Water Tariff, **Utility Bill Assistant - Gas** and **- Water** devices carry
+**Gas / Water Last Bill Entered** (`sensor.uba_gas_last_invoice`, `sensor.uba_water_last_invoice`) and **Next
+Payment** (`sensor.uba_gas_next_payment`, `sensor.uba_water_next_payment`). Each device is linked to Utility Tariff
+Assistant's device for that utility.
 
 ## Other investments: an EV, a heat pump
 
