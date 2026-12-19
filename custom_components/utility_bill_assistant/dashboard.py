@@ -122,6 +122,7 @@ def _gas_view(hass: HomeAssistant) -> dict[str, Any] | None:
         _section("This gas bill", [
             _markdown("\n".join(summary)), today_card,
             _tile(gas("active_plan", "select"), "Plan"), _tile(gas("cheapest_plan"), "Cheapest plan"),
+            _tile(gas("meter_reading", "number"), "Meter Reading"),  # UTA v2.0.0b5
         ]),
         _section("Prices", [
             _tile(gas("import_price_mj"), "Gas, an MJ"), _tile(gas("import_price_m3"), "Gas, a m³"),
@@ -177,6 +178,7 @@ def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
     return _view("Water", "water", "mdi:water", [
         _section("This water bill", [
             _tile(bill, "So far"), _tile(water("bill_today"), "Today"), _tile(water("active_plan", "select"), "Plan"),
+            _tile(water("meter_reading", "number"), "Meter Reading"),  # UTA v2.0.0b5
             _markdown("\n".join(summary)),
         ]),
         _section("Prices", [

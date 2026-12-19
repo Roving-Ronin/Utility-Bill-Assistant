@@ -39,7 +39,8 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
     `{entry_id}_bill_estimate_last_bill`.
   - **Gas** (UTA v1.4.0). **Read** by UBA's Gas view and setup's Utilities line: `active_gas_tariff_import_cost_today`
     / `_total` / `_lifetime`, `_supply_charge_today` / `_total` / `_lifetime`, `_usage_mj`, `_import_price_mj`,
-    `_import_price_m3`, `_supply_charge_rate`, `_cheapest_plan`, `select` `active_gas_tariff_active_plan`. The rest
+    `_import_price_m3`, `_supply_charge_rate`, `_cheapest_plan`, `select` `active_gas_tariff_active_plan`, `number`
+    `active_gas_tariff_meter_reading` (m³; UTA v2.0.0b5, UBA v0.1.0b6's Meter Reading tile). The rest
     **available, not read yet**. Gas Tariff `active_gas_tariff_import_price_mj` /
     `_import_price_m3`, `active_gas_tariff_usage_mj` (energy, MJ, `total_increasing`) / `_usage_m3`,
     `active_gas_tariff_import_cost_today` / `_total` / `_lifetime`, `active_gas_tariff_supply_charge_today` / `_total`
@@ -49,7 +50,8 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
     plan entry patterns above (its `_import_price` per MJ) plus `{entry_id}_import_price_m3`.
   - **Water** (UTA v1.5.0; no plan comparison). **Read** by UBA's Water view (and `_bill_total` by setup's Utilities line): `active_water_tariff_bill_total`,
     `_bill_today`, `_bill_lifetime`, `_usage_cost_total`, `_fixed_charges_total`, `_usage`, `_import_price`,
-    `_fixed_charges_rate`, `select` `active_water_tariff_active_plan`. The rest **available, not read yet**. Water Tariff
+    `_fixed_charges_rate`, `select` `active_water_tariff_active_plan`, `number` `active_water_tariff_meter_reading` (kL;
+    UTA v2.0.0b5, UBA v0.1.0b6's Meter Reading tile). The rest **available, not read yet**. Water Tariff
     `active_water_tariff_import_price` (currency per m³ = kL), `active_water_tariff_usage` (m³, water,
     `total_increasing`), `active_water_tariff_fixed_charges_rate` (per day), `active_water_tariff_usage_cost_today` /
     `_total` / `_lifetime`, `active_water_tariff_fixed_charges_today` / `_total` / `_lifetime`,

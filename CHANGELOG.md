@@ -4,6 +4,24 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b6 (2026-12-19)
+
+### TL;DR
+- A **Gas** page, from Utility Tariff Assistant's Gas Tariff: the gas bill so far, today, plans, prices and history
+- **Meter Reading** tiles on the Gas and Water pages (Utility Tariff Assistant v2.0.0b5 or newer)
+- Setup's first step says which utilities it found
+
+### Added
+- **Gas page**, after the electricity pages (and before Water) when Utility Tariff Assistant has its Gas Tariff: the
+  gas bill so far (gas used + supply charge, from the bill's start) and today, the plan in use and the cheapest plan,
+  prices a MJ, a m³ and the supply charge a day, and gas used and the gas bill each day and month. Utility Tariff
+  Assistant prices gas (blocks, heating values), so the page shows its figures.
+- **Meter Reading** tiles on the Gas and Water pages: Utility Tariff Assistant's `number.uta_gas_meter_reading` and
+  `number.uta_water_meter_reading` (read by unique ID), so you can see and type in the meter's figure from the
+  dashboard. Left out with an older Utility Tariff Assistant.
+- Setup's and Settings' first step opens with a **Utilities** line: electricity set up here, gas and water from Utility
+  Tariff Assistant's Gas and Water Tariffs (or not set up there).
+
 ## v0.1.0b5 (2026-12-16)
 
 ### TL;DR

@@ -169,6 +169,8 @@ async def test_water_view_from_utility_tariff_assistant(hass: HomeAssistant, has
         hass.states.async_set(ids[key], "1.0")
     ids["active_plan"] = reg.async_get_or_create("select", "utility_tariff_assistant",
                                                  "active_water_tariff_active_plan").entity_id
+    ids["meter_reading"] = reg.async_get_or_create("number", "utility_tariff_assistant",
+                                                   "active_water_tariff_meter_reading").entity_id  # UTA v2.0.0b5
     # A renamed one still shows
     reg.async_update_entity(ids["bill_total"], new_entity_id="sensor.my_water_bill")
     hass.states.async_set("sensor.my_water_bill", "123.45", {"bill_start": "2026-10-01"})
@@ -181,7 +183,9 @@ async def test_water_view_from_utility_tariff_assistant(hass: HomeAssistant, has
     used = _entities(water)
     assert "sensor.my_water_bill" in used
     assert {ids["bill_today"], ids["usage"], ids["bill_lifetime"], ids["import_price"], ids["fixed_charges_rate"],
-            ids["active_plan"]} <= used
+            ids["active_plan"], ids["meter_reading"]} <= used
+    assert {"type": "tile", "entity": ids["meter_reading"], "name": "Meter Reading", "vertical": True} in [
+        c for s in water["sections"] for c in s["cards"]]
     text = str(water)
     assert "state_attr('sensor.my_water_bill', 'bill_start')" in text
     assert f"state_attr('{ids['fixed_charges_total']}', 'charges')" in text
@@ -266,12 +270,13 @@ async def test_gas_view_from_utility_tariff_assistant(hass: HomeAssistant, hass_
         ids[key] = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"active_gas_tariff_{key}").entity_id
         hass.states.async_set(ids[key], "1.5")
     hass.states.async_set(ids["import_cost_total"], "40.25", {"last_reset": "2026-11-20T12:00:00+00:00"})
+    meter = reg.async_get_or_create("number", "utility_tariff_assistant", "active_gas_tariff_meter_reading").entity_id
     await client.send_json({"id": 2, "type": WS_TYPE})
     views = (await client.receive_json())["result"]["views"]
     assert [v["title"] for v in views][-1] == "Gas"  # after the electricity pages (no water here)
     gas = views[-1]
     used = _entities(gas)
-    assert {ids["import_price_mj"], ids["usage_mj"], ids["import_cost_lifetime"], ids["cheapest_plan"]} <= used
+    assert {ids["import_price_mj"], ids["usage_mj"], ids["import_cost_lifetime"], ids["cheapest_plan"], meter} <= used
     text = "\n".join(Template(c["content"], hass).async_render(parse_result=False)
                      for s in gas["sections"] for c in s["cards"] if c["type"] == "markdown")
     assert "20 Nov 2026 to today" in text
