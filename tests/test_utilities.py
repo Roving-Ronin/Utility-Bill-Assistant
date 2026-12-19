@@ -1,0 +1,111 @@
+"""Gas and water devices (bills entered and payments), linked to Utility Tariff Assistant's; instalments moved."""
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.utility_bill_assistant.const import DOMAIN
+
+UTA = "utility_tariff_assistant"
+OPTIONS = {"grid_in": ["sensor.grid_in"], "import_price": "sensor.price", "supply_fixed": 1.0, "count_from": "2026-12-01"}
+
+
+def _uta_with(hass: HomeAssistant, *devices: str) -> dict[str, str]:
+    """A Utility Tariff Assistant entry with these devices (active_tariff, active_gas_tariff...), each with its first
+    total, as UBA finds them: its device IDs."""
+    uta = MockConfigEntry(domain=UTA, data={"kind": "active"})
+    uta.add_to_hass(hass)
+    out = {}
+    for name in devices:
+        out[name] = dr.async_get(hass).async_get_or_create(
+            config_entry_id=uta.entry_id, identifiers={(UTA, name)}, name=name
+        ).id
+        key = {"active_gas_tariff": "import_cost_total", "active_water_tariff": "bill_total"}.get(name)
+        if key:
+            er.async_get(hass).async_get_or_create("sensor", UTA, f"{name}_{key}", config_entry=uta)
+    return out
+
+
+async def _setup(hass: HomeAssistant, **kwargs) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS, **kwargs)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+async def test_gas_and_water_devices(hass: HomeAssistant, hass_ws_client) -> None:
+    """With UTA's Gas and Water Tariffs: a device each, linked to UTA's, with its last bill entered and next payment;
+    electricity's links to UTA's Electricity Tariff."""
+    uta = _uta_with(hass, "active_tariff", "active_gas_tariff", "active_water_tariff")
+    entry = await _setup(hass)
+    devices = dr.async_get(hass)
+    for utility, via in (("electricity", "active_tariff"), ("gas", "active_gas_tariff"),
+                         ("water", "active_water_tariff")):
+        device = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")})
+        assert device is not None and device.name == f"Utility Bill Assistant - {utility.capitalize()}"
+        assert device.via_device_id == uta[via]
+    assert hass.states.get("sensor.uba_gas_next_payment").state == "unknown"
+
+    # A gas bill is kept, not counted (UTA counts gas); a water payment shows on water's device only
+    reply = await hass.services.async_call(
+        DOMAIN, "add_invoice", {"start": "2026-09-01", "end": "2026-11-30", "amount": 212.4, "utility": "gas",
+                                "import_kwh": 5}, blocking=True, return_response=True,
+    )
+    assert reply["counted"] is None and reply["complete"] is None and reply["import_kwh"] is None
+    await hass.services.async_call(
+        DOMAIN, "add_payment", {"due": "2099-01-10", "amount": 95, "utility": "water"}, blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.uba_gas_last_invoice").state) == pytest.approx(212.4)
+    assert hass.states.get("sensor.uba_electricity_last_invoice").state == "unknown"
+    assert hass.states.get("sensor.uba_water_next_payment").state == "2099-01-10"
+    assert hass.states.get("sensor.uba_electricity_next_payment").state == "unknown"
+
+    # The forms offer the utility; a gas bill says it's kept
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_bill"})
+    assert "utility" in {str(k) for k in result["data_schema"].schema}
+    done = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"start": "2026-12-01", "end": "2026-12-10", "amount": 30, "utility": "gas"}
+    )
+    assert done["type"] is FlowResultType.ABORT and done["reason"] == "bill_kept"
+
+    # The Gas page shows them (UTA's Gas Tariff is there)
+    from custom_components.utility_bill_assistant.dashboard import _gas_view
+
+    used = {c.get("entity") for s in _gas_view(hass)["sections"] for c in s["cards"]}
+    assert {"sensor.uba_gas_last_invoice", "sensor.uba_gas_next_payment"} <= used
+
+
+async def test_electricity_alone(hass: HomeAssistant) -> None:
+    """Without Utility Tariff Assistant: the electricity device alone, linked to nothing."""
+    entry = await _setup(hass)
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_electricity")})
+    assert device.via_device_id is None
+    assert hass.states.get("sensor.uba_water_next_payment") is None
+
+
+async def test_instalments_become_payments(hass: HomeAssistant, hass_storage) -> None:
+    """Saved before v0.1.0b7: instalments load as payments (bills), and Next Instalment's registry entry moves."""
+    entry_id = "abc123"
+    hass_storage[f"{DOMAIN}.{entry_id}"] = {
+        "version": 1, "minor_version": 1, "key": f"{DOMAIN}.{entry_id}",
+        "data": {"instalments": [{"id": "i1", "due": "2099-02-01", "amount": 60.0, "note": "plan", "paid": False}]},
+    }
+    registry = er.async_get(hass)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS, entry_id=entry_id)
+    entry.add_to_hass(hass)
+    registry.async_get_or_create(
+        "sensor", DOMAIN, f"{entry_id}_electricity_next_instalment", config_entry=entry,
+        suggested_object_id="uba_electricity_next_instalment",
+    )
+    assert await hass.config_entries.async_setup(entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_electricity_next_instalment") is None
+    state = hass.states.get("sensor.uba_electricity_next_payment")
+    assert state.state == "2099-02-01" and state.attributes["note"] == "plan"
+    assert hass.states.get("sensor.uba_electricity_next_instalment") is None

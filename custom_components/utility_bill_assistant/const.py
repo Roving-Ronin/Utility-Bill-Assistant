@@ -7,6 +7,11 @@ NAME = "Utility Bill Assistant"
 
 #: Bills are kept per utility; electricity is the first (gas and water follow Utility Tariff Assistant).
 UTILITY_ELECTRICITY = "electricity"
+UTILITY_GAS = "gas"
+UTILITY_WATER = "water"
+UTILITIES = (UTILITY_ELECTRICITY, UTILITY_GAS, UTILITY_WATER)
+#: Bill payments: a bill's due date, a part of a bill, a regular payment ahead of the bill, a direct debit
+PAYMENT_KINDS = ("bill", "instalment", "regular", "direct_debit")
 
 UTA_DOMAIN = "utility_tariff_assistant"
 

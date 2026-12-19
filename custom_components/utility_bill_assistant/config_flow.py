@@ -44,6 +44,8 @@ from .const import (
     DOMAIN,
     ENERGY_KEYS,
     NAME,
+    PAYMENT_KINDS,
+    UTILITY_ELECTRICITY,
 )
 from .sources import (
     async_energy_suggestions,
@@ -314,22 +316,33 @@ INVESTMENT_FORM = vol.Schema(
         vol.Optional("saved_before"): MONEY,
     }
 )
-INSTALMENT_FORM = vol.Schema(
+PAYMENT_FORM = vol.Schema(
     {
         vol.Required("due"): DATE,
         vol.Required("amount"): MONEY,
+        vol.Required("kind", default="bill"): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=list(PAYMENT_KINDS), translation_key="payment_kind")
+        ),
         vol.Optional("note"): selector.TextSelector(),
     }
 )
 
 
+def _with_utility(schema: vol.Schema, utilities: list[str]) -> vol.Schema:
+    """A bill or payment form, with a Utility choice when there's gas or water too."""
+    if len(utilities) < 2:
+        return schema
+    return schema.extend({vol.Required("utility", default=UTILITY_ELECTRICITY): selector.SelectSelector(
+        selector.SelectSelectorConfig(options=utilities, translation_key="utility"))})
+
+
 class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
-    """The settings (the same steps, with what's set filled in; saving recounts from the start), or a bill or an
-    instalment entered in a form."""
+    """The settings (the same steps, with what's set filled in; saving recounts from the start), or a bill or a
+    payment entered in a form."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(
-            step_id="init", menu_options=["settings", "add_bill", "add_instalment", "add_investment", "remove_investment"]
+            step_id="init", menu_options=["settings", "add_bill", "add_payment", "add_investment", "remove_investment"]
         )
 
     async def async_step_add_investment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -381,6 +394,8 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
             except ServiceValidationError:
                 errors["end"] = "end_before_start"
             else:
+                if checked["counted"] is None:  # gas or water: Utility Tariff Assistant counts those
+                    return self.async_abort(reason="bill_kept", description_placeholders={"utility": checked["utility"]})
                 return self.async_abort(
                     reason="bill_added",
                     description_placeholders={
@@ -390,19 +405,25 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
                     },
                 )
         return self.async_show_form(
-            step_id="add_bill", data_schema=self.add_suggested_values_to_schema(BILL_FORM, user_input or {}),
+            step_id="add_bill",
+            data_schema=self.add_suggested_values_to_schema(_with_utility(BILL_FORM, self._utilities()), user_input or {}),
             errors=errors,
         )
 
-    async def async_step_add_instalment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        from .invoices import add_instalment  # noqa: PLC0415
+    async def async_step_add_payment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        from .invoices import add_payment  # noqa: PLC0415
 
         if user_input is not None:
             data = dict(user_input)
             data["due"] = cv.date(data["due"])
-            add_instalment(self.config_entry.runtime_data, data)
-            return self.async_abort(reason="instalment_added")
-        return self.async_show_form(step_id="add_instalment", data_schema=INSTALMENT_FORM)
+            add_payment(self.config_entry.runtime_data, data)
+            return self.async_abort(reason="payment_added")
+        return self.async_show_form(step_id="add_payment", data_schema=_with_utility(PAYMENT_FORM, self._utilities()))
+
+    def _utilities(self) -> list[str]:
+        from .sensor import utilities_shown  # noqa: PLC0415
+
+        return utilities_shown(self.hass, self.config_entry.runtime_data)
 
     def _finish(self) -> ConfigFlowResult:
         return self.async_create_entry(data=self.values)

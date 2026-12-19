@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
@@ -24,6 +25,9 @@ from .const import (
     CONF_SOLAR,
     CONF_SOLAR_INCLUDES_BATTERY,
     UTA_DOMAIN,
+    UTILITY_ELECTRICITY,
+    UTILITY_GAS,
+    UTILITY_WATER,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,6 +43,8 @@ SINGLE_ROLES = (CONF_GRID_IN, CONF_GRID_OUT)
 UTA_ACTIVE = "active_tariff"
 UTA_GAS = "active_gas_tariff"  # the Gas Tariff device (UTA v1.4.0) and its entities' unique IDs
 UTA_WATER = "active_water_tariff"  # the Water Tariff device (UTA v1.5.0) and its entities' unique IDs
+#: Utility Tariff Assistant's device for each utility (UBA's devices link to them)
+UTA_DEVICES = {UTILITY_ELECTRICITY: UTA_ACTIVE, UTILITY_GAS: UTA_GAS, UTILITY_WATER: UTA_WATER}
 
 
 def _sensor_ids(values: list[Any]) -> list[str]:
@@ -226,6 +232,26 @@ def uta_water_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> s
 def uta_gas_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
     """One of the Gas Tariff's entities (UTA v1.4.0) by its key (`import_cost_total`, `usage_mj`, `active_plan`...)."""
     return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_GAS}_{key}")
+
+
+def uta_device(hass: HomeAssistant, utility: str) -> tuple[str, str] | None:
+    """Utility Tariff Assistant's device for a utility (Electricity, Gas or Water Tariff), when it has one."""
+    identifier = (UTA_DOMAIN, UTA_DEVICES[utility])
+    # Its entries' own devices, not async_get_device (identifiers aren't unique across config entries any more)
+    registry = dr.async_get(hass)
+    for entry in hass.config_entries.async_entries(UTA_DOMAIN):
+        if any(identifier in d.identifiers for d in dr.async_entries_for_config_entry(registry, entry.entry_id)):
+            return identifier
+    return None
+
+
+def uta_has(hass: HomeAssistant, utility: str) -> bool:
+    """Utility Tariff Assistant prices this utility (gas: the Gas Tariff, water: the Water Tariff)."""
+    if utility == UTILITY_GAS:
+        return uta_gas_entity(hass, "import_cost_total") is not None
+    if utility == UTILITY_WATER:
+        return uta_water_entity(hass, "bill_total") is not None
+    return True
 
 
 def utilities_found(hass: HomeAssistant) -> str:

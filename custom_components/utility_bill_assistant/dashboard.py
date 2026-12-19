@@ -41,6 +41,14 @@ class _Ids:
         return self._registry.async_get_entity_id("sensor", DOMAIN, f"{self._entry_id}_{UTILITY_ELECTRICITY}_{key}")
 
 
+def _uba(hass: HomeAssistant, utility: str, key: str) -> str | None:
+    """One of this integration's gas or water sensors (its device's last bill entered and next payment)."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        return None
+    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entries[0].entry_id}_{utility}_{key}")
+
+
 def _tile(entity: str | None, name: str, icon: str | None = None) -> dict[str, Any] | None:
     if not entity:
         return None
@@ -123,6 +131,8 @@ def _gas_view(hass: HomeAssistant) -> dict[str, Any] | None:
             _markdown("\n".join(summary)), today_card,
             _tile(gas("active_plan", "select"), "Plan"), _tile(gas("cheapest_plan"), "Cheapest plan"),
             _tile(gas("meter_reading", "number"), "Meter Reading"),  # UTA v2.0.0b5
+            _tile(_uba(hass, "gas", "last_invoice"), "Last bill entered"),
+            _tile(_uba(hass, "gas", "next_payment"), "Next payment"),
         ]),
         _section("Prices", [
             _tile(gas("import_price_mj"), "Gas, an MJ"), _tile(gas("import_price_m3"), "Gas, a m³"),
@@ -179,6 +189,8 @@ def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
         _section("This water bill", [
             _tile(bill, "So far"), _tile(water("bill_today"), "Today"), _tile(water("active_plan", "select"), "Plan"),
             _tile(water("meter_reading", "number"), "Meter Reading"),  # UTA v2.0.0b5
+            _tile(_uba(hass, "water", "last_invoice"), "Last bill entered"),
+            _tile(_uba(hass, "water", "next_payment"), "Next payment"),
             _markdown("\n".join(summary)),
         ]),
         _section("Prices", [

@@ -34,13 +34,22 @@ add_invoice:
     note:
       selector:
         text:
+    utility:
+      default: electricity
+      selector:
+        select:
+          translation_key: utility
+          options:
+            - electricity
+            - gas
+            - water
 remove_invoice:
   fields:
     id:
       required: true
       selector:
         text:
-add_instalment:
+add_payment:
   fields:
     due:
       required: true
@@ -54,16 +63,35 @@ add_instalment:
           max: 100000
           step: 0.01
           mode: box
+    kind:
+      default: bill
+      selector:
+        select:
+          translation_key: payment_kind
+          options:
+            - bill
+            - instalment
+            - regular
+            - direct_debit
+    utility:
+      default: electricity
+      selector:
+        select:
+          translation_key: utility
+          options:
+            - electricity
+            - gas
+            - water
     note:
       selector:
         text:
-remove_instalment:
+remove_payment:
   fields:
     id:
       required: true
       selector:
         text:
-instalment_paid:
+payment_made:
   fields:
     id:
       required: true
@@ -101,3 +129,12 @@ read_bill:
       default: false
       selector:
         boolean:
+    utility:
+      default: electricity
+      selector:
+        select:
+          translation_key: utility
+          options:
+            - electricity
+            - gas
+            - water

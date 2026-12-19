@@ -59,6 +59,10 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
     `select` `active_water_tariff_active_plan`. Each water plan entry: `{entry_id}_import_price` (per kL),
     `{entry_id}_fixed_charges`. Water plan entries' `options.plan.fuel` is `water` (UBA's `sources.uta_plans` must leave
     them out too); Active Tariff's `water_billing_*` and `water_bill_includes` options.
+- **Devices**: the Active Tariff entry's devices by identifier (domain `utility_tariff_assistant`): `active_tariff`
+  (Electricity Tariff), `active_gas_tariff` (Gas Tariff), `active_water_tariff` (Water Tariff). UBA's Electricity, Gas
+  and Water devices link to them ("connected via", `via_device`; UBA's `sources.uta_device`, looked up among UTA's
+  entries' own devices) when they're there.
 - **Attributes**: the price sensors' `forecast` (`{time, value}`); the cheapest plan's `saving_this_bill`; water's
   `bill_total` `bill_start` (ISO date) and `fixed_charges_total` `charges` (`{id: {name, per_day, this_bill}}`); gas's
   `import_cost_total` `last_reset` (the gas bill's start).
@@ -80,13 +84,13 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 | `engine/savings.py` | **The maths**: `Interval` (one interval's kWh and prices; `home`, `without_battery`), `Day` (a local day's totals, the bill three ways, the savings), `Ledger` (days by ISO date), `payback`. Pure |
 | `engine/billing.py` | `BillCycle`: monthly on a day (clamped), every N days from an anchor, meter reads; hand starts win. Pure |
 | `engine/windows.py` | `cheapest` / `now_window`: the cheapest stretch of a length in a price forecast (half-hour starts). Pure |
-| `invoices.py` | Bills entered (`add_invoice`, `import_csv`, `read_bill` via HA's AI Task, the options forms …, checked against the ledger for exactly their days, `check`), instalments and reminders, `export_csv`, notifications. After Utility Costs (MIT, credited) |
+| `invoices.py` | Bills entered (`add_invoice`, `import_csv`, `read_bill` via HA's AI Task, the options forms …; electricity's checked against the ledger for exactly their days, `check`), payments (`add_payment`, `payment_made`, `remove_payment`; kind bill / instalment / regular / direct_debit) and reminders, each per utility (`utility_of`), `export_csv`, notifications. After Utility Costs (MIT, credited) |
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
 | `runtime.py` | `Settings` (options + Utility Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
 | `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Utility Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; `uta_gas_entity` / `uta_water_entity` for the Gas and Water Tariffs'; `utilities_found` for the prices step's Utilities line; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`, electricity only: `uta_plans` skips gas and water by the pinned plan's `fuel`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations`; options walk the same (`_Steps`) |
-| `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`, `LastInvoiceSensor`, `NextInstalmentSensor` |
+| `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`; per utility shown (`utilities_shown`: electricity, gas and water when UTA prices them or something was entered for them; a device each) `LastInvoiceSensor`, `NextPaymentSensor` |
 | `dashboard.py`, `dashboard_bill.yaml` | `build_dashboard`: the electricity pages are `dashboard_bill.yaml`, a copy of Utility Tariffs' bill dashboard (MIT, credited; maintainer 2026-12-15), with `@@uba.<key>@@` / `@@uta.<key>@@` resolved by unique ID (`@@none.<key>@@` = not published yet: a tile becomes "No data yet", a template shows its own "not yet"); loaded in the executor by `async_register_strategy`. Then Gas and Water from UTA's Gas and Water Tariff entities when it has them (`_gas_view`, `_water_view`). `test_every_template_renders` renders every markdown card |
 | `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
 | `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
@@ -141,8 +145,11 @@ Tests never touch the network.
   `billing_every`, `billing_anchor`, `billing_starts`, and the day after `billing_next_read`: read, its code isn't
   used), else `bill_day`. Read each time
   (`Runtime.cycle`), never stored, so changing UTA's billing day moves UBA's periods with no recount.
-- **Bills entered and instalments** live in the Store beside the ledger and survive a recount. An invoice is only
-  "complete" when every one of its days was counted; a notification only for complete ones.
+- **Bills entered and payments** live in the Store beside the ledger and survive a recount (`payments`; the Store's
+  `instalments` before v0.1.0b7 loads as payments). Each has a `utility` (absent = electricity). Only electricity
+  bills are checked against a count: gas and water are kept beside UTA's figures (UTA counts them). An invoice is only
+  "complete" when every one of its days was counted; a notification only for complete ones. A gas or water bill or
+  payment needs UTA's Gas or Water Tariff (or one entered before), so it has a device to show on.
 - **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =
   `replaced_per_kwh` - the export price when the interval exported, else the import price (`_count_investments`,
   `Day.extras` id -> [kWh, saving]). Adding or removing one changes the options: a recount.

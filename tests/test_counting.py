@@ -267,7 +267,7 @@ async def test_eta_next_meter_read_passed(hass: HomeAssistant, setup) -> None:
     assert hass.states.get("sensor.uba_electricity_bill_actual_last_bill").attributes["start"] == "2026-11-20"
 
 
-async def test_bills_entered_instalments_and_csv(hass: HomeAssistant, setup, tmp_path) -> None:
+async def test_bills_entered_payments_and_csv(hass: HomeAssistant, setup, tmp_path) -> None:
     await setup()
     # 1 to 10 December was counted at the supply charge alone: 12.00. A bill of 14.50 is 2.50 (20.8 %) over.
     reply = await hass.services.async_call(
@@ -292,14 +292,23 @@ async def test_bills_entered_instalments_and_csv(hass: HomeAssistant, setup, tmp
     assert reply["complete"] is False
 
     item = await hass.services.async_call(
-        DOMAIN, "add_instalment", {"due": "2026-12-22", "amount": 150}, blocking=True, return_response=True,
+        DOMAIN, "add_payment", {"due": "2026-12-22", "amount": 150, "kind": "regular"},
+        blocking=True, return_response=True,
     )
     await hass.async_block_till_done()
-    nxt = hass.states.get("sensor.uba_electricity_next_instalment")
+    nxt = hass.states.get("sensor.uba_electricity_next_payment")
     assert nxt.state == "2026-12-22"
-    await hass.services.async_call(DOMAIN, "instalment_paid", {"id": item["id"]}, blocking=True)
+    assert nxt.attributes["kind"] == "regular" and nxt.attributes["utility"] == "electricity"
+    await hass.services.async_call(DOMAIN, "payment_made", {"id": item["id"]}, blocking=True)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.uba_electricity_next_instalment").state == "unknown"
+    assert hass.states.get("sensor.uba_electricity_next_payment").state == "unknown"
+    # No gas here (Utility Tariff Assistant has no Gas Tariff): a gas bill is refused, and there's no gas device
+    with pytest.raises(Exception, match="no gas here"):
+        await hass.services.async_call(
+            DOMAIN, "add_invoice", {"start": "2026-12-01", "end": "2026-12-10", "amount": 80, "utility": "gas"},
+            blocking=True, return_response=True,
+        )
+    assert hass.states.get("sensor.uba_gas_last_invoice") is None
 
     hass.config.config_dir = str(tmp_path)
     out = await hass.services.async_call(DOMAIN, "export_csv", {"year": 2026}, blocking=True, return_response=True)
@@ -313,17 +322,17 @@ async def test_import_csv(hass: HomeAssistant, setup, tmp_path) -> None:
     await setup()
     hass.config.config_dir = str(tmp_path)
     (tmp_path / "bills.csv").write_text(
-        "type,start,end,amount,due,note\n"
-        "bill,2026-12-01,2026-12-10,12.00,,first\n"
-        "instalment,,,50,2027-01-05,plan\n"
-        "bill,2026-12-10,,5,,no end\n"
-        "rent,,,1,,?\n"
+        "type,start,end,amount,due,kind,note\n"
+        "bill,2026-12-01,2026-12-10,12.00,,,first\n"
+        "payment,,,50,2027-01-05,Instalment,plan\n"
+        "bill,2026-12-10,,5,,,no end\n"
+        "rent,,,1,,,?\n"
     )
     out = await hass.services.async_call(
         DOMAIN, "import_csv", {"file": "bills.csv"}, blocking=True, return_response=True
     )
     assert len(out["bills"]) == 1 and out["bills"][0]["difference"] == pytest.approx(0)
-    assert len(out["instalments"]) == 1
+    assert [p["kind"] for p in out["payments"]] == ["instalment"]
     assert len(out["skipped"]) == 2
     with pytest.raises(Exception, match="inside the config folder"):
         await hass.services.async_call(DOMAIN, "import_csv", {"file": "/etc/passwd"}, blocking=True, return_response=True)
