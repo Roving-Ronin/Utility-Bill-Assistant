@@ -223,3 +223,22 @@ async def test_reading_a_gas_bill_with_ai(hass: HomeAssistant) -> None:
     assert "import_kwh" not in asked[0]["structure"] and asked[0]["task_name"] == "Read a gas bill"
     assert calls[-1][1]["heating_value"] == 38.6 and "account_number" not in calls[-1][1]
     assert out["added"]["counted"] == 200.0 and out["added"]["utility"] == "gas"
+
+
+def test_selectors_are_valid() -> None:
+    """Every selector in services.yaml and in the AI's bill structure is one Home Assistant accepts (hassfest refused a
+    0.0001 step: the number selector's smallest is 0.001, else "any")."""
+    from pathlib import Path
+
+    import yaml
+    from homeassistant.helpers import selector
+
+    from custom_components.utility_bill_assistant.invoices import BILL_STRUCTURE, READS
+
+    services = yaml.safe_load((Path(__file__).parents[1] / "custom_components" / DOMAIN / "services.yaml").read_text())
+    for service in services.values():
+        for field in (service or {}).get("fields", {}).values():
+            if "selector" in field:
+                selector.validate_selector(field["selector"])
+    for item in {**BILL_STRUCTURE, **READS}.values():
+        selector.validate_selector(item["selector"])

@@ -268,8 +268,8 @@ OTHER_FIGURES = {
 }
 OTHER_KEYS = ("start", "end", "amount", "retailer", "estimated_read")
 READS = {
-    "heating_value": {"description": "Heating value (MJ/m³), about 38", "selector": {"number": {"mode": "box", "step": 0.0001}}},
-    "correction": {"description": "Pressure correction factor, about 1", "selector": {"number": {"mode": "box", "step": 0.0001}}},
+    "heating_value": {"description": "Heating value (MJ/m³), about 38", "selector": {"number": {"mode": "box", "step": "any"}}},
+    "correction": {"description": "Pressure correction factor, about 1", "selector": {"number": {"mode": "box", "step": "any"}}},
     "usage_kl": {"description": "Water used in the period (kL)", "selector": {"number": {"mode": "box", "step": 0.001}}},
     "start_read": {"description": "The meter's reading at the period's start", "selector": {"number": {"mode": "box", "step": 0.001}}},
     "end_read": {"description": "The meter's reading at the period's end", "selector": {"number": {"mode": "box", "step": 0.001}}},
