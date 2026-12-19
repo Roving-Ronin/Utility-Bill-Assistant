@@ -11,6 +11,7 @@
 [![activity][activity-badge]][commits-url]
 [![Validate][validate-badge]][validate-url]
 [![Tests][tests-badge]][tests-url]
+[![Buy Me a Coffee][bmac-badge]][bmac-url]
 
 ___
 
@@ -240,6 +241,7 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
 MIT: see [LICENSE](LICENSE).
 
 <!-- Badges -->
+[bmac-badge]: https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black
 [marketplace-badge]: https://img.shields.io/badge/Marketplace%20-%20Custom-orange?style=flat-square
 [release-badge]: https://img.shields.io/github/v/release/Roving-Ronin/Utility-Bill-Assistant?style=flat-square&color=blue&label=Release
 [downloads-badge]: https://img.shields.io/github/downloads/Roving-Ronin/Utility-Bill-Assistant/total?style=flat-square&label=Downloads
@@ -261,3 +263,4 @@ MIT: see [LICENSE](LICENSE).
 [tests-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant/actions/workflows/tests.yaml
 [license-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant/blob/main/LICENSE
 [uta-url]: https://github.com/Roving-Ronin/Utility-Tariff-Assistant
+[bmac-url]: https://www.buymeacoffee.com/rovingronin
