@@ -13,14 +13,32 @@ Utility Bill Assistant (UBA) is a Home Assistant custom integration (`custom_com
 for utility bills: the bill so far and its estimate, where the money went, and solar and battery savings.
 Licence: **MIT** (the repo's LICENSE).
 
-**Split with Utility Tariff Assistant** (maintainer 2026-12-09): UTA (`Roving-Ronin/Utility-Tariff-Assistant`,
-GPL-3.0) stays as it is: tariff plans, the plan library and price sensors, for people who only want prices. UBA
-is the bill and savings side and **consumes** prices: UTA's sensors and active plan by default, or any other
-price sensors the user picks.
+**Split with Utility Tariff Assistant**: see the next section. Licences:
 - **No UTA code in UBA.** UTA is GPL-3.0 and UBA is MIT: reading UTA's entities, attributes and its active plan
-  file at runtime is fine; copying its source is not (unless the maintainer dual-licenses it).
+  file at runtime is fine; copying its source is not. The shared pricing engine (next section) is MIT, so both use it.
 - MIT code from `macuistin/ha-utility-tariffs` and `kakaki/ha-utility-costs` may be adapted, with credit in the
   file and the README. `macuistin/utility-tariff-data` is "All rights reserved": never use it.
+
+## The split between Utility Tariff Assistant and Utility Bill Assistant (decided: Option 1)
+**Maintainer 2026-12-19** (what was asked for from the start; this section wins over older notes here or in CLAUDE-TODO):
+- **Utility Tariff Assistant (UTA, GPL-3.0) provides the tariffs, nothing more**: the plan library and plan browser,
+  plan entries, price sensors with forecasts (for the Energy dashboard, EMHASS, HAEO, Nimbus, or any other integration),
+  the plan in use and scheduled plan switches. Someone wanting only prices installs UTA alone.
+- **Utility Bill Assistant (UBA, MIT) tracks everything actually used and paid**: counting electricity, gas and water
+  (meter sensors, readings by hand, bills entered), bill periods, bill totals and estimates, **plan comparison (which
+  plan is cheaper, what switching saves)**, payments, solar and battery savings and paybacks, and the link to
+  BatteryLedger.
+- **One pricing engine, shared and MIT**: the pure pricing maths (tiers, gas blocks, water steps, demand charges, bill
+  periods) moves out of UTA into its own package, used by both integrations, so UBA prices plans exactly as UTA's
+  price sensors do: **Utility Tariff Engine** (repo `Roving-Ronin/Utility-Tariff-Engine`, PyPI `utility-tariff-engine`,
+  import `utility_tariff_engine`; maintainer 2026-12-19), installed by each integration's `manifest.json` `requirements`.
+- **The one exception for UTA**: a price that depends on usage so far (a tier or block reached, a demand peak) needs that
+  usage, so UTA keeps the least counting its price sensors need to show the right next price, and no costs, totals,
+  bills or comparisons.
+- **Where things stand**: UTA still counts usage, keeps cost and bill totals, ranks plans (Cheapest Plan, each plan's
+  bill estimate) and takes gas and water bills and meter readings; UBA reads those (the contract list below). They move
+  to UBA in stages (CLAUDE-TODO, "Option 1"), with migrations so nothing entered is lost; until a feature has moved, it
+  stays where it is and on the contract. **New billing, counting or comparison features go in UBA, not UTA.**
 
 ## What UBA reads from Utility Tariff Assistant (the contract)
 **Renamed** (maintainer 2026-12-15): Energy Tariff Assistant (ETA, domain `energy_tariff_assistant`) became Utility

@@ -446,7 +446,7 @@ class NextPaymentSensor(UbaSensor):
     """A utility's next unpaid payment (the add_payment action): its due date, with the amount and kind."""
 
     _attr_device_class = SensorDeviceClass.DATE
-    _attr_icon = "mdi:calendar-cash"
+    _attr_icon = "mdi:calendar"
 
     def __init__(self, runtime: Runtime, utility: str = UTILITY_ELECTRICITY) -> None:
         super().__init__(runtime, "next_payment", utility)
