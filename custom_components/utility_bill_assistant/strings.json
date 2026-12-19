@@ -178,7 +178,7 @@
       },
       "add_bill": {
         "title": "Add a bill",
-        "description": "The bill's dates and total (GST included; negative for a credit). An electricity bill is checked against what your meters recorded for exactly those days; a gas or water bill is kept beside Utility Tariff Assistant's figures. The kWh are electricity's.",
+        "description": "The bill's dates and total (GST included; negative for a credit). An electricity bill is checked against what your meters recorded for exactly those days. A gas or water bill asks for its figures next and is passed on to Utility Tariff Assistant, which prices those days. The kWh are electricity's.",
         "data": {
           "start": "From",
           "end": "To",
@@ -187,6 +187,27 @@
           "export_kwh": "kWh exported (optional)",
           "note": "Note",
           "utility": "Utility"
+        }
+      },
+      "add_gas_bill": {
+        "title": "The gas bill's figures",
+        "description": "Passed on to Utility Tariff Assistant (its Enter a gas bill), which counts the bill's days again from them and starts the next gas bill period the day after. The bill is then checked against what that comes to. It needs the heating value and correction factor (both on the bill); without them the bill is only kept.",
+        "data": {
+          "heating_value": "Heating value (MJ/m³)",
+          "correction": "Correction factor",
+          "start_read": "Start read (m³, optional)",
+          "end_read": "End read (m³, optional)",
+          "next_read": "Next scheduled meter read (optional)"
+        }
+      },
+      "add_water_bill": {
+        "title": "The water bill's figures",
+        "description": "Passed on to Utility Tariff Assistant (its Enter a water bill), which counts the bill's days again from them and starts the next water bill period the day after. The bill is then checked against what that comes to. It needs the kL used, or the start and end reads; without them the bill is only kept.",
+        "data": {
+          "usage_kl": "Water used (kL)",
+          "start_read": "Start read (kL)",
+          "end_read": "End read (kL)",
+          "next_read": "Next scheduled meter read (optional)"
         }
       },
       "add_payment": {
@@ -220,13 +241,15 @@
       }
     },
     "error": {
-      "end_before_start": "The bill's end is before its start."
+      "end_before_start": "The bill's end is before its start.",
+      "uta_refused": "Utility Tariff Assistant didn't take the bill's figures: {detail}"
     },
     "abort": {
       "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}",
-      "bill_kept": "Bill added to {utility}. Utility Tariff Assistant counts {utility}: to reprice the bill's days from its readings, enter it there too.",
+      "bill_kept": "Bill added to {utility}, {why}.",
       "payment_added": "Payment added.",
-      "no_investments": "There are no investments to remove."
+      "no_investments": "There are no investments to remove.",
+      "bill_added_uta": "Bill added and passed to Utility Tariff Assistant, which prices those days at {counted}: the bill is {difference} from that."
     }
   },
   "services": {
@@ -236,7 +259,7 @@
     },
     "add_invoice": {
       "name": "Add a bill",
-      "description": "Adds a bill from your retailer. An electricity bill is checked against what the meters recorded for exactly its days; a gas or water bill is kept (Utility Tariff Assistant counts those: enter its usage there). Returns the comparison.",
+      "description": "Adds a bill from your retailer. An electricity bill is checked against what the meters recorded for exactly its days. A gas or water bill with its figures is passed on to Utility Tariff Assistant (Enter a gas / water bill), which counts its days again from them, and is checked against what that comes to. Returns the comparison.",
       "fields": {
         "start": {
           "name": "From",
@@ -265,6 +288,34 @@
         "utility": {
           "name": "Utility",
           "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
+        },
+        "heating_value": {
+          "name": "Heating value",
+          "description": "Gas: the bill's heating value (MJ/m³). With the correction factor, the bill is passed on to Utility Tariff Assistant."
+        },
+        "correction": {
+          "name": "Correction factor",
+          "description": "Gas: the bill's pressure correction factor."
+        },
+        "usage_kl": {
+          "name": "Water used (kL)",
+          "description": "Water: the kL on the bill (or give the reads). The bill is then passed on to Utility Tariff Assistant."
+        },
+        "start_read": {
+          "name": "Start read",
+          "description": "Gas (m³) or water (kL): the meter's reading at the bill's start."
+        },
+        "end_read": {
+          "name": "End read",
+          "description": "Gas (m³) or water (kL): the meter's reading at the bill's end."
+        },
+        "next_read": {
+          "name": "Next scheduled meter read",
+          "description": "Gas or water: the date the bill gives for the next read (Utility Tariff Assistant starts the next bill period the day after)."
+        },
+        "send_to_uta": {
+          "name": "Pass on to Utility Tariff Assistant",
+          "description": "Gas or water: pass the bill's figures on (on by default). Off keeps the bill only."
         }
       }
     },
@@ -336,7 +387,7 @@
     },
     "import_csv": {
       "name": "Import from CSV",
-      "description": "Adds bills and payments from a CSV file in the config folder. Columns: type (bill or payment), start, end, amount, import_kwh, export_kwh, due, kind, utility, note. Returns what was added and any rows left out.",
+      "description": "Adds bills and payments from a CSV file in the config folder. Columns: type (bill or payment), start, end, amount, import_kwh, export_kwh, heating_value, correction, usage_kl, start_read, end_read, next_read, due, kind, utility, note. Gas and water bills with their figures are passed on to Utility Tariff Assistant. Returns what was added and any rows left out.",
       "fields": {
         "file": {
           "name": "File",
@@ -346,7 +397,7 @@
     },
     "read_bill": {
       "name": "Read a bill with AI",
-      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns the period and total it found, and for electricity the kWh. With Add ticked, the bill is added (electricity's checked against your meters). Check what it read: an AI can misread.",
+      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns what it found: the period and total, and for electricity the kWh, for gas the heating value, correction factor and reads, for water the kL and reads. With Add ticked, the bill is added (electricity's checked against your meters; gas and water passed on to Utility Tariff Assistant and checked against what it prices). Check what it read: an AI can misread.",
       "fields": {
         "bill": {
           "name": "Bill",

@@ -111,8 +111,11 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   bill in **Media**, then run **Read a bill with AI** (`read_bill`) with any AI Task entity (OpenAI, Google,
   Ollama...): it returns the period, total and kWh it read, and adds the bill if you tick **Add it**. Check what it
   read: an AI can misread a bill. An electricity bill is checked against what the meters recorded for exactly its days, and a bill 10 %
-  or more off raises a notification. Gas and water bills (pick the **Utility**) are kept on their own device beside
-  Utility Tariff Assistant's figures, which count them. **Payments** (`add_payment`, `payment_made`): a bill's due
+  or more off raises a notification. Gas and water bills (pick the **Utility**) go on their own device. With the
+  bill's figures (gas: heating value and correction factor, and the reads if you like; water: the kL or the reads)
+  they're passed on to Utility Tariff Assistant's **Enter a gas bill** / **Enter a water bill**, which counts the
+  bill's days again from them and starts the next bill period, and the bill is checked against what Utility Tariff
+  Assistant prices those days at. **Read a bill with AI** reads those figures off gas and water bills too. **Payments** (`add_payment`, `payment_made`): a bill's due
   date, an instalment, a regular payment (bill smoothing) or a direct debit, for any utility; the next one is a
   sensor, with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
   your config folder.

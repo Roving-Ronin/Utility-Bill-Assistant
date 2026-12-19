@@ -63,6 +63,12 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
   (Electricity Tariff), `active_gas_tariff` (Gas Tariff), `active_water_tariff` (Water Tariff). UBA's Electricity, Gas
   and Water devices link to them ("connected via", `via_device`; UBA's `sources.uta_device`, looked up among UTA's
   entries' own devices) when they're there.
+- **Actions**: UBA calls `enter_gas_bill` (start, end, heating_value, correction, start_read, end_read, next_read)
+  and `enter_water_bill` (start, end, usage_kl or start_read / end_read, next_read) for a gas or water bill entered in
+  UBA with its figures (`add_invoice`, its options form, `import_csv`, `read_bill`; UBA's `invoices._send_to_uta`), and
+  checks the bill against the response's `bill` (gas: `usage_cost` + `supply`, returned since UTA
+  v2.0.0b6; water: `usage_cost` + the included fixed charges). A refusal (ServiceValidationError) is passed on and the
+  bill isn't kept.
 - **Attributes**: the price sensors' `forecast` (`{time, value}`); the cheapest plan's `saving_this_bill`; water's
   `bill_total` `bill_start` (ISO date) and `fixed_charges_total` `charges` (`{id: {name, per_day, this_bill}}`); gas's
   `import_cost_total` `last_reset` (the gas bill's start).
@@ -146,8 +152,11 @@ Tests never touch the network.
   used), else `bill_day`. Read each time
   (`Runtime.cycle`), never stored, so changing UTA's billing day moves UBA's periods with no recount.
 - **Bills entered and payments** live in the Store beside the ledger and survive a recount (`payments`; the Store's
-  `instalments` before v0.1.0b7 loads as payments). Each has a `utility` (absent = electricity). Only electricity
-  bills are checked against a count: gas and water are kept beside UTA's figures (UTA counts them). An invoice is only
+  `instalments` before v0.1.0b7 loads as payments). Each has a `utility` (absent = electricity). Electricity
+  bills are checked against UBA's count; a gas or water bill with its figures goes to UTA's `enter_gas_bill` /
+  `enter_water_bill` (Actions on the contract) and is checked against the response's `bill` (`uta_bill`, stored: UTA
+  priced the bill's days from the bill's own figures); without them (or `send_to_uta` off) it's only kept (`uta` says
+  why). An invoice is only
   "complete" when every one of its days was counted; a notification only for complete ones. A gas or water bill or
   payment needs UTA's Gas or Water Tariff (or one entered before), so it has a device to show on.
 - **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =
