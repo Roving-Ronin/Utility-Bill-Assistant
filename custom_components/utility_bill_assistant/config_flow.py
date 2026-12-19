@@ -31,6 +31,11 @@ from .const import (
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_LIMIT_FIXED,
     CONF_EXPORT_PRICE,
+    CONF_GAS_CORRECTION,
+    CONF_GAS_HEATING_VALUE,
+    CONF_GAS_HEATING_ZONE,
+    CONF_GAS_PLAN,
+    CONF_GAS_SENSOR,
     CONF_GRID_IN,
     CONF_INVESTMENTS,
     CONF_IMPORT_PRICE,
@@ -45,13 +50,24 @@ from .const import (
     ENERGY_KEYS,
     NAME,
     PAYMENT_KINDS,
+    CONF_WATER_BILL_INCLUDES,
+    CONF_WATER_FIGURES,
+    CONF_WATER_FIXED_BILLING,
+    CONF_WATER_METER_MM,
+    CONF_WATER_PLAN,
+    CONF_WATER_SENSOR,
+    CONF_WATER_SEWERED,
+    CONF_WATER_SKIP,
     UTILITY_ELECTRICITY,
     UTILITY_GAS,
 )
 from .sources import (
     async_energy_suggestions,
     async_known_suggestions,
+    uta_active_options,
     uta_active_prices,
+    uta_fuel_plans,
+    uta_pinned_plan,
     uta_plans,
     utilities_found,
 )
@@ -160,6 +176,99 @@ def installs_schema(values: dict[str, Any]) -> vol.Schema:
     )
 
 
+NONE = "none"
+BILLING_MODES = ["reads", "monthly", "days"]
+DAY = selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=28, step=1, mode=selector.NumberSelectorMode.BOX))
+EVERY = selector.NumberSelector(selector.NumberSelectorConfig(min=7, max=100, step=1, mode=selector.NumberSelectorMode.BOX))
+FIGURE_FIELDS = ("water_figure_1", "water_figure_2", "water_figure_3")
+#: Utility Tariff Assistant's Active Tariff options that pre-fill ours (theirs -> ours)
+UTA_GAS_OPTIONS = {"gas_active_entry": CONF_GAS_PLAN, "gas_sensor": CONF_GAS_SENSOR,
+                   "gas_heating_value": CONF_GAS_HEATING_VALUE, "gas_correction": CONF_GAS_CORRECTION,
+                   "gas_heating_zone": CONF_GAS_HEATING_ZONE, "gas_billing_mode": "gas_billing_mode",
+                   "gas_billing_day": "gas_billing_day", "gas_billing_every": "gas_billing_every",
+                   "gas_billing_anchor": "gas_billing_anchor"}
+UTA_WATER_OPTIONS = {"water_active_entry": CONF_WATER_PLAN, "water_sensor": CONF_WATER_SENSOR,
+                     "water_meter_mm": CONF_WATER_METER_MM, "water_sewered": CONF_WATER_SEWERED,
+                     "water_skip": CONF_WATER_SKIP, "water_figures": CONF_WATER_FIGURES,
+                     "water_fixed_billing": CONF_WATER_FIXED_BILLING, "water_bill_includes": CONF_WATER_BILL_INCLUDES,
+                     "water_billing_mode": "water_billing_mode", "water_billing_day": "water_billing_day",
+                     "water_billing_every": "water_billing_every", "water_billing_anchor": "water_billing_anchor"}
+
+
+def _plan_choice(hass: HomeAssistant, fuel: str, key: str, values: dict[str, Any]) -> dict[Any, Any]:
+    plans = uta_fuel_plans(hass, fuel)
+    options = [selector.SelectOptionDict(value=NONE, label="Not counted here")]
+    options += [selector.SelectOptionDict(value=k, label=v) for k, v in plans.items()]
+    current = values.get(key) if values.get(key) in plans else NONE
+    return {vol.Required(key, default=current): selector.SelectSelector(
+        selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN))}
+
+
+def _billing(utility: str, values: dict[str, Any]) -> dict[Any, Any]:
+    return {
+        vol.Required(f"{utility}_billing_mode", default=values.get(f"{utility}_billing_mode") or "reads"):
+            selector.SelectSelector(selector.SelectSelectorConfig(options=BILLING_MODES,
+                                                                  translation_key="billing_mode")),
+        _opt(f"{utility}_billing_day", values): DAY,
+        _opt(f"{utility}_billing_every", values): EVERY,
+        _opt(f"{utility}_billing_anchor", values): DATE,
+    }
+
+
+def gas_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
+    return vol.Schema({
+        **_plan_choice(hass, "gas", CONF_GAS_PLAN, values),
+        _opt(CONF_GAS_SENSOR, values): SENSOR,
+        _opt(CONF_GAS_HEATING_VALUE, values): RATE,
+        _opt(CONF_GAS_CORRECTION, values): RATE,
+        _opt(CONF_GAS_HEATING_ZONE, values): selector.TextSelector(),
+        **_billing("gas", values),
+    })
+
+
+def water_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
+    return vol.Schema({
+        **_plan_choice(hass, "water", CONF_WATER_PLAN, values),
+        _opt(CONF_WATER_SENSOR, values): SENSOR,
+        vol.Required(CONF_WATER_BILL_INCLUDES, default=values.get(CONF_WATER_BILL_INCLUDES) or "sewerage"):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=["usage", "access", "sewerage", "all"], translation_key="bill_includes")),
+        vol.Required(CONF_WATER_FIXED_BILLING, default=values.get(CONF_WATER_FIXED_BILLING) or "daily"):
+            selector.SelectSelector(selector.SelectSelectorConfig(options=["daily", "quarterly"],
+                                                                  translation_key="fixed_billing")),
+        **_billing("water", values),
+    })
+
+
+def property_charges(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    """A water plan's charges set by property value (the home's own figure), at most three."""
+    return [c for c in plan.get("charges") or () if c.get("property_value")][:len(FIGURE_FIELDS)]
+
+
+def water_home_schema(plan: dict[str, Any], values: dict[str, Any]) -> vol.Schema | None:
+    """The home's settings the water plan prices by: meter size, sewer, optional charges, property-value figures."""
+    from utility_tariff_engine import water  # noqa: PLC0415
+
+    fields: dict[Any, Any] = {}
+    if sizes := water.meter_sizes(plan):
+        default = values.get(CONF_WATER_METER_MM) or (plan.get("meter_sizes") or {}).get("default", sizes[0])
+        fields[vol.Required(CONF_WATER_METER_MM, default=str(default))] = selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[str(mm) for mm in sizes], mode=selector.SelectSelectorMode.DROPDOWN))
+    if any(c.get("kind") == "sewerage" for c in plan.get("charges") or ()) or plan.get("sewerage_usage") \
+            or plan.get("sewered_import"):
+        fields[vol.Required(CONF_WATER_SEWERED, default=values.get(CONF_WATER_SEWERED, True) is not False)] = (
+            selector.BooleanSelector())
+    if optional := [c for c in plan.get("charges") or () if c.get("optional")]:
+        fields[vol.Optional(CONF_WATER_SKIP, default=list(values.get(CONF_WATER_SKIP) or []))] = (
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=c["id"], label=c["name"]) for c in optional], multiple=True)))
+    figures = values.get(CONF_WATER_FIGURES) or {}
+    for field, charge in zip(FIGURE_FIELDS, property_charges(plan), strict=False):
+        value = figures.get(charge["id"])
+        fields[vol.Optional(field, description={"suggested_value": value} if value is not None else None)] = RATE
+    return vol.Schema(fields) if fields else None
+
+
 class _Steps:
     """The steps both flows walk, filling `self.values`."""
 
@@ -264,8 +373,88 @@ class _Steps:
             for key in installs_schema({}).schema:
                 self.values.pop(str(key), None)
             self.values.update(_clean(user_input))
-            return self._finish()
+            return await self.async_step_gas()
         return self.async_show_form(step_id="installations", data_schema=installs_schema(self.values))
+
+    def _prefill(self, mapping: dict[str, str], plan_key: str) -> bool:
+        """Blank gas or water settings from Utility Tariff Assistant's Active Tariff (its own settings for them), once:
+        only while this utility isn't set up here. Whether anything was filled."""
+        if self.values.get(plan_key) or getattr(self, f"_prefilled_{plan_key}", False):
+            return False
+        setattr(self, f"_prefilled_{plan_key}", True)
+        theirs = uta_active_options(self.hass)
+        filled = False
+        for their_key, our_key in mapping.items():
+            if theirs.get(their_key) not in (None, "", []) and self.values.get(our_key) in (None, "", []):
+                self.values[our_key] = theirs[their_key]
+                filled = True
+        return filled
+
+    def _take(self, user_input: dict[str, Any], keys: list[str]) -> None:
+        for key in keys:
+            self.values.pop(key, None)
+        self.values.update(_clean(user_input))
+
+    async def async_step_gas(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Gas, counted here: the plan in use (a Utility Tariff Assistant gas plan), the meter, the bill's figures
+        until a bill's are entered, bill periods. Skipped when Utility Tariff Assistant has no gas plan."""
+        keys = [str(k) for k in gas_schema(self.hass, {}).schema]
+        if user_input is not None:
+            self._take(user_input, keys)
+            if self.values.get(CONF_GAS_PLAN) == NONE:
+                for key in keys:
+                    self.values.pop(key, None)
+            return await self.async_step_water()
+        if not uta_fuel_plans(self.hass, "gas"):
+            return await self.async_step_water()
+        filled = self._prefill(UTA_GAS_OPTIONS, CONF_GAS_PLAN)
+        return self.async_show_form(
+            step_id="gas", data_schema=gas_schema(self.hass, self.values),
+            description_placeholders={"found": "Utility Tariff Assistant's gas settings" if filled else "your settings"},
+        )
+
+    async def async_step_water(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Water, counted here: the plan in use (a Utility Tariff Assistant water plan), the meter, bill periods, what
+        the Water bill includes. Skipped when Utility Tariff Assistant has no water plan."""
+        keys = [str(k) for k in water_schema(self.hass, {}).schema]
+        if user_input is not None:
+            self._take(user_input, keys)
+            if self.values.get(CONF_WATER_PLAN) == NONE:
+                for key in (*keys, CONF_WATER_METER_MM, CONF_WATER_SEWERED, CONF_WATER_SKIP, CONF_WATER_FIGURES):
+                    self.values.pop(key, None)
+                return self._finish()
+            return await self.async_step_water_home()
+        if not uta_fuel_plans(self.hass, "water"):
+            return self._finish()
+        filled = self._prefill(UTA_WATER_OPTIONS, CONF_WATER_PLAN)
+        return self.async_show_form(
+            step_id="water", data_schema=water_schema(self.hass, self.values),
+            description_placeholders={"found": "Utility Tariff Assistant's water settings" if filled else "your settings"},
+        )
+
+    async def async_step_water_home(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The home's settings the chosen water plan prices by."""
+        plan = uta_pinned_plan(self.hass, self.values.get(CONF_WATER_PLAN)) or {}
+        schema = water_home_schema(plan, self.values)
+        if schema is None:
+            return self._finish()
+        if user_input is not None:
+            for key in (CONF_WATER_METER_MM, CONF_WATER_SEWERED, CONF_WATER_SKIP, CONF_WATER_FIGURES):
+                self.values.pop(key, None)
+            data = dict(user_input)
+            figures = {charge["id"]: float(data.pop(field)) for field, charge
+                       in zip(FIGURE_FIELDS, property_charges(plan), strict=False) if data.get(field) is not None}
+            for field in FIGURE_FIELDS:
+                data.pop(field, None)
+            if CONF_WATER_METER_MM in data:
+                data[CONF_WATER_METER_MM] = int(data[CONF_WATER_METER_MM])
+            self.values.update({k: v for k, v in data.items() if v not in (None, "")})
+            if figures:
+                self.values[CONF_WATER_FIGURES] = figures
+            return self._finish()
+        names = ", ".join(f"{n}: {c['name']}" for n, c in enumerate(property_charges(plan), start=1))
+        return self.async_show_form(step_id="water_home", data_schema=schema,
+                                    description_placeholders={"figures": names or "none"})
 
     def _finish(self) -> ConfigFlowResult:
         raise NotImplementedError
@@ -413,7 +602,7 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
             if data["end"] < data["start"]:
                 errors["end"] = "end_before_start"
             elif data.get("utility", UTILITY_ELECTRICITY) != UTILITY_ELECTRICITY:
-                self._bill = data  # its figures next, for Utility Tariff Assistant
+                self._bill = data  # its figures next, to count its days
                 return await (self.async_step_add_gas_bill() if data["utility"] == UTILITY_GAS
                               else self.async_step_add_water_bill())
             else:
@@ -425,13 +614,13 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         )
 
     async def async_step_add_gas_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """A gas bill's figures, passed on to Utility Tariff Assistant's enter_gas_bill (both factors needed)."""
+        """A gas bill's figures, to count its days (both factors needed)."""
         if user_input is not None:
             return await self._save_bill(self._bill | _dates(user_input), "add_gas_bill", user_input)
         return self.async_show_form(step_id="add_gas_bill", data_schema=GAS_BILL_FORM)
 
     async def async_step_add_water_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """A water bill's kL or reads, passed on to Utility Tariff Assistant's enter_water_bill."""
+        """A water bill's kL or reads, to count its days."""
         if user_input is not None:
             return await self._save_bill(self._bill | _dates(user_input), "add_water_bill", user_input)
         return self.async_show_form(step_id="add_water_bill", data_schema=WATER_BILL_FORM)
@@ -443,18 +632,18 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
 
         try:
             checked = await async_add_invoice(self.hass, self.config_entry.runtime_data, data)
-        except ServiceValidationError as err:  # Utility Tariff Assistant refused the bill's figures
+        except ServiceValidationError as err:  # the bill's figures couldn't be counted
             schema = {"add_gas_bill": GAS_BILL_FORM, "add_water_bill": WATER_BILL_FORM}.get(step, BILL_FORM)
             return self.async_show_form(
                 step_id=step, data_schema=self.add_suggested_values_to_schema(schema, user_input),
-                errors={"base": "uta_refused"},
+                errors={"base": "refused"},
                 description_placeholders={"detail": str(err) or str(err.translation_key or "")},
             )
         if checked["counted"] is None:  # gas or water not passed on: kept only
             return self.async_abort(reason="bill_kept", description_placeholders={
-                "utility": checked["utility"], "why": checked.get("uta") or ""})
+                "utility": checked["utility"], "why": checked.get("counting") or ""})
         return self.async_abort(
-            reason="bill_added" if checked["utility"] == UTILITY_ELECTRICITY else "bill_added_uta",
+            reason="bill_added" if checked["utility"] == UTILITY_ELECTRICITY else "bill_added_counted",
             description_placeholders={
                 "counted": f"{checked['counted']:.2f}",
                 "difference": f"{checked['difference']:+.2f}",

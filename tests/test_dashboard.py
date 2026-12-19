@@ -151,53 +151,43 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     assert any("rather than now" in t["tip"] for t in tips)
 
 
-async def test_water_view_from_utility_tariff_assistant(hass: HomeAssistant, hass_ws_client) -> None:
-    """UTA's Water Tariff (v1.5.0) gets its own view, from its entities by unique ID; none without it."""
+async def test_gas_and_water_views_counted_here(hass: HomeAssistant, hass_ws_client) -> None:
+    """Gas and water counted here get a view each, from this integration's own entities (a renamed one still shows),
+    after the electricity pages; none until they're set up. Their templates render."""
+    from homeassistant.helpers.template import Template
+
+    from tests.test_gas_water import add_uta_plans
+
+    plans = add_uta_plans(hass)
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": WS_TYPE})
-    assert "Water" not in [v["title"] for v in (await client.receive_json())["result"]["views"]]
+    titles = [v["title"] for v in (await client.receive_json())["result"]["views"]]
+    assert "Gas" not in titles and "Water" not in titles
 
+    hass.config_entries.async_update_entry(entry, options=OPTIONS | {"gas_plan": plans["gas"],
+                                                                     "water_plan": plans["water"]})
+    await hass.async_block_till_done(wait_background_tasks=True)
     reg = er.async_get(hass)
-    ids = {}
-    for key in ("bill_total", "bill_today", "bill_lifetime", "usage_cost_total", "fixed_charges_total", "usage",
-                "import_price", "fixed_charges_rate"):
-        ids[key] = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"active_water_tariff_{key}").entity_id
-        hass.states.async_set(ids[key], "1.0")
-    ids["active_plan"] = reg.async_get_or_create("select", "utility_tariff_assistant",
-                                                 "active_water_tariff_active_plan").entity_id
-    ids["meter_reading"] = reg.async_get_or_create("number", "utility_tariff_assistant",
-                                                   "active_water_tariff_meter_reading").entity_id  # UTA v2.0.0b5
-    # A renamed one still shows
-    reg.async_update_entity(ids["bill_total"], new_entity_id="sensor.my_water_bill")
-    hass.states.async_set("sensor.my_water_bill", "123.45", {"bill_start": "2026-10-01"})
-    hass.states.async_set(ids["fixed_charges_total"], "40.00",
-                          {"charges": {"access": {"name": "Water service", "per_day": 0.5, "this_bill": 36.0}}})
-
+    reg.async_update_entity("sensor.uba_water_bill_total", new_entity_id="sensor.my_water_bill")
+    await hass.async_block_till_done()
     await client.send_json({"id": 2, "type": WS_TYPE})
     views = (await client.receive_json())["result"]["views"]
-    water = next(v for v in views if v["title"] == "Water")
-    used = _entities(water)
-    assert "sensor.my_water_bill" in used
-    assert {ids["bill_today"], ids["usage"], ids["bill_lifetime"], ids["import_price"], ids["fixed_charges_rate"],
-            ids["active_plan"], ids["meter_reading"]} <= used
-    assert {"type": "tile", "entity": ids["meter_reading"], "name": "Meter Reading", "vertical": True} in [
-        c for s in water["sections"] for c in s["cards"]]
-    text = str(water)
-    assert "state_attr('sensor.my_water_bill', 'bill_start')" in text
-    assert f"state_attr('{ids['fixed_charges_total']}', 'charges')" in text
-    types = {c["type"] for s in water["sections"] for c in s["cards"]}
-    assert types <= {"heading", "tile", "markdown", "statistics-graph"}
-    # Only the bill so far: the rest of the view drops out
-    for key, entity_id in ids.items():
-        if key != "bill_total":
-            reg.async_remove(entity_id)
-    await client.send_json({"id": 3, "type": WS_TYPE})
-    water = next(v for v in (await client.receive_json())["result"]["views"] if v["title"] == "Water")
-    assert _entities(water) == {"sensor.my_water_bill"}
+    assert [v["title"] for v in views][-2:] == ["Gas", "Water"]
+    gas, water = views[-2], views[-1]
+    assert {"sensor.uba_gas_bill_total", "sensor.uba_gas_import_price_mj", "sensor.uba_gas_usage_mj",
+            "number.uba_gas_meter_reading", "sensor.uba_gas_bill_lifetime"} <= _entities(gas)
+    assert {"sensor.my_water_bill", "sensor.uba_water_usage", "sensor.uba_water_import_price",
+            "number.uba_water_meter_reading"} <= _entities(water)
+    for view in (gas, water):
+        assert {c["type"] for s in view["sections"] for c in s["cards"]} <= {"heading", "tile", "markdown",
+                                                                            "statistics-graph"}
+        text = "\n".join(Template(c["content"], hass).async_render(parse_result=False)
+                         for s in view["sections"] for c in s["cards"] if c["type"] == "markdown")
+        assert "to today" in text
 
 
 async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freezer) -> None:
@@ -249,36 +239,3 @@ async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freez
     assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from UTA's plans
 
 
-async def test_gas_view_from_utility_tariff_assistant(hass: HomeAssistant, hass_ws_client) -> None:
-    """UTA's Gas Tariff (v1.4.0) gets its own view, from its entities by unique ID; none without it. Its templates
-    render."""
-    from homeassistant.helpers.template import Template
-
-    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    client = await hass_ws_client(hass)
-    await client.send_json({"id": 1, "type": WS_TYPE})
-    assert "Gas" not in [v["title"] for v in (await client.receive_json())["result"]["views"]]
-
-    reg = er.async_get(hass)
-    ids = {}
-    for key in ("import_cost_total", "supply_charge_total", "import_cost_today", "supply_charge_today",
-                "import_cost_lifetime", "supply_charge_lifetime", "usage_mj", "import_price_mj", "import_price_m3",
-                "supply_charge_rate", "cheapest_plan"):
-        ids[key] = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"active_gas_tariff_{key}").entity_id
-        hass.states.async_set(ids[key], "1.5")
-    hass.states.async_set(ids["import_cost_total"], "40.25", {"last_reset": "2026-11-20T12:00:00+00:00"})
-    meter = reg.async_get_or_create("number", "utility_tariff_assistant", "active_gas_tariff_meter_reading").entity_id
-    await client.send_json({"id": 2, "type": WS_TYPE})
-    views = (await client.receive_json())["result"]["views"]
-    assert [v["title"] for v in views][-1] == "Gas"  # after the electricity pages (no water here)
-    gas = views[-1]
-    used = _entities(gas)
-    assert {ids["import_price_mj"], ids["usage_mj"], ids["import_cost_lifetime"], ids["cheapest_plan"], meter} <= used
-    text = "\n".join(Template(c["content"], hass).async_render(parse_result=False)
-                     for s in gas["sections"] for c in s["cards"] if c["type"] == "markdown")
-    assert "20 Nov 2026 to today" in text
-    assert "41.75" in text  # gas used 40.25 + supply 1.50
-    assert "**Today** 3.00" in text

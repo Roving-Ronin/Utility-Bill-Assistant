@@ -21,6 +21,8 @@
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/Roving-Ronin/Utility-Bill-Assistant/issues",
-  "requirements": [],
+  "requirements": [
+    "utility-tariff-engine==0.2.0b1"
+  ],
   "version": "0.0.0"
 }

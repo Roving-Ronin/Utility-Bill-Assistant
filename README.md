@@ -113,9 +113,8 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   read: an AI can misread a bill. An electricity bill is checked against what the meters recorded for exactly its days, and a bill 10 %
   or more off raises a notification. Gas and water bills (pick the **Utility**) go on their own device. With the
   bill's figures (gas: heating value and correction factor, and the reads if you like; water: the kL or the reads)
-  they're passed on to Utility Tariff Assistant's **Enter a gas bill** / **Enter a water bill**, which counts the
-  bill's days again from them and starts the next bill period, and the bill is checked against what Utility Tariff
-  Assistant prices those days at. **Read a bill with AI** reads those figures off gas and water bills too. **Payments** (`add_payment`, `payment_made`): a bill's due
+  their days are counted from them and the next bill period starts the day after, and the bill is checked against
+  what those days come to on your plan. **Read a bill with AI** reads those figures off gas and water bills too. **Payments** (`add_payment`, `payment_made`): a bill's due
   date, an instalment, a regular payment (bill smoothing) or a direct debit, for any utility; the next one is a
   sensor, with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
   your config folder.
@@ -144,10 +143,26 @@ The Bill sensors' attributes give the kWh behind them (home, grid, solar, batter
 charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
 (`meter_mismatch_kwh`).
 
-With Utility Tariff Assistant's Gas or Water Tariff, **Utility Bill Assistant - Gas** and **- Water** devices carry
-**Gas / Water Last Bill Entered** (`sensor.uba_gas_last_invoice`, `sensor.uba_water_last_invoice`) and **Next
-Payment** (`sensor.uba_gas_next_payment`, `sensor.uba_water_next_payment`). Each device is linked to Utility Tariff
-Assistant's device for that utility.
+## Gas and water
+
+Choose your gas or water plan (one you've added in Utility Tariff Assistant) in the **Gas** and **Water** steps of setup
+or Settings, and Utility Bill Assistant counts it: from a meter sensor if you have one, else from meter readings you
+enter (**Record a meter reading**, or type the dial's figure into the **Meter Reading**) and bills with their reads.
+The first time, what Utility Tariff Assistant had already counted, and the bills and readings entered there, carry
+over. The steps are filled from Utility Tariff Assistant's own gas and water settings.
+
+- **Gas** is counted in the meter's m³ and priced in MJ: each day at its bill's heating value and correction factor
+  (the last bill's until this one's is entered, or a Victorian heating value zone's daily figure), over the plan's
+  blocks across the bill's days. Sensors: **Gas Price** (MJ, m³), **Supply Charge Rate**, **Gas Usage** (MJ, for the
+  Energy dashboard, and m³), and **Usage Cost**, **Supply Charge** and **Bill** for today, this bill and since counting
+  began (`sensor.uba_gas_*`).
+- **Water** is counted in kL and priced on the plan's steps for your meter size and sewer connection, with its fixed
+  charges by the day or a quarter in advance. Sensors: **Water Price** (kL), **Fixed Charges Rate**, **Water Usage**,
+  and **Usage Cost**, **Fixed Charges** and **Bill** (what *Water bill includes* names) for today, this bill and since
+  counting began (`sensor.uba_water_*`).
+
+Each is a device (**Utility Bill Assistant - Gas** / **- Water**) with its **Last Bill Entered** and **Next Payment**,
+linked to Utility Tariff Assistant's device for that utility.
 
 ## Other investments: an EV, a heat pump
 
@@ -175,10 +190,8 @@ there's nothing to install. **Beta:** the electricity pages are a copy of Utilit
 card, on Utility Bill Assistant's and Utility Tariff Assistant's figures: **Electricity** (this bill and where it's
 heading, the price right now), **Save money**, **Savings**, **Best time**, **Tariff history**, **Efficiency**,
 **This bill** and **Plan**. Cards for figures that aren't published yet say "No data yet" or show their own "not
-yet" note. **Gas** and **Water** follow when Utility Tariff Assistant has them: Utility Bill Assistant sets up
-electricity, and shows the gas and water bills Utility Tariff Assistant prices (setup's first step says which it
-found), each with a **Meter Reading** tile when Utility Tariff Assistant has one (v2.0.0b5): type your
-meter's figure into it there. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML
+yet" note. **Gas** and **Water** pages follow when they're counted here, each with a **Meter Reading** tile: type
+your meter's figure into it there. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML
 to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the

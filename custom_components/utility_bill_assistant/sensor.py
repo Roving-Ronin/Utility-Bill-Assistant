@@ -11,7 +11,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
@@ -22,13 +21,14 @@ from .const import (
     DEFAULT_LOAD_KWH,
     DEFAULT_WINDOW_HOURS,
     DOMAIN,
-    NAME,
     UTILITIES,
     UTILITY_ELECTRICITY,
 )
 from .engine.windows import cheapest, now_window
+from .entity import UbaSensor
+from .utility_sensors import utility_sensors
 from .invoices import check, next_payment, unpaid, utility_of
-from .sources import forecast_points, uta_device, uta_entity, uta_has
+from .sources import forecast_points, uta_entity
 from .engine.savings import Day
 from .runtime import Runtime
 
@@ -68,15 +68,17 @@ async def async_setup_entry(
     for utility in utilities_shown(hass, runtime):
         entities += [LastInvoiceSensor(runtime, utility), NextPaymentSensor(runtime, utility)]
     entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
+    entities += utility_sensors(runtime)
     _remove_unshown(hass, entry, {e.unique_id for e in entities})
     async_add_entities(entities)
 
 
 def utilities_shown(hass: HomeAssistant, runtime: Runtime) -> list[str]:
-    """Electricity, and gas and water when Utility Tariff Assistant prices them or a bill or payment was entered for
-    them: each is a device with its last bill entered and next payment."""
+    """Electricity, and gas and water when they're set up here or a bill or payment was entered for them: each is a
+    device with its last bill entered and next payment (and, set up, what's counted)."""
     entered = {utility_of(i) for i in [*runtime.invoices, *runtime.payments]}
-    return [u for u in UTILITIES if u == UTILITY_ELECTRICITY or u in entered or uta_has(hass, u)]
+    configured = {u for u, t in (("gas", runtime.gas), ("water", runtime.water)) if t.configured}
+    return [u for u in UTILITIES if u == UTILITY_ELECTRICITY or u in entered or u in configured]
 
 
 def _move_next_instalment(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -99,32 +101,6 @@ def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | Non
             item.unique_id.startswith(f"{entry.entry_id}_{u}_") for u in UTILITIES if u != UTILITY_ELECTRICITY
         ):
             registry.async_remove(item.entity_id)
-
-
-class UbaSensor(SensorEntity):
-    """A utility's figure (electricity unless said), updated whenever the count moves on. Each utility is a device,
-    linked to Utility Tariff Assistant's device for it (its Electricity, Gas or Water Tariff) when there is one."""
-
-    _attr_should_poll = False
-    _attr_has_entity_name = False
-
-    def __init__(self, runtime: Runtime, key: str, utility: str = UTILITY_ELECTRICITY) -> None:
-        self.runtime = runtime
-        self.utility = utility
-        entry = runtime.entry
-        self._attr_unique_id = f"{entry.entry_id}_{utility}_{key}"
-        self.entity_id = f"sensor.uba_{utility}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")},
-            name=f"{NAME} - {utility.capitalize()}",
-            manufacturer="Roving-Ronin",
-            entry_type=DeviceEntryType.SERVICE,
-        )
-        if via := uta_device(runtime.hass, utility):
-            self._attr_device_info["via_device"] = via
-
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self.runtime.async_add_listener(self.async_write_ha_state))
 
 
 class FigureSensor(UbaSensor):

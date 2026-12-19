@@ -8,7 +8,7 @@ A dashboard whose whole configuration is
 asks for its cards each time it opens (`strategy.py` serves the script that asks). Entities are found by unique ID,
 so a renamed entity still shows. The electricity pages are a copy of Utility Tariffs' bill dashboard
 (`dashboard_bill.yaml`, from macuistin/ha-utility-tariffs, MIT): standard cards, its pictures drawn by markdown
-templates. Water follows when Utility Tariff Assistant has it.
+templates. Gas and Water follow when they're counted here.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
-from .sources import uta_entity, uta_gas_entity, uta_water_entity
+from .sources import uta_entity
 
 TEMPLATE = Path(__file__).with_name("dashboard_bill.yaml")
 TEMPLATE_KEY = f"{DOMAIN}_dashboard_template"
@@ -41,12 +41,12 @@ class _Ids:
         return self._registry.async_get_entity_id("sensor", DOMAIN, f"{self._entry_id}_{UTILITY_ELECTRICITY}_{key}")
 
 
-def _uba(hass: HomeAssistant, utility: str, key: str) -> str | None:
-    """One of this integration's gas or water sensors (its device's last bill entered and next payment)."""
+def _uba(hass: HomeAssistant, utility: str, key: str, domain: str = "sensor") -> str | None:
+    """One of this integration's gas or water entities, by its key."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
         return None
-    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entries[0].entry_id}_{utility}_{key}")
+    return er.async_get(hass).async_get_entity_id(domain, DOMAIN, f"{entries[0].entry_id}_{utility}_{key}")
 
 
 def _tile(entity: str | None, name: str, icon: str | None = None) -> dict[str, Any] | None:
@@ -101,38 +101,32 @@ def _chart(title: str, entities: list[str | None], period: str, days: int) -> di
 
 
 def _gas_view(hass: HomeAssistant) -> dict[str, Any] | None:
-    """Utility Tariff Assistant's Gas Tariff (v1.4.0): the gas bill so far (gas used + supply charge), prices and the
-    gas used. UTA prices gas (blocks, heating values), so UBA shows its figures rather than counting its own."""
+    """Gas, counted here: the gas bill so far (usage + supply charge), prices and the gas used."""
     def gas(key: str, domain: str = "sensor") -> str | None:
-        return uta_gas_entity(hass, key, domain)
+        return _uba(hass, "gas", key, domain)
 
-    cost, supply = gas("import_cost_total"), gas("supply_charge_total")
-    if not cost:
+    cost, supply, bill = gas("import_cost_total"), gas("supply_charge_total"), gas("bill_total")
+    if not bill:
         return None
-    parts = [(cost, "Gas used")] + ([(supply, "Supply charge")] if supply else [])
-    total = " + ".join(f"(states('{e}') | float(0))" for e, _ in parts)
     summary = [
-        f"**{{{{ (state_attr('{cost}', 'last_reset') | as_datetime(now())) | as_local | as_timestamp "
-        "| timestamp_custom('%-d %b %Y') }} to today**",
+        f"**{{{{ state_attr('{bill}', 'bill_start') }}}} to today** · {{{{ state_attr('{bill}', 'plan') }}}}",
         "",
         "| | |",
         "|---|---:|",
-        *(f"| {label} | {_money(e)} |" for e, label in parts),
-        f"| **Gas bill so far** | **{{{{ '%.2f' | format({total}) }}}}** |",
+        f"| Gas used | {_money(cost)} |",
+        f"| Supply charge | {_money(supply)} |",
+        f"| **Gas bill so far** | **{_money(bill)}** |",
         "",
-        "Utility Tariff Assistant prices the gas by its plan's blocks over the bill's days, in MJ (the meter's m³ times "
-        "the heating value and correction factor).",
+        "Priced by the plan's blocks over the bill's days, in MJ (the meter's m³ times the heating value and correction "
+        "factor: the last bill's until this bill's are entered).",
     ]
-    today = [e for e in (gas("import_cost_today"), gas("supply_charge_today")) if e]
-    today_sum = " + ".join(f"(states('{e}') | float(0))" for e in today)
-    today_card = _markdown(f"**Today** {{{{ '%.2f' | format({today_sum}) }}}}") if today else None
     return _view("Gas", "gas", "mdi:fire", [
         _section("This gas bill", [
-            _markdown("\n".join(summary)), today_card,
-            _tile(gas("active_plan", "select"), "Plan"), _tile(gas("cheapest_plan"), "Cheapest plan"),
-            _tile(gas("meter_reading", "number"), "Meter Reading"),  # UTA v2.0.0b5
+            _tile(bill, "So far"), _tile(gas("bill_today"), "Today"),
+            _tile(gas("meter_reading", "number"), "Meter Reading"),
             _tile(_uba(hass, "gas", "last_invoice"), "Last bill entered"),
             _tile(_uba(hass, "gas", "next_payment"), "Next payment"),
+            _markdown("\n".join(summary)),
         ]),
         _section("Prices", [
             _tile(gas("import_price_mj"), "Gas, an MJ"), _tile(gas("import_price_m3"), "Gas, a m³"),
@@ -140,55 +134,38 @@ def _gas_view(hass: HomeAssistant) -> dict[str, Any] | None:
         ]),
         _section("Day by day, month by month", [
             _chart("Gas used each day (MJ)", [gas("usage_mj")], "day", 62),
-            _chart("The gas bill each day", [gas("import_cost_lifetime"), gas("supply_charge_lifetime")], "day", 62),
-            _chart("The gas bill each month", [gas("import_cost_lifetime"), gas("supply_charge_lifetime")], "month", 730),
+            _chart("The gas bill each day", [gas("bill_lifetime")], "day", 62),
+            _chart("The gas bill each month", [gas("bill_lifetime")], "month", 730),
         ]),
     ])
 
 
-
-
 def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
-    """Utility Tariff Assistant's Water Tariff (v1.5.0): the water bill so far, what's in it and the water used. UTA
-    prices water (steps, fixed charges, sewerage), so UBA shows its figures rather than counting its own."""
+    """Water, counted here: the water bill so far, what's in it and the water used."""
     def water(key: str, domain: str = "sensor") -> str | None:
-        return uta_water_entity(hass, key, domain)
+        return _uba(hass, "water", key, domain)
 
     bill, usage_cost, fixed = water("bill_total"), water("usage_cost_total"), water("fixed_charges_total")
     if not bill:
         return None
     summary = [
-        f"**{{{{ state_attr('{bill}', 'bill_start') }}}} to today**",
+        f"**{{{{ state_attr('{bill}', 'bill_start') }}}} to today** · {{{{ state_attr('{bill}', 'plan') }}}}",
         "",
         "| | |",
         "|---|---:|",
-    ]
-    if usage_cost:
-        summary.append(f"| Water used | {_money(usage_cost)} |")
-    if fixed:
-        summary += [
-            f"{{% for c in (state_attr('{fixed}', 'charges') or {{}}).values() %}}| {{{{ c.name }}}} | "
-            "{{ '%.2f' | format(c.this_bill) }} |",
-            "{% endfor %}",
-        ]
-    summary += [
+        f"| Water used | {_money(usage_cost)} |",
+        f"{{% for c in (state_attr('{fixed}', 'charges') or {{}}).values() %}}| {{{{ c.name }}}} | "
+        "{{ '%.2f' | format(c.this_bill) }} |",
+        "{% endfor %}",
         f"| **Water bill so far** | **{_money(bill)}** |",
         "",
-        "The water bill is what Utility Tariff Assistant's *Water bill includes* names: the water used, and the fixed "
-        "charges your water bill carries (charges on a council rates notice aren't in it). Water is GST-free.",
+        "The water bill is the water used and the fixed charges the settings' *Water bill includes* names (charges on a "
+        "council rates notice aren't in it). Water is GST-free.",
     ]
-    usage, lifetime = water("usage"), water("bill_lifetime")
-
-    def chart(title: str, entity: str | None, period: str, days: int) -> dict[str, Any] | None:
-        if not entity:
-            return None
-        return {"type": "statistics-graph", "title": title, "entities": [entity], "stat_types": ["change"],
-                "period": period, "days_to_show": days, "chart_type": "bar", "grid_options": {"columns": "full"}}
-
     return _view("Water", "water", "mdi:water", [
         _section("This water bill", [
-            _tile(bill, "So far"), _tile(water("bill_today"), "Today"), _tile(water("active_plan", "select"), "Plan"),
-            _tile(water("meter_reading", "number"), "Meter Reading"),  # UTA v2.0.0b5
+            _tile(bill, "So far"), _tile(water("bill_today"), "Today"),
+            _tile(water("meter_reading", "number"), "Meter Reading"),
             _tile(_uba(hass, "water", "last_invoice"), "Last bill entered"),
             _tile(_uba(hass, "water", "next_payment"), "Next payment"),
             _markdown("\n".join(summary)),
@@ -197,9 +174,9 @@ def _water_view(hass: HomeAssistant) -> dict[str, Any] | None:
             _tile(water("import_price"), "Water, a kL"), _tile(water("fixed_charges_rate"), "Fixed charges, a day"),
         ]),
         _section("Day by day, month by month", [
-            chart("Water used each day (kL)", usage, "day", 62),
-            chart("The water bill each day", lifetime, "day", 62),
-            chart("The water bill each month", lifetime, "month", 730),
+            _chart("Water used each day (kL)", [water("usage")], "day", 62),
+            _chart("The water bill each day", [water("bill_lifetime")], "day", 62),
+            _chart("The water bill each month", [water("bill_lifetime")], "month", 730),
         ]),
     ])
 
@@ -235,7 +212,7 @@ def _resolve(hass: HomeAssistant, ids: _Ids, template: dict[str, Any]) -> dict[s
 
 def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
     """The dashboard for the first loaded entry, or None when there's none: the copy of Utility Tariffs' bill
-    dashboard, then Water when Utility Tariff Assistant has it."""
+    dashboard, then Gas and Water when they're counted here."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     template = hass.data.get(TEMPLATE_KEY)
     if not entries or template is None:

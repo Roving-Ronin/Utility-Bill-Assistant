@@ -3,7 +3,7 @@
     "step": {
       "prices": {
         "title": "Prices: the plan you're on",
-        "description": "Utilities: {utilities}. Gas and water bills come from Utility Tariff Assistant: set them up there and they show on the dashboard.\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Utility Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "description": "Utilities: {utilities}. Gas and water are counted here once you choose their plan (Utility Tariff Assistant's gas and water plans) in the Gas and Water steps.\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Utility Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
         "data": {
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
@@ -79,6 +79,59 @@
         "data_description": {
           "export_limit_fixed": "Used when there's no sensor, and for days older than its history."
         }
+      },
+      "gas": {
+        "title": "Gas",
+        "description": "Count gas here: choose the plan you're on (one of your Utility Tariff Assistant gas plans), the meter and your bill periods. Filled from {found}. Without a meter sensor, enter meter readings (the Gas Meter Reading, or Record a meter reading) or bills with their reads.",
+        "data": {
+          "gas_plan": "The gas plan you're on",
+          "gas_sensor": "Gas meter sensor (optional)",
+          "gas_heating_value": "Heating value (MJ/m³, until a bill's)",
+          "gas_correction": "Correction factor (until a bill's)",
+          "gas_heating_zone": "Victorian heating value zone (optional)",
+          "gas_billing_mode": "Bill periods",
+          "gas_billing_day": "Monthly: on day",
+          "gas_billing_every": "Every N days: how many",
+          "gas_billing_anchor": "Every N days: a day one started"
+        },
+        "data_description": {
+          "gas_sensor": "A running total in m³ (or MJ, kWh). Gas used counts from when it's set.",
+          "gas_heating_value": "On your bill. Each bill entered brings its own; the last bill's stand in after that. Empty: 38.5.",
+          "gas_correction": "On your bill (pressure correction). Empty: 1.",
+          "gas_heating_zone": "AEMO's zone number: its daily heating values are used for days no bill covers.",
+          "gas_billing_mode": "Meter reads: each bill entered starts the next period the day after it ends."
+        }
+      },
+      "water": {
+        "title": "Water",
+        "description": "Count water here: choose your water plan (one of your Utility Tariff Assistant water plans), the meter and your bill periods. Filled from {found}. Without a meter sensor the fixed charges still add up; enter meter readings or bills for the water used.",
+        "data": {
+          "water_plan": "The water plan you're on",
+          "water_sensor": "Water meter sensor (optional)",
+          "water_bill_includes": "The Water bill includes",
+          "water_fixed_billing": "Fixed charges are billed",
+          "water_billing_mode": "Bill periods",
+          "water_billing_day": "Monthly: on day",
+          "water_billing_every": "Every N days: how many",
+          "water_billing_anchor": "Every N days: a day one started"
+        },
+        "data_description": {
+          "water_sensor": "A running total in any volume unit (L, kL, m³, gal).",
+          "water_bill_includes": "What the Water Bill totals add to the water used (a council's rates notice charges aren't the water bill's).",
+          "water_fixed_billing": "Quarterly: a quarter of each yearly charge on each quarter's first day, in advance (as some councils bill)."
+        }
+      },
+      "water_home": {
+        "title": "Your home's water settings",
+        "description": "What this plan prices by. Charges set by your property's value (enter yours, from your rates notice): {figures}.",
+        "data": {
+          "water_meter_mm": "Meter size (mm)",
+          "water_sewered": "On sewer",
+          "water_skip": "Optional charges that don't apply",
+          "water_figure_1": "Property-value charge 1",
+          "water_figure_2": "Property-value charge 2",
+          "water_figure_3": "Property-value charge 3"
+        }
       }
     },
     "abort": {
@@ -89,7 +142,7 @@
     "step": {
       "prices": {
         "title": "Prices: the plan you're on",
-        "description": "Utilities: {utilities}. Gas and water bills come from Utility Tariff Assistant: set them up there and they show on the dashboard.\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Utility Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "description": "Utilities: {utilities}. Gas and water are counted here once you choose their plan (Utility Tariff Assistant's gas and water plans) in the Gas and Water steps.\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Utility Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
         "data": {
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
@@ -178,7 +231,7 @@
       },
       "add_bill": {
         "title": "Add a bill",
-        "description": "The bill's dates and total (GST included; negative for a credit). An electricity bill is checked against what your meters recorded for exactly those days. A gas or water bill asks for its figures next and is passed on to Utility Tariff Assistant, which prices those days. The kWh are electricity's.",
+        "description": "The bill's dates and total (GST included; negative for a credit). An electricity bill is checked against what your meters recorded for exactly those days. A gas or water bill asks for its figures next: its days are counted from them and priced on your plan. The kWh are electricity's.",
         "data": {
           "start": "From",
           "end": "To",
@@ -191,7 +244,7 @@
       },
       "add_gas_bill": {
         "title": "The gas bill's figures",
-        "description": "Passed on to Utility Tariff Assistant (its Enter a gas bill), which counts the bill's days again from them and starts the next gas bill period the day after. The bill is then checked against what that comes to. It needs the heating value and correction factor (both on the bill); without them the bill is only kept.",
+        "description": "Its days take the bill's heating value and correction factor (and, with both reads, what the meter read), and the next gas bill period starts the day after. The bill is then checked against what its days come to on your plan. Without the heating value and correction factor the bill is only kept.",
         "data": {
           "heating_value": "Heating value (MJ/m³)",
           "correction": "Correction factor",
@@ -202,7 +255,7 @@
       },
       "add_water_bill": {
         "title": "The water bill's figures",
-        "description": "Passed on to Utility Tariff Assistant (its Enter a water bill), which counts the bill's days again from them and starts the next water bill period the day after. The bill is then checked against what that comes to. It needs the kL used, or the start and end reads; without them the bill is only kept.",
+        "description": "Its days take the bill's kL (or what the meter read), and the bill and the next one become water bill periods. The bill is then checked against what its days come to on your plan. Without the kL or both reads the bill is only kept.",
         "data": {
           "usage_kl": "Water used (kL)",
           "start_read": "Start read (kL)",
@@ -238,18 +291,71 @@
         "data": {
           "id": "Investment"
         }
+      },
+      "gas": {
+        "title": "Gas",
+        "description": "Count gas here: choose the plan you're on (one of your Utility Tariff Assistant gas plans), the meter and your bill periods. Filled from {found}. Without a meter sensor, enter meter readings (the Gas Meter Reading, or Record a meter reading) or bills with their reads.",
+        "data": {
+          "gas_plan": "The gas plan you're on",
+          "gas_sensor": "Gas meter sensor (optional)",
+          "gas_heating_value": "Heating value (MJ/m³, until a bill's)",
+          "gas_correction": "Correction factor (until a bill's)",
+          "gas_heating_zone": "Victorian heating value zone (optional)",
+          "gas_billing_mode": "Bill periods",
+          "gas_billing_day": "Monthly: on day",
+          "gas_billing_every": "Every N days: how many",
+          "gas_billing_anchor": "Every N days: a day one started"
+        },
+        "data_description": {
+          "gas_sensor": "A running total in m³ (or MJ, kWh). Gas used counts from when it's set.",
+          "gas_heating_value": "On your bill. Each bill entered brings its own; the last bill's stand in after that. Empty: 38.5.",
+          "gas_correction": "On your bill (pressure correction). Empty: 1.",
+          "gas_heating_zone": "AEMO's zone number: its daily heating values are used for days no bill covers.",
+          "gas_billing_mode": "Meter reads: each bill entered starts the next period the day after it ends."
+        }
+      },
+      "water": {
+        "title": "Water",
+        "description": "Count water here: choose your water plan (one of your Utility Tariff Assistant water plans), the meter and your bill periods. Filled from {found}. Without a meter sensor the fixed charges still add up; enter meter readings or bills for the water used.",
+        "data": {
+          "water_plan": "The water plan you're on",
+          "water_sensor": "Water meter sensor (optional)",
+          "water_bill_includes": "The Water bill includes",
+          "water_fixed_billing": "Fixed charges are billed",
+          "water_billing_mode": "Bill periods",
+          "water_billing_day": "Monthly: on day",
+          "water_billing_every": "Every N days: how many",
+          "water_billing_anchor": "Every N days: a day one started"
+        },
+        "data_description": {
+          "water_sensor": "A running total in any volume unit (L, kL, m³, gal).",
+          "water_bill_includes": "What the Water Bill totals add to the water used (a council's rates notice charges aren't the water bill's).",
+          "water_fixed_billing": "Quarterly: a quarter of each yearly charge on each quarter's first day, in advance (as some councils bill)."
+        }
+      },
+      "water_home": {
+        "title": "Your home's water settings",
+        "description": "What this plan prices by. Charges set by your property's value (enter yours, from your rates notice): {figures}.",
+        "data": {
+          "water_meter_mm": "Meter size (mm)",
+          "water_sewered": "On sewer",
+          "water_skip": "Optional charges that don't apply",
+          "water_figure_1": "Property-value charge 1",
+          "water_figure_2": "Property-value charge 2",
+          "water_figure_3": "Property-value charge 3"
+        }
       }
     },
     "error": {
       "end_before_start": "The bill's end is before its start.",
-      "uta_refused": "Utility Tariff Assistant didn't take the bill's figures: {detail}"
+      "refused": "The bill's figures can't be counted: {detail}"
     },
     "abort": {
       "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}",
       "bill_kept": "Bill added to {utility}, {why}.",
       "payment_added": "Payment added.",
       "no_investments": "There are no investments to remove.",
-      "bill_added_uta": "Bill added and passed to Utility Tariff Assistant, which prices those days at {counted}: the bill is {difference} from that."
+      "bill_added_counted": "Bill added and counted: its days come to {counted} on your plan, so the bill is {difference} from that."
     }
   },
   "services": {
@@ -259,7 +365,7 @@
     },
     "add_invoice": {
       "name": "Add a bill",
-      "description": "Adds a bill from your retailer. An electricity bill is checked against what the meters recorded for exactly its days. A gas or water bill with its figures is passed on to Utility Tariff Assistant (Enter a gas / water bill), which counts its days again from them, and is checked against what that comes to. Returns the comparison.",
+      "description": "Adds a bill from your retailer. An electricity bill is checked against what the meters recorded for exactly its days. A gas or water bill with its figures has its days counted from them, and is checked against what they come to on your plan. Returns the comparison.",
       "fields": {
         "start": {
           "name": "From",
@@ -287,11 +393,11 @@
         },
         "utility": {
           "name": "Utility",
-          "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
+          "description": "Electricity, gas or water (gas and water once their plan is chosen in the settings). Electricity if empty."
         },
         "heating_value": {
           "name": "Heating value",
-          "description": "Gas: the bill's heating value (MJ/m³). With the correction factor, the bill is passed on to Utility Tariff Assistant."
+          "description": "Gas: the bill's heating value (MJ/m³). With the correction factor, the bill's days are counted from it."
         },
         "correction": {
           "name": "Correction factor",
@@ -299,7 +405,7 @@
         },
         "usage_kl": {
           "name": "Water used (kL)",
-          "description": "Water: the kL on the bill (or give the reads). The bill is then passed on to Utility Tariff Assistant."
+          "description": "Water: the kL on the bill (or give the reads). The bill's days are then counted from it."
         },
         "start_read": {
           "name": "Start read",
@@ -311,11 +417,7 @@
         },
         "next_read": {
           "name": "Next scheduled meter read",
-          "description": "Gas or water: the date the bill gives for the next read (Utility Tariff Assistant starts the next bill period the day after)."
-        },
-        "send_to_uta": {
-          "name": "Pass on to Utility Tariff Assistant",
-          "description": "Gas or water: pass the bill's figures on (on by default). Off keeps the bill only."
+          "description": "Gas or water: the date the bill gives for the next read (the next bill period starts the day after)."
         }
       }
     },
@@ -347,7 +449,7 @@
         },
         "utility": {
           "name": "Utility",
-          "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
+          "description": "Electricity, gas or water (gas and water once their plan is chosen in the settings). Electricity if empty."
         },
         "note": {
           "name": "Note",
@@ -387,7 +489,7 @@
     },
     "import_csv": {
       "name": "Import from CSV",
-      "description": "Adds bills and payments from a CSV file in the config folder. Columns: type (bill or payment), start, end, amount, import_kwh, export_kwh, heating_value, correction, usage_kl, start_read, end_read, next_read, due, kind, utility, note. Gas and water bills with their figures are passed on to Utility Tariff Assistant. Returns what was added and any rows left out.",
+      "description": "Adds bills and payments from a CSV file in the config folder. Columns: type (bill or payment), start, end, amount, import_kwh, export_kwh, heating_value, correction, usage_kl, start_read, end_read, next_read, due, kind, utility, note. Gas and water bills with their figures are counted. Returns what was added and any rows left out.",
       "fields": {
         "file": {
           "name": "File",
@@ -397,7 +499,7 @@
     },
     "read_bill": {
       "name": "Read a bill with AI",
-      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns what it found: the period and total, and for electricity the kWh, for gas the heating value, correction factor and reads, for water the kL and reads. With Add ticked, the bill is added (electricity's checked against your meters; gas and water passed on to Utility Tariff Assistant and checked against what it prices). Check what it read: an AI can misread.",
+      "description": "Reads a bill (a photo or PDF from Media) with an AI Task entity (OpenAI, Google, Ollama...) and returns what it found: the period and total, and for electricity the kWh, for gas the heating value, correction factor and reads, for water the kL and reads. With Add ticked, the bill is added (electricity's checked against your meters; gas and water counted and checked against what their days come to on your plan). Check what it read: an AI can misread.",
       "fields": {
         "bill": {
           "name": "Bill",
@@ -413,7 +515,29 @@
         },
         "utility": {
           "name": "Utility",
-          "description": "Electricity, gas or water (gas and water need Utility Tariff Assistant's Gas or Water Tariff). Electricity if empty."
+          "description": "Electricity, gas or water (gas and water once their plan is chosen in the settings). Electricity if empty."
+        }
+      }
+    },
+    "record_meter_reading": {
+      "name": "Record a meter reading",
+      "description": "A gas (m³) or water (kL) meter reading you took: the usage since the last reading is spread evenly over the days since. The first reading is the starting point. Only without a meter sensor (the sensor counts then).",
+      "fields": {
+        "utility": {
+          "name": "Utility",
+          "description": "gas or water."
+        },
+        "reading": {
+          "name": "Reading",
+          "description": "What the meter reads (m³ for gas, kL for water)."
+        },
+        "date": {
+          "name": "Date",
+          "description": "When it was read (default today). Readings go in order."
+        },
+        "correct_only": {
+          "name": "Correct the reading only",
+          "description": "Moves the reading (a typo, a new meter) without counting any usage: the only way to lower it."
         }
       }
     }
@@ -432,6 +556,27 @@
         "instalment": "An instalment (part of a bill)",
         "regular": "A regular payment (bill smoothing)",
         "direct_debit": "A direct debit"
+      }
+    },
+    "billing_mode": {
+      "options": {
+        "reads": "Meter reads (a bill starts the next)",
+        "monthly": "Monthly",
+        "days": "Every N days"
+      }
+    },
+    "bill_includes": {
+      "options": {
+        "usage": "Water used only",
+        "access": "+ water access",
+        "sewerage": "+ water access and sewerage",
+        "all": "Every charge on the water notice"
+      }
+    },
+    "fixed_billing": {
+      "options": {
+        "daily": "By the day",
+        "quarterly": "Quarterly, in advance"
       }
     }
   }
