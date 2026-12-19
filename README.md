@@ -167,7 +167,9 @@ heading, the price right now), **Save money**, **Savings**, **Best time**, **Tar
 **This bill** and **Plan**. Cards for figures that aren't published yet say "No data yet" or show their own "not
 yet" note. **Gas** and **Water** follow when Utility Tariff Assistant has them: Utility Bill Assistant sets up
 electricity, and shows the gas and water bills Utility Tariff Assistant prices (setup's first step says which it
-found). To change it, open the dashboard's menu and **Take control**: you get the cards as YAML to edit.
+found), each with a **Meter Reading** tile when Utility Tariff Assistant has one (v2.0.0b5): type your
+meter's figure into it there. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML
+to edit.
 
 **The savings card** works on any dashboard too: add **Utility Bill Assistant: solar and battery savings** from the
 card picker, or
