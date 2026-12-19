@@ -9,11 +9,18 @@ credit where there is one.
 ### TL;DR
 - Gas and water usage sensors say when counting began (**counter_start_date**), so Usage reads clearly beside the
   Meter Reading (the meter's whole total)
+- A gas bill's **heating value (30-45 MJ/m³) and correction factor (0.8-1.2)** are checked, as Utility Tariff Assistant
+  checks them, so a typo (386.6 for 38.66) is refused rather than counted
 
 ### Added
 - `counter_start_date` on Gas Usage (MJ, m³) and Water Usage: the day Utility Bill Assistant began counting (the first
   day carried over from Utility Tariff Assistant, else the day it was set up). Kept while the meter stays the same; a
   new meter sensor starts it again.
+
+### Fixed
+- A gas bill's heating value and correction factor weren't checked beyond being above 0: Add a bill, the gas bill form,
+  the Gas settings, CSV imports and bills read by AI now take 30-45 MJ/m³ and 0.8-1.2 (Utility Tariff Assistant's
+  limits; real bills read about 37-42 and 0.9-1.05).
 
 ## v0.1.0b8 (2026-12-19)
 
