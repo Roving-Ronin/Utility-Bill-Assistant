@@ -55,6 +55,8 @@ async def test_gas_and_water_devices(hass: HomeAssistant, hass_ws_client) -> Non
         assert device is not None and device.name == f"Utility Bill Assistant - {utility.capitalize()}"
         assert device.via_device_id == uta[via]
     assert hass.states.get("sensor.uba_gas_next_payment").state == "unknown"
+    for utility in ("electricity", "gas", "water"):  # an icon MDI has (mdi:calendar-cash isn't one: it showed blank)
+        assert hass.states.get(f"sensor.uba_{utility}_next_payment").attributes["icon"] == "mdi:calendar"
 
     # A gas bill is kept, not counted (UTA counts gas); a water payment shows on water's device only
     reply = await hass.services.async_call(
