@@ -11,10 +11,10 @@ they're released. Newest decisions win: date each status line.
 both repos' CLAUDE.md. Stage 1 released (UTE v0.1.0b1), stage 2 released (UTA v2.0.0b7). **Stage 3 in v0.1.0b8**
 (2026-12-19, with UTE v0.2.0b1's `counters`): decided (maintainer 2026-12-19) the pure counting moves to the engine,
 UBA has its own gas and water settings (pre-filled from UTA's), bills and readings go to UBA only (UTA's block and step
-positions follow its own meter until stage 5), one release for both. Left for later in stage 3: a backfill of a gas
-or water meter sensor from the recorder's statistics (UTA's `async_backfill`), rewriting the Water bill's recorded
-statistics when *Water bill includes* changes (UTA's `water_statistics.py`), the Victorian heating value zone as a
-list of names (now the zone number, typed). Stages, each its own release(s), in this order:
+positions follow its own meter until stage 5), one release for both. **Stage 3's rest** (2026-12-19, for v0.1.0b9 with
+UTE v0.3.0b1 and UTA v2.0.0b9's pin): the backfill of a gas or water meter sensor from the recorder (rule in the engine,
+`counter.backfill`), the Water Bill's statistics rewritten when *Water bill includes* changes (`water_statistics.py`,
+written here), the heating value zone as a list of names. Stages, each its own release(s), in this order:
 1. **The engine's repo and package**: Utility Tariff Engine (repo `Roving-Ronin/Utility-Tariff-Engine`, created by the
    maintainer 2026-12-19 with its MIT licence; PyPI `utility-tariff-engine`, published by trusted publishing from its
    release workflow: the maintainer sets up the PyPI side). Moves from UTA's `engine/`: `model`, `validate`, `resolver`, `meter`, `demand`, `gas`,

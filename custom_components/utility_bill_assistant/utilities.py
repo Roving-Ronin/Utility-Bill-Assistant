@@ -50,6 +50,7 @@ from .const import (
     UTILITY_GAS,
     UTILITY_WATER,
 )
+from .recorded import async_meter_days
 from .sources import uta_pinned_plan
 
 _LOGGER = logging.getLogger(__name__)
@@ -75,6 +76,19 @@ def build_resolver(plan: dict[str, Any]) -> Resolver:
     return resolver
 
 
+async def async_heating_zones(hass: HomeAssistant) -> dict[str, dict[str, Any]] | None:
+    """Victoria's heating value zones from the plan library (AEMO's daily figures: zone number -> name, household,
+    values by date), or None when the table can't be read (offline)."""
+    try:
+        async with async_get_clientsession(hass).get(HEATING_VALUES_URL, timeout=30) as response:
+            table = await response.json(content_type=None) if response.status == 200 else {}
+    except (OSError, ValueError, TimeoutError):
+        _LOGGER.debug("Couldn't fetch the heating values", exc_info=True)
+        return None
+    zones = (((table or {}).get("states") or {}).get("VIC") or {}).get("zones")
+    return zones if isinstance(zones, dict) and zones else None
+
+
 class Tracker:
     """One utility counted here: its store, meter sensor, bill periods, the plan in use and a midnight tick."""
 
@@ -89,6 +103,7 @@ class Tracker:
         self.starts: list[str] = []  # bill periods started (a bill's end, a meter read), ISO dates
         self.next_read: str | None = None  # the next scheduled meter read a bill printed
         self.started: str | None = None  # the day counting began (ISO): the usage sensors count from it
+        self.backfilled: str | None = None  # the meter sensor the recorder's statistics were read for
         self.plan: dict[str, Any] | None = None
         self.plan_title: str | None = None
         self._unsubs: list[Callable[[], None]] = []
@@ -147,6 +162,7 @@ class Tracker:
         self._load(stored, same_meter=stored.get("sensor") == self.sensor)
         # The day counting began: kept from before, else the earliest day carried over or counted, else today
         self.started = (stored.get("started") if stored.get("sensor") == self.sensor else None) or self._first_day()
+        self.backfilled = stored.get("backfilled")
         await self._async_prepare()
         if self.sensor:
             self._unsubs.append(async_track_state_change_event(self.hass, [self.sensor], self._async_meter_changed))
@@ -155,6 +171,26 @@ class Tracker:
         self._close()
         self._save()
         self._schedule_midnight()
+        if self.sensor and self.backfilled != self.sensor and "recorder" in self.hass.config.components:
+            self.entry.async_create_background_task(self.hass, self.async_backfill(), f"{DOMAIN} {self.utility} backfill")
+
+    async def async_backfill(self) -> dict[str, Any]:
+        """This bill period and the last from the meter sensor's statistics (once a meter: a new sensor reads again),
+        so the bill so far isn't only what was counted since setup. Days an entered bill covers keep the bill's; the
+        lifetime usage isn't touched (it counts live)."""
+        if not self.sensor:
+            return {"days": 0}
+        today, cycle = self.today(), self.cycle()
+        first = cycle.start_for(cycle.start_for(today) - timedelta(days=1))
+        days, unit = await async_meter_days(self.hass, self.sensor, first)
+        # No statistics yet (a new sensor): the days counted live stay
+        filled = self.counter.backfill(days, first, today, unit) if days and unit in self.units else 0
+        self.backfilled = self.sensor
+        self.counter.cycle = self.cycle()
+        self._close()
+        self.saved()
+        _LOGGER.info("%s: %d days from %s filled in from the recorder", self.utility, filled, first)
+        return {"days": filled, "from": first.isoformat(), "unit": unit}
 
     async def async_stop(self) -> None:
         for unsub in self._unsubs:
@@ -219,7 +255,7 @@ class Tracker:
 
     def _data(self) -> dict[str, Any]:
         return self.counter.to_dict() | {"sensor": self.sensor, "starts": self.starts, "next_read": self.next_read,
-                                         "started": self.started}
+                                         "started": self.started, "backfilled": self.backfilled}
 
     def _first_day(self) -> str:
         days = [d for d in self.counter.days if self.counter.days[d]]
@@ -317,15 +353,9 @@ class GasTracker(Tracker):
     async def _async_load_zone(self) -> None:
         """A Victorian heating value zone's daily figures from the plan library (AEMO's; kept in the store)."""
         zone = self.options.get(CONF_GAS_HEATING_ZONE)
-        if not zone:
+        if not zone or (zones := await async_heating_zones(self.hass)) is None:  # offline: the values kept stand in
             return
-        try:
-            async with async_get_clientsession(self.hass).get(HEATING_VALUES_URL, timeout=30) as response:
-                table = await response.json(content_type=None) if response.status == 200 else {}
-        except (OSError, ValueError, TimeoutError):  # offline: the values kept stand in
-            _LOGGER.debug("Couldn't fetch the heating values", exc_info=True)
-            return
-        values = (((table.get("states") or {}).get("VIC") or {}).get("zones") or {}).get(str(zone), {}).get("values")
+        values = (zones.get(str(zone)) or {}).get("values")
         if isinstance(values, dict):
             self.counter.add_zone_values(values, self.today())
 
@@ -396,6 +426,24 @@ class WaterTracker(Tracker):
         self.counter = WaterCounter(since=dt_util.now().date())
         self.counter.load(stored, same_meter=same_meter)
         self.counter.cycle = self.cycle()
+        # The make-up the Water Bill was shown with (kept from the start: at stop the options may already hold a new
+        # one), and the one it's shown with from now
+        self._shown_before = stored.get("bill_includes")
+        self.shown_includes = self.includes
+
+    async def async_start(self) -> None:
+        await super().async_start()
+        before = getattr(self, "_shown_before", None)
+        if self.configured and before and before != self.shown_includes and "recorder" in self.hass.config.components:
+            from .water_statistics import async_rewrite_bill_statistics  # noqa: PLC0415
+
+            self.entry.async_create_background_task(
+                self.hass, async_rewrite_bill_statistics(self.hass, self.entry.entry_id, self, before,
+                                                         self.shown_includes),
+                f"{DOMAIN} water bill statistics")
+
+    def _data(self) -> dict[str, Any]:
+        return super()._data() | {"bill_includes": getattr(self, "shown_includes", self.includes)}
 
     async def _async_prepare(self) -> None:
         self.counter.cycle = self.cycle()

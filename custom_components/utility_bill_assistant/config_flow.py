@@ -73,6 +73,7 @@ from .sources import (
     uta_plans,
     utilities_found,
 )
+from .utilities import async_heating_zones
 
 SENSOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
 SENSORS = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", multiple=True))
@@ -217,13 +218,33 @@ def _billing(utility: str, values: dict[str, Any]) -> dict[Any, Any]:
     }
 
 
-def gas_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
+def heating_zone_options(zones: dict[str, dict[str, Any]], current: Any = None) -> list[selector.SelectOptionDict]:  # noqa: ANN401
+    """None (outside Victoria, the default), then Victoria's household heating value zones by name (AEMO's plant
+    zones left out); a zone set before that the table no longer lists stays, by its number."""
+    rows = sorted(((str(z.get("name") or k), str(k)) for k, z in zones.items() if z.get("household", True)),
+                  key=lambda row: row[0].lower())
+    if current not in (None, "", NONE) and str(current) not in {k for _, k in rows}:
+        rows.append((f"Zone {current}", str(current)))
+    return [selector.SelectOptionDict(value=NONE, label="None"),
+            *(selector.SelectOptionDict(value=k, label=name) for name, k in rows)]
+
+
+def gas_schema(hass: HomeAssistant, values: dict[str, Any],
+               zones: dict[str, dict[str, Any]] | None = None) -> vol.Schema:
+    """Gas's settings. The heating value zone is a list of Victoria's zones by name when the table could be read,
+    else the zone's number, typed."""
+    current = values.get(CONF_GAS_HEATING_ZONE)
+    zone: dict[Any, Any] = {_opt(CONF_GAS_HEATING_ZONE, values): selector.TextSelector()}
+    if zones:
+        zone = {vol.Required(CONF_GAS_HEATING_ZONE, default=str(current) if current else NONE):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=heating_zone_options(zones, current), mode=selector.SelectSelectorMode.DROPDOWN))}
     return vol.Schema({
         **_plan_choice(hass, "gas", CONF_GAS_PLAN, values),
         _opt(CONF_GAS_SENSOR, values): SENSOR,
         _opt(CONF_GAS_HEATING_VALUE, values): HEATING_VALUE,
         _opt(CONF_GAS_CORRECTION, values): CORRECTION,
-        _opt(CONF_GAS_HEATING_ZONE, values): selector.TextSelector(),
+        **zone,
         **_billing("gas", values),
     })
 
@@ -410,6 +431,8 @@ class _Steps:
         keys = [str(k) for k in gas_schema(self.hass, {}).schema]
         if user_input is not None:
             self._take(user_input, keys)
+            if self.values.get(CONF_GAS_HEATING_ZONE) == NONE:  # outside Victoria
+                self.values.pop(CONF_GAS_HEATING_ZONE)
             if self.values.get(CONF_GAS_PLAN) == NONE:
                 for key in keys:
                     self.values.pop(key, None)
@@ -417,8 +440,9 @@ class _Steps:
         if not uta_fuel_plans(self.hass, "gas"):
             return await self.async_step_water()
         filled = self._prefill(UTA_GAS_OPTIONS, CONF_GAS_PLAN)
+        zones = await async_heating_zones(self.hass)
         return self.async_show_form(
-            step_id="gas", data_schema=gas_schema(self.hass, self.values),
+            step_id="gas", data_schema=gas_schema(self.hass, self.values, zones),
             description_placeholders={"found": "Utility Tariff Assistant's gas settings" if filled else "your settings"},
         )
 

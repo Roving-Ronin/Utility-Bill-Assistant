@@ -100,12 +100,13 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 | `engine/billing.py` | `BillCycle`: monthly on a day (clamped), every N days from an anchor, meter reads; hand starts win. Pure |
 | `engine/windows.py` | `cheapest` / `now_window`: the cheapest stretch of a length in a price forecast (half-hour starts). Pure |
 | `invoices.py` | Bills entered (`add_invoice`, `import_csv`, `read_bill` via HA's AI Task, the options forms …; electricity's checked against the ledger for exactly their days, `check`), payments (`add_payment`, `payment_made`, `remove_payment`; kind bill / instalment / regular / direct_debit) and reminders, each per utility (`utility_of`), `export_csv`, notifications. After Utility Costs (MIT, credited) |
-| `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history) |
+| `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history), `async_meter_days` (a gas or water meter's use per local day, for the backfill) |
 | `runtime.py` | `Settings` (options + Utility Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
 | `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Utility Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; `uta_fuel_plans` / `uta_pinned_plan` / `uta_active_options` for gas and water (plans, settings to pre-fill); `utilities_found` for the prices step's Utilities line; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`, electricity only: `uta_plans` skips gas and water by the pinned plan's `fuel`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations` → `gas` → `water` (→ `water_home`); options walk the same (`_Steps`). Gas and water show only when UTA has a plan for them, pre-filled once from UTA's Active Tariff (`_prefill`) |
 | `utilities.py` | **Gas and water counted here** (Option 1 stage 3): `GasTracker` / `WaterTracker` wrap the engine's `GasCounter` / `WaterCounter` with a Store each (`{DOMAIN}.{entry_id}.gas` / `.water`, seeded once from UTA's), the meter sensor, bill periods (`cycle`: the options' schedule + `starts` / `next_read` in the store), the plan in use (a UTA plan entry's pinned plan, `build_resolver` in the executor), a midnight tick; `enter_bill`, `record_reading`, `set_meter`, `totals` |
+| `water_statistics.py` | Rewrites the Water Bill sensors' hourly statistics when *Water bill includes* changes (`daily_change`, `shifted`, `async_rewrite_bill_statistics`) |
 | `utility_sensors.py`, `number.py` | Gas and water entities: prices, rate, usage (MJ / m³ / kL, total_increasing), Usage Cost / Supply Charge or Fixed Charges / Bill x today / this bill / lifetime; the Meter Reading numbers |
 | `entity.py` | `UbaSensor`, every sensor's base: a utility's device, linked to UTA's (`via_device`) |
 | `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`; per utility shown (`utilities_shown`: electricity, gas and water when set up here or something was entered for them; a device each) `LastInvoiceSensor`, `NextPaymentSensor` |
@@ -165,8 +166,16 @@ Tests never touch the network.
   (`<utility>_billing_mode` / `_day` / `_every` / `_anchor`, meter reads by default), the starts a bill or the next read
   sets in the store (never the options, so entering a bill doesn't reload). A meter sensor's rise is counted on each
   state change (local day of `last_updated`); without one, readings by hand (`record_meter_reading`, the Meter Reading
-  number) and bills with reads are the usage. A bill's reads are definitive (the engine's rule). Not yet: a backfill
-  from the recorder's statistics, the Water bill's statistics rewritten when *includes* changes (CLAUDE-TODO).
+  number) and bills with reads are the usage. A bill's reads are definitive (the engine's rule). **Backfill**
+  (v0.1.0b9): once per meter sensor (`backfilled` in the store), this bill period and the last from its statistics
+  (`recorded.async_meter_days`: hourly `change`, then 5-minute rows past the last hour, in the recorder's unit) through
+  the engine's `counter.backfill` (days an entered bill covers keep the bill's, finished periods reopen, lifetime
+  untouched); no statistics = nothing replaced. **Water Bill statistics** (v0.1.0b9, `water_statistics.py`, written
+  here, not UTA's): the store keeps the make-up the Bill was shown with (`bill_includes`, taken at start); a start with
+  another rewrites the `bill_*` sensors' hourly rows from `counter.fixed_by_day`. **Heating value zone**: a drop-down
+  of the plan library's Victorian household zones (`utilities.async_heating_zones`, `config_flow.heating_zone_options`),
+  `none` = no zone (stored as absent); typed only when the table can't be read. Tests serve the table
+  (`conftest.HEATING_ZONES`).
 - **Bill periods** come from Utility Tariff Assistant's Active Tariff **options** (`billing_mode`, `billing_day`,
   `billing_every`, `billing_anchor`, `billing_starts`, and the day after `billing_next_read`: read, its code isn't
   used), else `bill_day`. Read each time
@@ -190,8 +199,8 @@ Tests never touch the network.
   repos together, and release them together.
 - **A gas bill's figures** are kept to Utility Tariff Assistant's limits (maintainer 2026-12-19: "should stop typos but
   allow some leeway"): heating value 30-45 MJ/m³, correction factor 0.8-1.2 (`const.GAS_HEATING_VALUE_RANGE` /
-  `GAS_CORRECTION_RANGE`), everywhere one comes in (the action, forms, settings, CSV, the AI's structure). To move into
-  the engine (one definition for both) with its next release.
+  `GAS_CORRECTION_RANGE`, the engine's `gas.HEATING_VALUE_RANGE` / `CORRECTION_RANGE` since UTE 0.3.0b1), everywhere
+  one comes in (the action, forms, settings, CSV, the AI's structure).
 - Gas and water usage sensors carry `counter_start_date` (`Tracker.started`, in the store): the first day carried over
   or counted, else the setup day; a new meter sensor starts it again.
 

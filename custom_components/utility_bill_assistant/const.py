@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+from utility_tariff_engine import gas as _gas
+
 DOMAIN = "utility_bill_assistant"
 NAME = "Utility Bill Assistant"
 
@@ -101,7 +103,7 @@ HEATING_VALUES_URL = (
     "https://raw.githubusercontent.com/Roving-Ronin/Utility-Tariff-Assistant/main/plans/AU/Gas/heating_values.json"
 )
 SERVICE_RECORD_METER_READING = "record_meter_reading"
-#: A gas bill's figures, as Utility Tariff Assistant takes them (maintainer 2026-12-19: catches typos, allows leeway;
-#: real bills read about 37-42 MJ/m³ and 0.9-1.05)
-GAS_HEATING_VALUE_RANGE = (30.0, 45.0)  # MJ/m³
-GAS_CORRECTION_RANGE = (0.8, 1.2)
+#: A gas bill's figures: the Utility Tariff Engine's limits, as Utility Tariff Assistant takes them (maintainer
+#: 2026-12-19: catches typos, allows leeway; real bills read about 37-42 MJ/m³ and 0.9-1.05)
+GAS_HEATING_VALUE_RANGE = _gas.HEATING_VALUE_RANGE  # MJ/m³
+GAS_CORRECTION_RANGE = _gas.CORRECTION_RANGE
