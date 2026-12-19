@@ -35,17 +35,22 @@ engine).
 
 ### Deleting a gas or water device (maintainer 2026-12-19)
 **Status (2026-12-19):** to do. Home Assistant offers no Delete on UBA's devices, so the only way to drop gas or water
-is to delete the whole integration (losing the electricity count, bills and payments). Plan: `async_remove_config_entry_device`
-in `__init__.py`, returning True for the Gas and Water devices only (`{entry_id}_gas` / `_water`; never Electricity,
-which is the entry itself). Removing one clears that utility's settings (`gas_*` / `water_*`, `gas_plan` /
-`water_plan`), which reloads the entry and stops its counting; its store (`{DOMAIN}.{entry_id}.gas` / `.water`) is
-deleted too, so choosing a plan again starts fresh rather than reloading old counts (not re-seeded from UTA: only a
-missing store seeds). **Bills and payments entered for it are kept** (maintainer 2026-12-19: "Kept, user can delete
-from HA statistics if needed"): they stay in the entry's Store, but the device and its entities go and don't come back
-because of them (`utilities_shown` today shows a utility with anything entered: add a `removed` set to the Store,
-cleared when that utility's plan is chosen again, which brings its bills back with it). The removed sensors' recorded
-history stays in Home Assistant's statistics; the user deletes it there (Developer tools > Statistics) if wanted:
-say so in the README. Test: remove each device, check its entities, options and store are gone and electricity is untouched.
+is to delete the whole integration (losing the electricity count, bills and payments). Decided (maintainer
+2026-12-19): **both ways**, and the user chooses what happens to the data:
+- **The device page's Delete** (`async_remove_config_entry_device` in `__init__.py`, True for the Gas and Water devices
+  only: `{entry_id}_gas` / `_water`; never Electricity, which is the entry itself). Home Assistant's own dialog can't
+  ask anything, so it **keeps** the bills and payments (the safe default: maintainer, "Kept, user can delete from HA
+  statistics if needed").
+- **Configure → Remove gas or water** (an options menu step): pick the utility, then **keep** its bills and payments or
+  **delete** them too.
+Either way: that utility's settings go (`gas_*` / `water_*`, `gas_plan` / `water_plan`; the entry reloads and its
+counting stops), its store (`{DOMAIN}.{entry_id}.gas` / `.water`) is deleted (choosing a plan again starts fresh, not
+re-seeded from UTA: only a missing store seeds), its device and entities go. Kept bills and payments stay in the
+entry's Store but don't bring the device back (`utilities_shown` shows a utility with anything entered today: add a
+`removed` set to the Store, cleared when that utility's plan is chosen again, which brings its bills back with it).
+The removed sensors' recorded history stays in Home Assistant's statistics; the user deletes it there (Developer tools
+> Statistics) if wanted: say so in the README. Tests: each way, keep and delete; entities, options and store gone,
+electricity untouched; kept bills back when the plan is chosen again.
 
 ### First beta
 **Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
