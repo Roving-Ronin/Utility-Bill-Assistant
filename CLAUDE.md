@@ -183,6 +183,13 @@ Tests never touch the network.
   `replaced_per_kwh` - the export price when the interval exported, else the import price (`_count_investments`,
   `Day.extras` id -> [kWh, saving]). Adding or removing one changes the options: a recount.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
+- **The Utility Tariff Engine pin** is `requirements_engine.txt` (CI, `requirements_test.txt`) and `manifest.json`'s
+  `requirements` (what Home Assistant installs); `test_manifest_and_requirements_pin_the_same_engine` checks they
+  match. **Utility Tariff Assistant must pin the same version** (maintainer 2026-12-19: UTA on 0.1.0b1 and UBA on
+  0.2.0b1 broke v0.1.0b8's start, Home Assistant loading one copy of the package for both): bump the engine in both
+  repos together, and release them together.
+- Gas and water usage sensors carry `counter_start_date` (`Tracker.started`, in the store): the first day carried over
+  or counted, else the setup day; a new meter sensor starts it again.
 
 ## Releases and changelog
 - **A PR titled `vX.Y.Z: …` releases `vX.Y.Z` when it's merged** (Auto Release), with its CHANGELOG section as the

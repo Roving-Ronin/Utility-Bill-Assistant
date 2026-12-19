@@ -4,6 +4,17 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b9 (2026-12-19)
+
+### TL;DR
+- Gas and water usage sensors say when counting began (**counter_start_date**), so Usage reads clearly beside the
+  Meter Reading (the meter's whole total)
+
+### Added
+- `counter_start_date` on Gas Usage (MJ, m³) and Water Usage: the day Utility Bill Assistant began counting (the first
+  day carried over from Utility Tariff Assistant, else the day it was set up). Kept while the meter stays the same; a
+  new meter sensor starts it again.
+
 ## v0.1.0b8 (2026-12-19)
 
 ### TL;DR

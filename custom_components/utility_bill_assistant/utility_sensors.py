@@ -184,7 +184,8 @@ class GasUsage(_UtilitySensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         used = self.tracker.counter.usage(self.unit, self.tracker.today()) or {}
-        return {f"{period}_{self.unit}": round(value, 3) for period, value in used.items()}
+        return {"counter_start_date": self.tracker.started,
+                **{f"{period}_{self.unit}": round(value, 3) for period, value in used.items()}}
 
 
 class WaterUsage(_UtilitySensor):
@@ -206,5 +207,6 @@ class WaterUsage(_UtilitySensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         counter, today = self.tracker.counter, self.tracker.today()
-        return {"today_kl": round(counter.kl_between(today, today), 4),
+        return {"counter_start_date": self.tracker.started,
+                "today_kl": round(counter.kl_between(today, today), 4),
                 "this_bill_kl": round(counter.kl_between(counter.cycle.start_for(today), today), 4)}

@@ -126,6 +126,8 @@ async def test_a_gas_meter_sensor_is_counted(hass: HomeAssistant) -> None:
         await hass.async_block_till_done()
     assert _value(hass, "sensor.uba_gas_usage_m3") == pytest.approx(3.0)
     assert hass.states.get("sensor.uba_gas_usage_m3").attributes["today_m3"] == pytest.approx(3.0)
+    # Counting began today (nothing carried over)
+    assert hass.states.get("sensor.uba_gas_usage_m3").attributes["counter_start_date"] == dt_util.now().date().isoformat()
     # With a meter sensor the Meter Reading lines up with the dial; readings by hand are refused
     await hass.services.async_call("number", "set_value", {"entity_id": "number.uba_gas_meter_reading", "value": 510},
                                    blocking=True)
@@ -157,6 +159,8 @@ async def test_water_bill_through_the_form_and_the_fixed_charges(hass: HomeAssis
     assert done["reason"] == "bill_added_counted"
     assert runtime.water.counter.kl_between(start, end) == pytest.approx(60.0)
     assert _value(hass, "sensor.uba_water_usage") == pytest.approx(60.0)  # no meter: the bill is the usage
+    # Counting began on setup day, and stays there: a bill reaching back doesn't move it
+    assert hass.states.get("sensor.uba_water_usage").attributes["counter_start_date"] == today.isoformat()
     amounts = runtime.water.counter.amounts(runtime.water.counter.parts(runtime.water.pricing, start, end),
                                             "sewerage", runtime.water.pricing)
     assert done["description_placeholders"]["counted"] == f"{amounts['bill']:.2f}"
@@ -182,6 +186,8 @@ async def test_carried_over_from_utility_tariff_assistant(hass: HomeAssistant, h
     assert counter.bills[0]["heating_value"] == 38.7 and counter.lifetime["m3"] == 40.0
     assert entry.runtime_data.gas.starts == [(today - timedelta(days=20)).isoformat()]
     assert _value(hass, "number.uba_gas_meter_reading") == 1234.0
+    # Counting began on the first day carried over
+    assert hass.states.get("sensor.uba_gas_usage_mj").attributes["counter_start_date"] == day
 
 
 async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
