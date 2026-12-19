@@ -88,7 +88,7 @@
           "gas_sensor": "Gas meter sensor (optional)",
           "gas_heating_value": "Heating value (MJ/m³, until a bill's)",
           "gas_correction": "Correction factor (until a bill's)",
-          "gas_heating_zone": "Victorian heating value zone (optional)",
+          "gas_heating_zone": "Heating value zone (Victoria only)",
           "gas_billing_mode": "Bill periods",
           "gas_billing_day": "Monthly: on day",
           "gas_billing_every": "Every N days: how many",
@@ -98,7 +98,7 @@
           "gas_sensor": "A running total in m³ (or MJ, kWh). Gas used counts from when it's set.",
           "gas_heating_value": "On your bill. Each bill entered brings its own; the last bill's stand in after that. Empty: 38.5.",
           "gas_correction": "On your bill (pressure correction). Empty: 1.",
-          "gas_heating_zone": "AEMO's zone number: its daily heating values are used for days no bill covers.",
+          "gas_heating_zone": "Victoria only: your town's zone, whose daily heating values (AEMO's) are used for days no bill covers. Elsewhere leave it at None: the heating value above, then your bills', are used.",
           "gas_billing_mode": "Meter reads: each bill entered starts the next period the day after it ends."
         }
       },
@@ -300,7 +300,7 @@
           "gas_sensor": "Gas meter sensor (optional)",
           "gas_heating_value": "Heating value (MJ/m³, until a bill's)",
           "gas_correction": "Correction factor (until a bill's)",
-          "gas_heating_zone": "Victorian heating value zone (optional)",
+          "gas_heating_zone": "Heating value zone (Victoria only)",
           "gas_billing_mode": "Bill periods",
           "gas_billing_day": "Monthly: on day",
           "gas_billing_every": "Every N days: how many",
@@ -310,7 +310,7 @@
           "gas_sensor": "A running total in m³ (or MJ, kWh). Gas used counts from when it's set.",
           "gas_heating_value": "On your bill. Each bill entered brings its own; the last bill's stand in after that. Empty: 38.5.",
           "gas_correction": "On your bill (pressure correction). Empty: 1.",
-          "gas_heating_zone": "AEMO's zone number: its daily heating values are used for days no bill covers.",
+          "gas_heating_zone": "Victoria only: your town's zone, whose daily heating values (AEMO's) are used for days no bill covers. Elsewhere leave it at None: the heating value above, then your bills', are used.",
           "gas_billing_mode": "Meter reads: each bill entered starts the next period the day after it ends."
         }
       },

@@ -150,7 +150,11 @@ Choose your gas or water plan (one you've added in Utility Tariff Assistant) in 
 or Settings, and Utility Bill Assistant counts it: from a meter sensor if you have one, else from meter readings you
 enter (**Record a meter reading**, or type the dial's figure into the **Meter Reading**) and bills with their reads.
 The first time, what Utility Tariff Assistant had already counted, and the bills and readings entered there, carry
-over. The steps are filled from Utility Tariff Assistant's own gas and water settings.
+over. With a meter sensor, this bill period and the last are filled in from Home Assistant's recorded statistics the
+first time (once per meter), so the bill so far isn't only what was counted since setup; the lifetime **Usage** still
+counts from setup. The steps are filled from Utility Tariff Assistant's own gas and water settings. In Victoria, pick
+your town's **heating value zone** and AEMO's daily figures are used for days no bill covers; elsewhere leave it at
+None.
 
 - **Gas** is counted in the meter's m³ and priced in MJ: each day at its bill's heating value and correction factor
   (the last bill's until this one's is entered, or a Victorian heating value zone's daily figure), over the plan's
@@ -160,7 +164,7 @@ over. The steps are filled from Utility Tariff Assistant's own gas and water set
 - **Water** is counted in kL and priced on the plan's steps for your meter size and sewer connection, with its fixed
   charges by the day or a quarter in advance. Sensors: **Water Price** (kL), **Fixed Charges Rate**, **Water Usage**,
   and **Usage Cost**, **Fixed Charges** and **Bill** (what *Water bill includes* names) for today, this bill and since
-  counting began (`sensor.uba_water_*`).
+  counting began (`sensor.uba_water_*`). Change what the Bill includes and its recorded history is rewritten to match.
 
 Each is a device (**Utility Bill Assistant - Gas** / **- Water**) with its **Last Bill Entered** and **Next Payment**,
 linked to Utility Tariff Assistant's device for that utility.

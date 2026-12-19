@@ -9,10 +9,11 @@ import math
 import re
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from homeassistant.components.recorder import get_instance, history
-from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -38,6 +39,30 @@ async def async_statistics(
         {"change", "mean"},
     )
     return {sid: {_ts(row["start"]): row for row in sid_rows} for sid, sid_rows in rows.items()}
+
+
+async def async_meter_days(hass: HomeAssistant, entity_id: str, first: date) -> tuple[dict[date, float], str | None]:
+    """A meter sensor's use each local day from `first` to now, from its statistics' `change`, in the unit the
+    recorder keeps it in (none: no statistics): hourly rows, then 5-minute ones past the last hour. Only the few
+    minutes since the last 5-minute row are missing; the live count carries on from the sensor's reading now."""
+    instance = get_instance(hass)
+    meta = await instance.async_add_executor_job(partial(get_metadata, hass, statistic_ids={entity_id}))
+    if entity_id not in meta:
+        return {}, None
+    unit = meta[entity_id][1].get("unit_of_measurement")
+    days: dict[date, float] = {}
+    start, now = dt_util.as_utc(dt_util.start_of_local_day(first)), dt_util.utcnow()
+    for period in ("hour", "5minute"):
+        rows = await instance.async_add_executor_job(
+            statistics_during_period, hass, start, now, {entity_id}, period, None, {"change"})
+        for row in rows.get(entity_id, []):
+            if (change := _number(row.get("change"))) is None:
+                continue
+            begins = dt_util.utc_from_timestamp(_ts(row["start"]))
+            day = dt_util.as_local(begins).date()
+            days[day] = days.get(day, 0.0) + change
+            start = max(start, begins + PERIOD_LENGTH[period])  # 5-minute rows only past the hours
+    return days, unit
 
 
 def _ts(value: float | datetime) -> float:

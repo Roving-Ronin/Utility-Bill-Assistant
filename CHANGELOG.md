@@ -7,15 +7,31 @@ credit where there is one.
 ## v0.1.0b9 (2026-12-19)
 
 ### TL;DR
-- Gas and water usage sensors say when counting began (**counter_start_date**), so Usage reads clearly beside the
-  Meter Reading (the meter's whole total)
-- A gas bill's **heating value (30-45 MJ/m³) and correction factor (0.8-1.2)** are checked, as Utility Tariff Assistant
-  checks them, so a typo (386.6 for 38.66) is refused rather than counted
+- Gas and water meter sensors are **filled in from Home Assistant's recorder** the first time: this bill period and the
+  last, so the bill so far shows from day one, not from setup
+- The **heating value zone** is a list of Victoria's towns by name (None by default, for everywhere else)
+- Changing what the **Water Bill includes** rewrites its recorded history to match
+- Gas and water usage sensors say when counting began (**counter_start_date**), beside the Meter Reading (the meter's
+  whole total)
+- A gas bill's **heating value (30-45 MJ/m³) and correction factor (0.8-1.2)** are checked, so a typo (386.6 for
+  38.66) is refused rather than counted
+- Needs Utility Tariff Engine 0.3.0b1 (Utility Tariff Assistant v2.0.0b9 pins the same)
 
 ### Added
+- A gas or water meter sensor's days from its recorded statistics (hourly, then 5-minute rows past the last hour), once
+  per meter, for this bill period and the last: days an entered bill covers keep the bill's figures, finished bill
+  periods are priced again, and the lifetime usage still counts live (no weeks of use in one hour on the Energy
+  dashboard). A sensor with no statistics yet keeps what was counted live.
+- *Water bill includes* changed: the Water Bill's hourly statistics (today, this bill, lifetime) are rewritten with the
+  fixed charges now included (five-minute statistics can't be: they age out in about 10 days).
 - `counter_start_date` on Gas Usage (MJ, m³) and Water Usage: the day Utility Bill Assistant began counting (the first
   day carried over from Utility Tariff Assistant, else the day it was set up). Kept while the meter stays the same; a
   new meter sensor starts it again.
+
+### Changed
+- The heating value zone is a drop-down of Victoria's household zones by name (AEMO's plant zones left out), None by
+  default; the zone's number, typed, only when the plan library's table can't be read.
+- Utility Tariff Engine 0.3.0b1: the gas bill figure limits and the backfill rule come from it.
 
 ### Fixed
 - A gas bill's heating value and correction factor weren't checked beyond being above 0: Add a bill, the gas bill form,

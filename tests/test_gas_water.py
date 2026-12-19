@@ -206,8 +206,14 @@ async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
     assert result["step_id"] == "gas"
     schema = {str(k): k for k in result["data_schema"].schema}
     assert schema["gas_heating_value"].description == {"suggested_value": 38.9}  # from UTA
+    # Victoria's household zones by name, None (outside Victoria) first and the default; plant zones left out
+    zone = schema["gas_heating_zone"]
+    assert zone.default() == "none"
+    labels = [o["label"] for o in result["data_schema"].schema[zone].config["options"]]
+    assert labels == ["None", "Bairnsdale Non PTS", "Murrumbeena"]
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"gas_plan": plans["gas"], "gas_billing_mode": "reads", "gas_heating_value": 38.9})
+        result["flow_id"], {"gas_plan": plans["gas"], "gas_billing_mode": "reads", "gas_heating_value": 38.9,
+                            "gas_heating_zone": "402"})
     assert result["step_id"] == "water"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"water_plan": plans["water"], "water_billing_mode": "reads",
@@ -220,6 +226,7 @@ async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     options = entry.options
     assert options["gas_plan"] == plans["gas"] and options["gas_heating_value"] == 38.9
+    assert options["gas_heating_zone"] == "402"
     assert options["water_meter_mm"] == 25 and options["water_sewered"] is False
     assert options["water_fixed_billing"] == "quarterly"
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -242,7 +249,7 @@ async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
         result["flow_id"], {"water_meter_mm": "25", "water_sewered": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     options = hass.config_entries.async_get_entry(entry.entry_id).options
-    assert "gas_plan" not in options and "gas_heating_value" not in options
+    assert "gas_plan" not in options and "gas_heating_value" not in options and "gas_heating_zone" not in options
     assert options["water_plan"] == plans["water"]
 
 
@@ -283,3 +290,108 @@ async def test_gas_bill_figures_are_kept_to_utility_tariff_assistant_s_limits(ha
         GAS_BILL_FORM({"heating_value": 386.6})
     with pytest.raises(vol.Invalid):
         gas_schema(hass, {})({"gas_plan": "none", "gas_billing_mode": "reads", "gas_correction": 0.5})
+
+
+async def _meter_statistics(hass: HomeAssistant, sid: str, unit: str, start, end, used: dict, short: bool = False):
+    """A meter's running total in the recorder's statistics, `used` in the intervals given."""
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.db_schema import Statistics, StatisticsShortTerm  # noqa: PLC0415
+    from homeassistant.components.recorder.models import StatisticMeanType  # noqa: PLC0415
+
+    meta = {"has_mean": False, "mean_type": StatisticMeanType.NONE, "has_sum": True, "name": sid,
+            "source": "recorder", "statistic_id": sid, "unit_class": "volume", "unit_of_measurement": unit}
+    step = timedelta(minutes=5) if short else timedelta(hours=1)
+    rows, total, t = [], 0.0, start
+    while t < end:
+        total += used.get(t, 0.0)
+        rows.append({"start": t.astimezone(dt_util.UTC), "state": total, "sum": total})
+        t += step
+    get_instance(hass).async_import_statistics(meta, rows, StatisticsShortTerm if short else Statistics)
+
+
+async def test_a_meter_s_bill_periods_are_filled_in_from_the_recorder(hass: HomeAssistant, freezer) -> None:
+    from datetime import datetime  # noqa: PLC0415
+
+    from pytest_homeassistant_custom_component.components.recorder.common import (  # noqa: PLC0415
+        async_wait_recording_done,
+    )
+
+    await hass.config.async_set_time_zone("Australia/Sydney")
+    zone = dt_util.get_time_zone("Australia/Sydney")
+
+    def local(month: int, day: int, hour: int, minute: int = 0) -> datetime:
+        return datetime(2026, month, day, hour, minute, tzinfo=zone)
+
+    freezer.move_to(local(12, 20, 12))
+    # 1 m³ of gas at 10:00 every day from 1 November (last month's bill period and this one), 0.25 m³ at 11:05 today;
+    # water 300 L a day
+    daily = {local(11, 1, 10) + timedelta(days=n): 1.0 for n in range(50)}
+    await _meter_statistics(hass, "sensor.gas_meter", "m³", local(10, 31, 0), local(12, 20, 11), daily)
+    await _meter_statistics(hass, "sensor.gas_meter", "m³", local(12, 20, 11), local(12, 20, 12),
+                            {local(12, 20, 11, 5): 0.25}, short=True)
+    await _meter_statistics(hass, "sensor.water_meter", "L", local(10, 31, 0), local(12, 20, 11),
+                            {t: 300.0 for t in daily})
+    await async_wait_recording_done(hass)
+    plans = add_uta_plans(hass)
+    hass.states.async_set("sensor.gas_meter", "500.0", {"unit_of_measurement": "m³"})
+    hass.states.async_set("sensor.water_meter", "90000", {"unit_of_measurement": "L"})
+    entry = await _setup(hass, gas_plan=plans["gas"], gas_sensor="sensor.gas_meter",
+                         water_plan=plans["water"], water_sensor="sensor.water_meter")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    gas_usage = hass.states.get("sensor.uba_gas_usage_m3")
+    assert gas_usage.attributes["today_m3"] == pytest.approx(1.25)  # hourly rows, then the 5-minute ones
+    assert gas_usage.attributes["total_m3"] == pytest.approx(20.25)  # this bill period: 1-20 December
+    assert float(gas_usage.state) == 0.0  # the lifetime counts live: no weeks of use in one hour
+    water_usage = hass.states.get("sensor.uba_water_usage")
+    assert water_usage.attributes["this_bill_kl"] == pytest.approx(6.0)
+    gas, water = entry.runtime_data.gas, entry.runtime_data.water
+    assert gas.counter.days[date(2026, 11, 1)] == pytest.approx(1.0)  # last bill period too
+    assert gas.backfilled == "sensor.gas_meter" and water.backfilled == "sensor.water_meter"
+    # Live counting carries on from the reading now; a restart doesn't read the recorder again
+    hass.states.async_set("sensor.gas_meter", "501.0", {"unit_of_measurement": "m³"})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.uba_gas_usage_m3").attributes["today_m3"] == pytest.approx(2.25)
+    gas.counter.days[date(2026, 11, 2)] = 7.0
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.gas.counter.days[date(2026, 11, 2)] == 7.0
+
+
+async def test_the_water_bill_s_history_follows_what_it_includes(hass: HomeAssistant, freezer) -> None:
+    from datetime import datetime  # noqa: PLC0415
+
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.db_schema import Statistics  # noqa: PLC0415
+    from homeassistant.components.recorder.models import StatisticMeanType  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+    from pytest_homeassistant_custom_component.components.recorder.common import (  # noqa: PLC0415
+        async_wait_recording_done,
+    )
+
+    await hass.config.async_set_time_zone("Australia/Sydney")
+    zone = dt_util.get_time_zone("Australia/Sydney")
+    freezer.move_to(datetime(2026, 12, 20, 12, tzinfo=zone))
+    plans = add_uta_plans(hass)
+    entry = await _setup(hass, water_plan=plans["water"], water_meter_mm=20, water_sewered=True,
+                         water_bill_includes="sewerage")
+    # Today's Water Bill as recorded, hour by hour: 10.00 (water access and sewerage included)
+    sid = "sensor.uba_water_bill_lifetime"
+    meta = {"has_mean": False, "mean_type": StatisticMeanType.NONE, "has_sum": True, "name": sid,
+            "source": "recorder", "statistic_id": sid, "unit_class": None, "unit_of_measurement": "AUD"}
+    hours = [datetime(2026, 12, 20, h, tzinfo=zone) for h in range(12)]
+    get_instance(hass).async_import_statistics(
+        meta, [{"start": t.astimezone(dt_util.UTC), "state": 10.0, "sum": 10.0} for t in hours], Statistics)
+    await async_wait_recording_done(hass)
+    # Usage only from now: today's water access and sewerage leave every row (Goulburn: $221 + $864 a year)
+    hass.config_entries.async_update_entry(entry, options=entry.options | {"water_bill_includes": "usage"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    rows = await get_instance(hass).async_add_executor_job(
+        statistics_during_period, hass, hours[0], hours[-1] + timedelta(hours=1), {sid}, "hour", None,
+        {"state", "sum"})
+    daily = (221.0 + 864.0) / 365
+    assert [round(r["state"], 4) for r in rows[sid]] == [round(10.0 - daily, 4)] * 12
+    assert rows[sid][0]["sum"] == pytest.approx(10.0 - daily)
+    # Shown with the new make-up from now: a restart doesn't rewrite again
+    assert entry.runtime_data.water.shown_includes == "usage"
