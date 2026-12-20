@@ -42,6 +42,15 @@ reading them is UBA's own work ("Controlled loads" below). Findings for UTA go i
 
 ## Planned
 
+### Gas or water only (no electricity)
+**Status (2026-12-20):** asked for (maintainer 2026-12-20, after removing Electricity also removed Gas and Water:
+Electricity is the integration itself). UBA should work with gas or water alone: electricity optional in setup (no
+grid sensors needed), the Electricity device and its sensors only when it's set up, and a way to remove electricity
+on its own (as Configure → Remove gas or water), keeping gas, water, bills and payments. To work out: what the entry
+holds without electricity (the options' electricity keys absent; `Runtime` with no ledger counting, no comparison),
+the dashboard's electricity pages left out, `utilities_shown` and the device clean-up, the Electricity device's Delete
+(`async_remove_config_entry_device`), and a migration-free path (absent keys = not set up).
+
 ### Dashboard: Utility Tariffs copy (maintainer 2026-12-15)
 **Status (2026-12-15):** built as is in v0.1.0b4 to look at: `dashboard_bill.yaml` is Utility Tariffs' bill dashboard
 card for card, on UBA's and UTA's entities, with no new sensors, attributes or colours (only `AUD` added to its
