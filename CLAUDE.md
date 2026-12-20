@@ -228,7 +228,7 @@ Tests never touch the network.
   Today** (the Bill is just its period, no dash), **Electricity Bill Without Battery - Today** ("Without" capitalised only because it starts the sensor's own
   name, "Without Battery - Today", which Home Assistant shows on its own; lower case mid-name elsewhere),
   **Electricity Savings Solar - Today**, **Electricity Savings Payback Solar** / **Payback Battery** / **Payback Solar
-  and Battery**. Entity IDs and unique IDs never follow a rename.
+  and Battery** / **Payback** *investment*. Entity IDs and unique IDs never follow a rename.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 - **The Utility Tariff Engine pin** is `requirements_engine.txt` (CI, `requirements_test.txt`) and `manifest.json`'s
   `requirements` (what Home Assistant installs); `test_manifest_and_requirements_pin_the_same_engine` checks they

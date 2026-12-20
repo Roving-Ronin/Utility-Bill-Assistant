@@ -446,7 +446,7 @@ class InvestmentSensor(UbaSensor):
 
         self.investment = investment
         self.entity_id = f"sensor.uba_{slugify(investment['name'])}_payback"
-        self._attr_name = f"Electricity Savings {investment['name']} Payback"
+        self._attr_name = f"Electricity Savings Payback {investment['name']}"
 
     @property
     def native_value(self) -> float | None:

@@ -8,7 +8,7 @@ credit where there is one.
 
 ### TL;DR
 - Tidier names on the grouped devices: **Electricity Bill Today** (no dash), **Electricity Bill Without Battery -
-  Today**, **Electricity Savings Payback Solar**. Entity IDs don't change
+  Today**, **Electricity Savings Payback Solar**, **Payback** *investment*. Entity IDs don't change
 
 ### Changed
 - The Bill's own sensors read just their period on the Electricity Bill device: **Electricity Bill Today**, **This
@@ -17,7 +17,7 @@ credit where there is one.
   device): **Electricity Bill Without Battery - Today**, **Electricity Bill Without Solar or Battery
   - Today**.
 - The paybacks read **Electricity Savings Payback Solar**, **Payback Battery** and **Payback Solar and Battery** (were
-  Solar Payback…).
+  Solar Payback…), and each investment's **Electricity Savings Payback** *name* (was *name* Payback).
 
 ## v0.1.0b12 (2026-12-20)
 
