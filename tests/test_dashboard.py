@@ -1,12 +1,13 @@
 """The dashboard: built from this install's entities, served to the strategy script."""
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.utility_bill_assistant.const import DOMAIN
 from custom_components.utility_bill_assistant.strategy import SCRIPT_PATH, WS_TYPE
-from datetime import UTC
+from datetime import UTC, timedelta
 
 OPTIONS = {"grid_in": ["sensor.grid_in"], "import_price": "sensor.price", "supply_fixed": 1.0, "count_from": "2026-12-01"}
 
@@ -245,3 +246,29 @@ async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freez
     assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from UTA's plans
 
 
+
+
+async def test_always_on_is_valued_at_what_grid_power_cost(hass: HomeAssistant) -> None:
+    """A home on solar and a battery has a tiny (or credit) bill per kWh used: the always-on tip values each kWh at
+    what grid power cost over the last 30 days instead."""
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.utility_bill_assistant.engine.savings import Day
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    ledger = entry.runtime_data.ledger
+    today = dt_util.now().date()
+    for n in range(1, 31):
+        # 1 kW all night and day, 10 kWh bought a day at 30c, 20 kWh exported at 5c: the bill is a credit
+        day = Day(grid_in=10.0, grid_out=20.0, cost_actual=10 * 0.30 - 20 * 0.05, export_earned=20 * 0.05)
+        day.hours = [1.0] * 24
+        ledger.days[(today - timedelta(days=n)).isoformat()] = day
+    sensor = hass.states.get("sensor.uba_electricity_save_money")
+    entity = hass.data["entity_components"]["sensor"].get_entity(sensor.entity_id)
+    tip = next(t for t in entity._tips() if t["per"] == "month for each 100 W")
+    assert tip["worth"] == pytest.approx(0.1 * 24 * 30 * 0.30)  # $21.60, at 30c a kWh
+    assert tip["tip"] == ("Your home never uses less than 1000 W, day or night. Each 100 W less is worth about "
+                          "$21.60 a month.")

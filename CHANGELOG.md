@@ -10,7 +10,14 @@ credit where there is one.
 - **Best Time is gone**: scheduling a load is better done by EMHASS, HAEO or Energy Manager, which know each load.
   The dashboard's Best time page is now **Prices** (today's prices, what a load costs now and at the cheapest)
 - "Without" is lower case in names: **Bill without Battery**, **Bill without Solar or Battery**
-- Ways to Save shows amounts as **$12.40**, not "12.40 AUD"
+- Ways to Save shows amounts as **$12.40**, not "12.40 AUD", and **always-on use is valued at what grid power cost**
+  (it was a few cents a month on solar and a battery)
+
+### Fixed
+- Ways to Save's always-on tip valued each kWh at this bill divided by everything the home used: with solar and a
+  battery that's a fraction of a cent (100 W was "worth $0.18 a month"), and a bill in credit made it negative. It now
+  uses what grid power cost over the last 30 days (import cost per kWh bought): a kWh not used is one less bought, or
+  one more exported. No grid power bought in 30 days: no tip.
 
 ### Removed
 - The Electricity Best Time sensor (removed from the entity registry at start), its two settings (how long a load
