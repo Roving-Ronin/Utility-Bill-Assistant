@@ -15,7 +15,7 @@ credit where there is one.
 - **Add a bill** asks which utility first, then shows only that utility's fields: kWh for electricity, the meter's m³
   reads with the heating value and correction factor for gas, kL or reads for water; the amount shows as $
 - A gas bill can give the **MJ it prints** instead of meter reads
-- Needs Utility Tariff Engine 0.4.0b1 (Utility Tariff Assistant v2.0.0b10 pins the same)
+- Needs Utility Tariff Engine 0.4.1 (Utility Tariff Assistant v2.0.0b10 pins the same)
 
 ### Added (plan comparison, Option 1 stage 4)
 - Every Utility Tariff Assistant electricity plan priced here on the same intervals as your bills (the Utility Tariff
