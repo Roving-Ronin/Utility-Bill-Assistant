@@ -4,6 +4,15 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b16 (2026-12-20)
+
+### TL;DR
+- Utility Tariff Engine 0.5.0, the version Utility Tariff Assistant v2.0.0b15 uses: update both together (Home Assistant
+  loads one copy of the engine for both). Nothing else changes here.
+
+### Changed
+- Utility Tariff Engine 0.5.0 (it adds the step a bill has reached; prices don't change).
+
 ## v0.1.0b15 (2026-12-20)
 
 ### TL;DR
