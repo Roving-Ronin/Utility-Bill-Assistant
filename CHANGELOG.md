@@ -4,6 +4,43 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b12 (2026-12-20)
+
+### TL;DR
+- **Sensors grouped onto devices**: **Electricity** keeps the everyday ones; **Electricity Bill**, **Electricity
+  Savings** and **Electricity Plans** sit under it, and gas has **Gas Plans**
+- **Shorter names**: the devices are now **Electricity**, **Gas** and **Water** (no "Utility Bill Assistant -" in
+  front), so sensors read "Electricity Bill - Today", "Gas Bill - This Bill"
+- **Electricity Bill's entity IDs are shorter**: `sensor.uba_electricity_bill_today` (was `…_bill_actual_today`),
+  moved with their history
+- **Renaming a sensor no longer loses it** when Utility Tariff Assistant is installed
+
+### Changed
+- A utility's sensors are grouped on child devices of its device (Home Assistant 2026.9+): **Electricity Bill** (Bill,
+  Bill without Battery, Bill without Solar or Battery), **Electricity Savings** (Solar, Battery and Total, the
+  paybacks, investments) and **Electricity Plans** (Cheapest Plan and each plan's bill estimates); **Gas Plans** the same
+  for gas. The rest, Feed-in Earned included, stay on **Electricity** (or **Gas** / **Water**). A group with nothing on
+  it is removed.
+- Devices are named **Electricity**, **Gas** and **Water**, and the sensors use Home Assistant's standard naming: the
+  full name is the device's name followed by the sensor's own ("Electricity Bill" + "- Today"). The names stay as they
+  were, except the savings: **Electricity Savings Solar - Today** (was Electricity Solar Saving - Today), **Electricity
+  Savings Solar Payback**, and the plans: **Electricity Plans Cheapest Plan**, **Electricity Plans** *plan* **- This
+  Bill**. A name you've set yourself on a device or sensor still wins.
+- `sensor.uba_electricity_bill_actual_*` became `sensor.uba_electricity_bill_*` (today, bill, last_bill, month, year,
+  lifetime). Existing entities are moved, so history and statistics follow; one you've renamed yourself is left alone.
+  This integration's dashboard finds its sensors by unique ID, so it needs nothing; **your own cards naming the old IDs
+  need the new ones**.
+
+### Fixed
+- With Utility Tariff Assistant installed, renaming one of this integration's entities left it unavailable: Home
+  Assistant refuses the deprecated way the device was linked to Utility Tariff Assistant's (`via_device`) when an entity
+  is added again. The link is now by device id (`via_device_id`).
+
+### Rolling back
+- Installing v0.1.0b11 again in HACS brings the old names and one device per utility back. The shortened entity IDs stay
+  (Home Assistant keeps an entity's ID); the empty Bill, Savings and Plans devices are left behind until v0.1.0b12 or
+  later removes them.
+
 ## v0.1.0b11 (2026-12-20)
 
 ### TL;DR

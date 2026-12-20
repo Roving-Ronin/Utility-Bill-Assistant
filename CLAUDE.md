@@ -65,7 +65,7 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
     stage 3): the Gas and Water Tariffs' entities are UTA's own until stage 5 retires them.
 - **Devices**: the Active Tariff entry's devices by identifier (domain `utility_tariff_assistant`): `active_tariff`
   (Electricity Tariff), `active_gas_tariff` (Gas Tariff), `active_water_tariff` (Water Tariff). UBA's Electricity, Gas
-  and Water devices link to them ("connected via", `via_device`; UBA's `sources.uta_device`, looked up among UTA's
+  and Water devices link to them ("connected via", by device id: `via_device_id`; UBA's `sources.uta_device`, looked up among UTA's
   entries' own devices) when they're there.
 - **Actions**: none since UBA v0.1.0b8 (it called `enter_gas_bill` / `enter_water_bill` before; it counts a gas or
   water bill itself now).
@@ -113,7 +113,7 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 | `utilities.py` | **Gas and water counted here** (Option 1 stage 3): `GasTracker` / `WaterTracker` wrap the engine's `GasCounter` / `WaterCounter` with a Store each (`{DOMAIN}.{entry_id}.gas` / `.water`, seeded once from UTA's), the meter sensor, bill periods (`cycle`: the options' schedule + `starts` / `next_read` in the store), the plan in use (a UTA plan entry's pinned plan, `build_resolver` in the executor), a midnight tick; `enter_bill`, `record_reading`, `set_meter`, `totals` |
 | `water_statistics.py` | Rewrites the Water Bill sensors' hourly statistics when *Water bill includes* changes (`daily_change`, `shifted`, `async_rewrite_bill_statistics`) |
 | `utility_sensors.py`, `number.py` | Gas and water entities: prices, rate, usage (MJ / m³ / kL, total_increasing), Usage Cost / Supply Charge or Fixed Charges / Bill x today / this bill / lifetime; the Meter Reading numbers |
-| `entity.py` | `UbaSensor`, every sensor's base: a utility's device, linked to UTA's (`via_device`) |
+| `entity.py` | `UbaSensor`, every sensor's base: a utility's device (`main_device_info`), linked to UTA's by device id (`via_device_id`: the identifier form is deprecated, and refused when an entity is added again), or one of its groups (`GROUPS`: Bill, Savings, Plans; names `device_name`, `own_name`), child devices of it (`ChildDeviceInfo`, HA 2026.9+); `sensor._remove_unshown` makes the main devices first and removes empty ones |
 | `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `SaveMoneySensor`; per utility shown (`utilities_shown`: electricity, gas and water when set up here or something was entered for them; a device each) `LastInvoiceSensor`, `NextPaymentSensor` |
 | `dashboard.py`, `dashboard_bill.yaml` | `build_dashboard`: the electricity pages are `dashboard_bill.yaml`, a copy of Utility Tariffs' bill dashboard (MIT, credited; maintainer 2026-12-15), with `@@uba.<key>@@` / `@@uta.<key>@@` resolved by unique ID (`@@none.<key>@@` = not published yet: a tile becomes "No data yet", a template shows its own "not yet"); loaded in the executor by `async_register_strategy`. Then Gas and Water from UBA's own gas and water entities when they're counted here (`_gas_view`, `_water_view`). `test_every_template_renders` renders every markdown card |
 | `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
@@ -215,8 +215,17 @@ Tests never touch the network.
 - **No load scheduling** (maintainer 2026-12-20): Best Time (the cheapest stretch for one appliance) was removed after
   v0.1.0b9 as outside UBA's job (what was used and paid) and done better by EMHASS, HAEO and Energy Manager.
   `sensor.RETIRED` drops its registry entry, `const.RETIRED_OPTIONS` its settings. Don't bring it back here.
+- **Devices and names** (maintainer 2026-12-20: too many sensors on one device page; names reading "Electricity Bill -
+  Today"): a utility's main device is **Electricity** / **Gas** / **Water** (`entity.device_name`), with child devices
+  (`GROUPS`) **Electricity Bill** (the three bills), **Electricity Savings** (savings, paybacks, investments) and
+  **Electricity Plans** / **Gas Plans** (the comparison). Sensors use `has_entity_name`: a sensor's `_attr_name` is its
+  **full** name, which must start with its device's name (`entity.own_name` takes the rest; a test checks the friendly
+  names), so Home Assistant shows device + own name. A group is only a device: entity IDs and unique IDs never follow
+  it. A new sensor names its group (`UbaSensor(..., group=)`), none = the main device. Entity IDs may differ from the
+  unique ID's key (`object_id`; `sensor.OBJECT_IDS`: `bill_actual` -> `bill`, moved by `_move_entity_ids`). Easy to
+  roll back: the CHANGELOG's v0.1.0b12 says what reinstalling v0.1.0b11 leaves.
 - **Names** (maintainer 2026-12-20): keep them as they are ("Without" lower case: Bill without Solar or Battery); don't
-  shorten them. Entity IDs and unique IDs never follow a rename.
+  shorten them (the savings and plans read with their group: "Electricity Savings Solar - Today"). Entity IDs and unique IDs never follow a rename.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 - **The Utility Tariff Engine pin** is `requirements_engine.txt` (CI, `requirements_test.txt`) and `manifest.json`'s
   `requirements` (what Home Assistant installs); `test_manifest_and_requirements_pin_the_same_engine` checks they

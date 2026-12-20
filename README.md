@@ -120,19 +120,21 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
 
 ## The sensors
 
-All on the **Utility Bill Assistant - Electricity** device, each **Today**, **This Bill**, **Last Bill**, **This
-Month**, **This Year** and **Lifetime** (since counting began):
+Grouped on the **Electricity** device and three devices under it: **Electricity Bill** (the bills), **Electricity
+Savings** (the savings, paybacks and investments) and **Electricity Plans** (the plan comparison). Gas has its own
+**Gas Plans** the same way. The bills, savings and Feed-in Earned each come **Today**, **This Bill**, **Last Bill**,
+**This Month**, **This Year** and **Lifetime** (since counting began):
 
 | Sensor | Entity ID |
 |---|---|
-| Electricity Bill | `sensor.uba_electricity_bill_actual_today` / `_month` / `_lifetime` |
+| Electricity Bill | `sensor.uba_electricity_bill_today` / `_month` / `_lifetime` |
 | Electricity Bill without Battery | `sensor.uba_electricity_bill_without_battery_*` |
 | Electricity Bill without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
-| Electricity Solar Saving | `sensor.uba_electricity_saving_solar_*` |
-| Electricity Battery Saving | `sensor.uba_electricity_saving_battery_*` |
-| Electricity Total Saving | `sensor.uba_electricity_saving_total_*` |
+| Electricity Savings Solar | `sensor.uba_electricity_saving_solar_*` |
+| Electricity Savings Battery | `sensor.uba_electricity_saving_battery_*` |
+| Electricity Savings Total | `sensor.uba_electricity_saving_total_*` |
 | Electricity Feed-in Earned (what export actually paid; already in the savings, not added) | `sensor.uba_electricity_export_earned_*` |
-| Electricity Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
+| Electricity Savings Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
 | Electricity Bill Estimate, Year Forecast | `sensor.uba_electricity_bill_estimate`, `_year_forecast` |
 | Electricity Average Cost per kWh | `sensor.uba_electricity_average_rate` |
 | Electricity Ways to Save | `sensor.uba_electricity_save_money` |
@@ -182,7 +184,7 @@ payments you kept.
   and **Usage Cost**, **Fixed Charges** and **Bill** (what *Water bill includes* names) for today, this bill and since
   counting began (`sensor.uba_water_*`). Change what the Bill includes and its recorded history is rewritten to match.
 
-Each is a device (**Utility Bill Assistant - Gas** / **- Water**) with its **Last Bill Entered** and **Next Payment**,
+Each is a device (**Gas** / **Water**) with its **Last Bill Entered** and **Next Payment**,
 linked to Utility Tariff Assistant's device for that utility.
 
 ## Other investments: an EV, a heat pump

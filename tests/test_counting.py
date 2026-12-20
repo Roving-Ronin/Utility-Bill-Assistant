@@ -121,7 +121,7 @@ async def test_backfill_prices_the_three_ways(hass: HomeAssistant, setup) -> Non
     await setup()
     days = 20  # 1 to 20 December, each with its supply charge
     # Actual: no energy bought or sold, so the bill is the supply charge
-    assert value(hass, "sensor.uba_electricity_bill_actual_lifetime") == pytest.approx(1.2 * days)
+    assert value(hass, "sensor.uba_electricity_bill_lifetime") == pytest.approx(1.2 * days)
     # Without the battery: 3 kWh exported at 10:00 (5c), 3 bought at 19:00 (50c)
     assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 3 * 0.05)
     # Without either, on the other plan: 4 kWh at 30c and its own supply charge
@@ -131,7 +131,7 @@ async def test_backfill_prices_the_three_ways(hass: HomeAssistant, setup) -> Non
     assert value(hass, "sensor.uba_electricity_saving_solar_lifetime") == pytest.approx(
         no_solar - (1.35 + 1.2 * days)
     )
-    bill = hass.states.get("sensor.uba_electricity_bill_actual_lifetime")
+    bill = hass.states.get("sensor.uba_electricity_bill_lifetime")
     assert bill.attributes["solar_kwh"] == pytest.approx(4.0)
     assert bill.attributes["home_kwh"] == pytest.approx(4.0)
     assert bill.attributes["counting_from"] == "2026-12-01"
@@ -143,8 +143,8 @@ async def test_backfill_prices_the_three_ways(hass: HomeAssistant, setup) -> Non
 async def test_live_five_minutes(hass: HomeAssistant, setup) -> None:
     await setup(extra_live=True)
     # Today: 0.1 kWh at 40c, plus today's supply charge
-    assert value(hass, "sensor.uba_electricity_bill_actual_today") == pytest.approx(0.04 + 1.2)
-    assert value(hass, "sensor.uba_electricity_bill_actual_month") == pytest.approx(0.04 + 1.2 * 20)
+    assert value(hass, "sensor.uba_electricity_bill_today") == pytest.approx(0.04 + 1.2)
+    assert value(hass, "sensor.uba_electricity_bill_month") == pytest.approx(0.04 + 1.2 * 20)
 
 
 async def test_export_limit_makes_the_battery_worth_more(hass: HomeAssistant, setup) -> None:
@@ -171,10 +171,10 @@ async def test_export_limit_from_an_entity(hass: HomeAssistant, setup) -> None:
 
 async def test_restart_carries_on_without_counting_twice(hass: HomeAssistant, setup) -> None:
     entry = await setup()
-    before = value(hass, "sensor.uba_electricity_bill_actual_lifetime")
+    before = value(hass, "sensor.uba_electricity_bill_lifetime")
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert value(hass, "sensor.uba_electricity_bill_actual_lifetime") == pytest.approx(before)
+    assert value(hass, "sensor.uba_electricity_bill_lifetime") == pytest.approx(before)
 
 
 async def test_recalculate_gives_the_same(hass: HomeAssistant, setup) -> None:
@@ -200,7 +200,7 @@ async def test_solar_as_inverter_output(hass: HomeAssistant, setup) -> None:
     finally:
         del OPTIONS["solar_includes_battery"]
         OPTIONS["solar"] = [SOLAR]
-    bill = hass.states.get("sensor.uba_electricity_bill_actual_lifetime")
+    bill = hass.states.get("sensor.uba_electricity_bill_lifetime")
     assert bill.attributes["solar_kwh"] == pytest.approx(4.0)
     assert value(hass, "sensor.uba_electricity_saving_battery_lifetime") == pytest.approx(3 * 0.5 - 3 * 0.05)
 
@@ -213,10 +213,10 @@ async def test_bill_periods_estimate_and_forecast(hass: HomeAssistant, setup) ->
         await setup()
     finally:
         del OPTIONS["bill_day"]
-    bill = hass.states.get("sensor.uba_electricity_bill_actual_bill")
+    bill = hass.states.get("sensor.uba_electricity_bill_bill")
     assert bill.attributes["start"] == "2026-12-15"
     assert float(bill.state) == pytest.approx(1.2 * 6)
-    last = hass.states.get("sensor.uba_electricity_bill_actual_last_bill")
+    last = hass.states.get("sensor.uba_electricity_bill_last_bill")
     assert last.attributes["start"] == "2026-11-15"
     assert float(last.state) == pytest.approx(1.2 * 14)  # 1 to 14 December counted
     est = hass.states.get("sensor.uba_electricity_bill_estimate")
@@ -237,7 +237,7 @@ async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None
         options={"billing_mode": "days", "billing_every": 28, "billing_anchor": "2026-11-01"},
     ).add_to_hass(hass)
     await setup()
-    bill = hass.states.get("sensor.uba_electricity_bill_actual_bill")
+    bill = hass.states.get("sensor.uba_electricity_bill_bill")
     assert bill.attributes["start"] == "2026-11-29"
     est = hass.states.get("sensor.uba_electricity_bill_estimate")
     assert est.attributes["end"] == "2026-12-26"
@@ -250,7 +250,7 @@ async def test_eta_next_meter_read_starts_a_bill(hass: HomeAssistant, setup) -> 
         options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2027-01-10"},
     ).add_to_hass(hass)
     await setup()
-    bill = hass.states.get("sensor.uba_electricity_bill_actual_bill")
+    bill = hass.states.get("sensor.uba_electricity_bill_bill")
     assert bill.attributes["start"] == "2026-11-20"
     est = hass.states.get("sensor.uba_electricity_bill_estimate")
     assert est.attributes["end"] == "2027-01-10"  # the read's day ends this bill
@@ -263,8 +263,8 @@ async def test_eta_next_meter_read_passed(hass: HomeAssistant, setup) -> None:
         options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2026-12-01"},
     ).add_to_hass(hass)
     await setup()
-    assert hass.states.get("sensor.uba_electricity_bill_actual_bill").attributes["start"] == "2026-12-02"
-    assert hass.states.get("sensor.uba_electricity_bill_actual_last_bill").attributes["start"] == "2026-11-20"
+    assert hass.states.get("sensor.uba_electricity_bill_bill").attributes["start"] == "2026-12-02"
+    assert hass.states.get("sensor.uba_electricity_bill_last_bill").attributes["start"] == "2026-11-20"
 
 
 async def test_bills_entered_payments_and_csv(hass: HomeAssistant, setup, tmp_path) -> None:

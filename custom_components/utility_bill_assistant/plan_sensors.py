@@ -62,8 +62,8 @@ class CheapestPlanSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime) -> None:  # noqa: ANN001
-        super().__init__(runtime, "cheapest_plan", UTILITY_ELECTRICITY)
-        self._attr_name = "Electricity Cheapest Plan"
+        super().__init__(runtime, "cheapest_plan", UTILITY_ELECTRICITY, group="plans")
+        self._attr_name = "Electricity Plans Cheapest Plan"
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
 
     def _rows(self) -> list[dict[str, Any]]:
@@ -127,11 +127,11 @@ class PlanBillSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime, entry_id: str, info: dict[str, Any], which: str) -> None:  # noqa: ANN001
-        super().__init__(runtime, f"plan_{entry_id}_bill_estimate_{which}", UTILITY_ELECTRICITY)
+        super().__init__(runtime, f"plan_{entry_id}_bill_estimate_{which}", UTILITY_ELECTRICITY, group="plans")
         self.plan_entry_id, self.which = entry_id, which
         slug = str(info["slug"]).removeprefix("uta_")
         self.entity_id = f"sensor.uba_electricity_{slug}_bill_estimate_{which}"
-        self._attr_name = f"Electricity {info['title']} - {'This Bill' if which == 'total' else 'Last Bill'}"
+        self._attr_name = f"Electricity Plans {info['title']} - {'This Bill' if which == 'total' else 'Last Bill'}"
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
         if which == "total":
             self._attr_state_class = SensorStateClass.TOTAL
@@ -172,8 +172,8 @@ class GasCheapestPlanSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime) -> None:  # noqa: ANN001
-        super().__init__(runtime, "cheapest_plan", UTILITY_GAS)
-        self._attr_name = "Gas Cheapest Plan"
+        super().__init__(runtime, "cheapest_plan", UTILITY_GAS, group="plans")
+        self._attr_name = "Gas Plans Cheapest Plan"
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
 
     def _rows(self) -> list[dict[str, Any]]:
@@ -222,11 +222,11 @@ class GasPlanBillSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime, entry_id: str, info: dict[str, Any], which: str) -> None:  # noqa: ANN001
-        super().__init__(runtime, f"plan_{entry_id}_bill_estimate_{which}", UTILITY_GAS)
+        super().__init__(runtime, f"plan_{entry_id}_bill_estimate_{which}", UTILITY_GAS, group="plans")
         self.plan_entry_id, self.which = entry_id, which
         slug = str(info["slug"]).removeprefix("uta_")
         self.entity_id = f"sensor.uba_gas_{slug}_bill_estimate_{which}"
-        self._attr_name = f"Gas {info['title']} - {'This Bill' if which == 'total' else 'Last Bill'}"
+        self._attr_name = f"Gas Plans {info['title']} - {'This Bill' if which == 'total' else 'Last Bill'}"
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
         if which == "total":
             self._attr_state_class = SensorStateClass.TOTAL

@@ -19,7 +19,7 @@ from .const import (
     UTILITIES,
     UTILITY_ELECTRICITY,
 )
-from .entity import UbaSensor
+from .entity import UbaSensor, device_identifier, main_device_info
 from .plan_sensors import in_use_title, plan_sensors
 from .utility_sensors import utility_sensors
 from .invoices import check, next_payment, unpaid, utility_of
@@ -31,9 +31,9 @@ FIGURES: dict[str, tuple[str, str, str]] = {
     "bill_actual": ("Bill", "mdi:receipt-text", "bill_actual"),
     "bill_without_battery": ("Bill without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
     "bill_without_solar_battery": ("Bill without Solar or Battery", "mdi:receipt-text-outline", "bill_no_solar"),
-    "saving_solar": ("Solar Saving", "mdi:solar-power", "saving_solar"),
-    "saving_battery": ("Battery Saving", "mdi:home-battery", "saving_battery"),
-    "saving_total": ("Total Saving", "mdi:piggy-bank", "saving_total"),
+    "saving_solar": ("Savings Solar", "mdi:solar-power", "saving_solar"),
+    "saving_battery": ("Savings Battery", "mdi:home-battery", "saving_battery"),
+    "saving_total": ("Savings Total", "mdi:piggy-bank", "saving_total"),
     "export_earned": ("Feed-in Earned", "mdi:transmission-tower-import", "export_earned"),
 }
 PERIODS = {
@@ -45,6 +45,12 @@ PERIODS = {
     "lifetime": "Lifetime",
 }
 PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}
+#: Each figure's device (`entity.GROUPS`; None = the utility's main device)
+FIGURE_GROUPS = {"bill_actual": "bill", "bill_without_battery": "bill", "bill_without_solar_battery": "bill",
+                 "saving_solar": "savings", "saving_battery": "savings", "saving_total": "savings", "export_earned": None}
+#: Entity IDs that differ from the unique ID's key (maintainer 2026-12-20: sensor.uba_electricity_bill_today); older
+#: installs' entities are moved (`_move_entity_ids`), so history follows
+OBJECT_IDS = {"bill_actual": "bill"}
 
 
 async def async_setup_entry(
@@ -58,13 +64,14 @@ async def async_setup_entry(
     entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
     entities.append(SaveMoneySensor(runtime))
     _move_next_instalment(hass, entry)
+    _move_entity_ids(hass, entry)
     _remove_retired(hass, entry)
     for utility in utilities_shown(hass, runtime):
         entities += [LastInvoiceSensor(runtime, utility), NextPaymentSensor(runtime, utility)]
     entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
     entities += utility_sensors(runtime)
     entities += plan_sensors(runtime)
-    _remove_unshown(hass, entry, {e.unique_id for e in entities})
+    _remove_unshown(hass, entry, entities)
     async_add_entities(entities)
 
 
@@ -88,6 +95,19 @@ def _move_next_instalment(hass: HomeAssistant, entry: ConfigEntry) -> None:
     registry.async_update_entity(old, **changes)
 
 
+def _move_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Entity IDs shortened after v0.1.0b11 (`OBJECT_IDS`): move each one still on its old default ID (one renamed by
+    hand stays). The unique ID doesn't change, and the recorder carries history and statistics to the new ID."""
+    registry = er.async_get(hass)
+    for key, new in OBJECT_IDS.items():
+        for period in PERIODS:
+            old_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{key}_{period}"
+            new_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{new}_{period}"
+            current = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{UTILITY_ELECTRICITY}_{key}_{period}")
+            if current == old_id and not registry.async_get(new_id):
+                registry.async_update_entity(old_id, new_entity_id=new_id)
+
+
 #: Sensors this version no longer makes (left, they'd show as unavailable for good)
 RETIRED = ("best_time",)  # removed after v0.1.0b9: scheduling loads is EMHASS's, HAEO's, Energy Manager's
 
@@ -99,9 +119,11 @@ def _remove_retired(hass: HomeAssistant, entry: ConfigEntry) -> None:
             registry.async_remove(entity_id)
 
 
-def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | None]) -> None:
-    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good), and the
-    device itself when none of its utility is shown (removed: its Meter Reading goes with it)."""
+def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, entities: list[SensorEntity]) -> None:
+    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good), and any
+    device with nothing left on it: a utility not shown (its Meter Reading goes with it), a group that has no sensors
+    (Plans with no plan entries). Each shown utility's main device is made first, so its groups can link to it."""
+    made = {e.unique_id for e in entities}
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.domain == "sensor" and item.unique_id not in made and (any(
@@ -109,11 +131,18 @@ def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | Non
         ) or item.unique_id.startswith(f"{entry.entry_id}_{UTILITY_ELECTRICITY}_plan_")):  # a plan entry gone
             registry.async_remove(item.entity_id)
     devices = dr.async_get(hass)
-    shown = set(utilities_shown(hass, entry.runtime_data))
-    for utility in UTILITIES:
-        if utility not in shown and (device := devices.async_get_device_by_identifier(
-                (DOMAIN, f"{entry.entry_id}_{utility}"), entry.entry_id)):
-            devices.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+    runtime = entry.runtime_data
+    shown = utilities_shown(hass, runtime)
+    for utility in shown:
+        devices.async_get_or_create(config_entry_id=entry.entry_id, **main_device_info(runtime, utility))
+    for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        if not any(device_identifier(entry.entry_id, u) in device.identifiers for u in shown):
+            devices.async_remove_device(device.id)  # its groups go with it
+    groups = {device_identifier(entry.entry_id, e.utility, e.group) for e in entities
+              if isinstance(e, UbaSensor) and e.group}
+    for child in dr.async_child_entries_for_config_entry(devices, entry.entry_id):
+        if not child.identifiers & groups:
+            devices.async_remove_device(child.id)
 
 
 class FigureSensor(UbaSensor):
@@ -124,7 +153,8 @@ class FigureSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime: Runtime, key: str, period: str) -> None:
-        super().__init__(runtime, f"{key}_{period}")
+        super().__init__(runtime, f"{key}_{period}", group=FIGURE_GROUPS[key],
+                         object_id=f"{OBJECT_IDS[key]}_{period}" if key in OBJECT_IDS else None)
         name, icon, self._read = FIGURES[key]
         self.key = key
         self.period = period
@@ -183,9 +213,9 @@ class PaybackSensor(UbaSensor):
     _attr_icon = "mdi:cash-check"
 
     def __init__(self, runtime: Runtime, which: str) -> None:
-        super().__init__(runtime, f"payback_{which}")
+        super().__init__(runtime, f"payback_{which}", group="savings")
         self.which = which
-        self._attr_name = f"Electricity {PAYBACKS[which]}"
+        self._attr_name = f"Electricity Savings {PAYBACKS[which]}"
 
     @property
     def native_value(self) -> float | None:
@@ -409,12 +439,12 @@ class InvestmentSensor(UbaSensor):
     _attr_icon = "mdi:cash-check"
 
     def __init__(self, runtime: Runtime, investment: dict[str, Any]) -> None:
-        super().__init__(runtime, f"investment_{investment['id']}")
+        super().__init__(runtime, f"investment_{investment['id']}", group="savings")
         from homeassistant.util import slugify  # noqa: PLC0415
 
         self.investment = investment
         self.entity_id = f"sensor.uba_{slugify(investment['name'])}_payback"
-        self._attr_name = f"{investment['name']} Payback"
+        self._attr_name = f"Electricity Savings {investment['name']} Payback"
 
     @property
     def native_value(self) -> float | None:
