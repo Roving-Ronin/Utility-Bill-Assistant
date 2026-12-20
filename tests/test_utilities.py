@@ -80,12 +80,13 @@ async def test_gas_and_water_devices(hass: HomeAssistant) -> None:
     # The forms offer the utility; a gas bill without figures says it's kept
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_bill"})
-    assert "utility" in {str(k) for k in result["data_schema"].schema}
-    figures = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"start": "2026-12-01", "end": "2026-12-10", "amount": 30, "utility": "gas"}
-    )
+    assert {str(k) for k in result["data_schema"].schema} == {"utility"}  # the utility first, alone
+    figures = await hass.config_entries.options.async_configure(result["flow_id"], {"utility": "gas"})
     assert figures["step_id"] == "add_gas_bill"
-    done = await hass.config_entries.options.async_configure(figures["flow_id"], {})
+    fields = {str(k) for k in figures["data_schema"].schema}
+    assert {"start_read", "end_read", "heating_value", "correction"} <= fields and "import_kwh" not in fields
+    done = await hass.config_entries.options.async_configure(
+        figures["flow_id"], {"start": "2026-12-01", "end": "2026-12-10", "amount": 30})
     assert done["type"] is FlowResultType.ABORT and done["reason"] == "bill_kept"
     assert "heating value" in done["description_placeholders"]["why"]
 

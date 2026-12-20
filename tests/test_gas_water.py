@@ -151,11 +151,12 @@ async def test_water_bill_through_the_form_and_the_fixed_charges(hass: HomeAssis
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_bill"})
     start, end = today - timedelta(days=91), today - timedelta(days=1)
-    figures = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"start": start.isoformat(), "end": end.isoformat(), "amount": 400.0, "utility": "water"}
-    )
+    figures = await hass.config_entries.options.async_configure(result["flow_id"], {"utility": "water"})
     assert figures["step_id"] == "add_water_bill"
-    done = await hass.config_entries.options.async_configure(figures["flow_id"], {"usage_kl": 60})
+    fields = {str(k) for k in figures["data_schema"].schema}
+    assert {"usage_kl", "start_read", "end_read"} <= fields and "import_kwh" not in fields  # water's own form
+    done = await hass.config_entries.options.async_configure(
+        figures["flow_id"], {"start": start.isoformat(), "end": end.isoformat(), "amount": 400.0, "usage_kl": 60})
     assert done["reason"] == "bill_added_counted"
     assert runtime.water.counter.kl_between(start, end) == pytest.approx(60.0)
     assert _value(hass, "sensor.uba_water_usage") == pytest.approx(60.0)  # no meter: the bill is the usage

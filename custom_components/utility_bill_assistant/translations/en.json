@@ -224,36 +224,48 @@
       },
       "add_bill": {
         "title": "Add a bill",
-        "description": "The bill's dates and total (GST included; negative for a credit). An electricity bill is checked against what your meters recorded for exactly those days. A gas or water bill asks for its figures next: its days are counted from them and priced on your plan. The kWh are electricity's.",
+        "description": "Which utility is the bill for?",
         "data": {
-          "start": "From",
-          "end": "To",
-          "amount": "Amount",
-          "import_kwh": "kWh bought (optional)",
-          "export_kwh": "kWh exported (optional)",
-          "note": "Note",
           "utility": "Utility"
         }
       },
       "add_gas_bill": {
-        "title": "The gas bill's figures",
-        "description": "Its days take the bill's heating value and correction factor (and, with both reads, what the meter read), and the next gas bill period starts the day after. The bill is then checked against what its days come to on your plan. Without the heating value and correction factor the bill is only kept.",
+        "title": "Add a gas bill",
+        "description": "The bill's dates and total in dollars, GST included. Its days are counted from the meter's reads (m³) and turned into MJ with the bill's heating value and correction factor, then priced on your plan, and the next gas bill period starts the day after. Without the heating value and correction factor the bill is only kept.",
         "data": {
+          "start": "From",
+          "end": "To",
+          "amount": "Amount",
+          "note": "Note",
+          "start_read": "Start read (m³)",
+          "end_read": "End read (m³)",
           "heating_value": "Heating value (MJ/m³)",
-          "correction": "Correction factor",
-          "start_read": "Start read (m³, optional)",
-          "end_read": "End read (m³, optional)",
+          "correction": "Correction factor (pressure)",
           "next_read": "Next scheduled meter read (optional)"
+        },
+        "data_description": {
+          "amount": "The bill's total, GST included.",
+          "start_read": "The meter's reads as printed on the bill (m³, not MJ). With a meter sensor they're optional: the counted days are scaled to them.",
+          "heating_value": "As printed on the bill, 30-45 MJ/m³.",
+          "correction": "As printed on the bill (pressure or correction factor), 0.8-1.2."
         }
       },
       "add_water_bill": {
-        "title": "The water bill's figures",
-        "description": "Its days take the bill's kL (or what the meter read), and the bill and the next one become water bill periods. The bill is then checked against what its days come to on your plan. Without the kL or both reads the bill is only kept.",
+        "title": "Add a water bill",
+        "description": "The bill's dates and total in dollars (water has no GST). Its days are counted from the kL used, or the meter's reads, and priced on your plan; the bill and the next one become water bill periods. Without the kL or both reads the bill is only kept.",
         "data": {
+          "start": "From",
+          "end": "To",
+          "amount": "Amount",
+          "note": "Note",
           "usage_kl": "Water used (kL)",
           "start_read": "Start read (kL)",
           "end_read": "End read (kL)",
           "next_read": "Next scheduled meter read (optional)"
+        },
+        "data_description": {
+          "amount": "The bill's total.",
+          "usage_kl": "Or leave it empty and enter the start and end reads."
         }
       },
       "add_payment": {
@@ -347,6 +359,21 @@
         },
         "data_description": {
           "entered": "Kept ones come back with the device if you set it up again."
+        }
+      },
+      "add_electricity_bill": {
+        "title": "Add an electricity bill",
+        "description": "The bill's dates and total in dollars, GST included (negative for a credit). It's checked against what your meters recorded for exactly those days, and the kWh against the meters' kWh.",
+        "data": {
+          "start": "From",
+          "end": "To",
+          "amount": "Amount",
+          "note": "Note",
+          "import_kwh": "kWh bought (optional)",
+          "export_kwh": "kWh exported (optional)"
+        },
+        "data_description": {
+          "amount": "The bill's total, GST included."
         }
       }
     },
