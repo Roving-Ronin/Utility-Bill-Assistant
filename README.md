@@ -127,14 +127,14 @@ Savings** (the savings, paybacks and investments) and **Electricity Plans** (the
 
 | Sensor | Entity ID |
 |---|---|
-| Electricity Bill | `sensor.uba_electricity_bill_today` / `_month` / `_lifetime` |
-| Electricity Bill without Battery | `sensor.uba_electricity_bill_without_battery_*` |
-| Electricity Bill without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
+| Electricity Bill (Today, This Bill …) | `sensor.uba_electricity_bill_today` / `_month` / `_lifetime` |
+| Electricity Bill Without Battery | `sensor.uba_electricity_bill_without_battery_*` |
+| Electricity Bill Without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
 | Electricity Savings Solar | `sensor.uba_electricity_saving_solar_*` |
 | Electricity Savings Battery | `sensor.uba_electricity_saving_battery_*` |
 | Electricity Savings Total | `sensor.uba_electricity_saving_total_*` |
 | Electricity Feed-in Earned (what export actually paid; already in the savings, not added) | `sensor.uba_electricity_export_earned_*` |
-| Electricity Savings Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
+| Electricity Savings Payback Solar / Battery / Solar and Battery (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
 | Electricity Bill Estimate, Year Forecast | `sensor.uba_electricity_bill_estimate`, `_year_forecast` |
 | Electricity Average Cost per kWh | `sensor.uba_electricity_average_rate` |
 | Electricity Ways to Save | `sensor.uba_electricity_save_money` |
