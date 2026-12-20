@@ -9,13 +9,14 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, SERVICE_RECALCULATE
+from .const import DOMAIN, SERVICE_RECALCULATE, UTILITY_GAS, UTILITY_WATER
 from . import invoices
 from .runtime import Runtime
 from .strategy import async_register_strategy, async_remove_resource
+from .utilities import async_remove_utility
 
 PLATFORMS = [Platform.NUMBER, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -57,6 +58,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> bool
     if unloaded:
         await entry.runtime_data.async_stop()
     return unloaded
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: UbaConfigEntry,
+                                           device: dr.DeviceEntry) -> bool:
+    """The device page's Delete: the Gas or Water device only (Electricity is the integration itself). Home Assistant's
+    dialog can't ask, so its bills and payments are kept (Configure > Remove gas or water can delete them)."""
+    utility = next((u for u in (UTILITY_GAS, UTILITY_WATER) if (DOMAIN, f"{entry.entry_id}_{u}") in device.identifiers),
+                   None)
+    if utility is None:
+        return False
+    options = await async_remove_utility(hass, entry, utility, keep_entered=True)
+    hass.config_entries.async_update_entry(entry, options=options)
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: UbaConfigEntry) -> None:

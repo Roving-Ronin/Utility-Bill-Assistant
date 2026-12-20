@@ -151,11 +151,12 @@ async def test_water_bill_through_the_form_and_the_fixed_charges(hass: HomeAssis
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_bill"})
     start, end = today - timedelta(days=91), today - timedelta(days=1)
-    figures = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"start": start.isoformat(), "end": end.isoformat(), "amount": 400.0, "utility": "water"}
-    )
+    figures = await hass.config_entries.options.async_configure(result["flow_id"], {"utility": "water"})
     assert figures["step_id"] == "add_water_bill"
-    done = await hass.config_entries.options.async_configure(figures["flow_id"], {"usage_kl": 60})
+    fields = {str(k) for k in figures["data_schema"].schema}
+    assert {"usage_kl", "start_read", "end_read"} <= fields and "import_kwh" not in fields  # water's own form
+    done = await hass.config_entries.options.async_configure(
+        figures["flow_id"], {"start": start.isoformat(), "end": end.isoformat(), "amount": 400.0, "usage_kl": 60})
     assert done["reason"] == "bill_added_counted"
     assert runtime.water.counter.kl_between(start, end) == pytest.approx(60.0)
     assert _value(hass, "sensor.uba_water_usage") == pytest.approx(60.0)  # no meter: the bill is the usage
@@ -395,3 +396,72 @@ async def test_the_water_bill_s_history_follows_what_it_includes(hass: HomeAssis
     assert rows[sid][0]["sum"] == pytest.approx(10.0 - daily)
     # Shown with the new make-up from now: a restart doesn't rewrite again
     assert entry.runtime_data.water.shown_includes == "usage"
+
+
+async def test_gas_or_water_removed_from_the_options(hass: HomeAssistant, hass_storage) -> None:
+    """Configure > Remove gas or water: its settings, counting, store and device go; its bills and payments are kept
+    (and come back with the device when its plan is chosen again) or deleted. Electricity isn't touched."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    plans = add_uta_plans(hass)
+    # UTA counted water once: removing it in UBA mustn't carry that over again when it's set up again
+    hass_storage[f"{UTA}.water"] = {"version": 1, "minor_version": 1, "key": f"{UTA}.water",
+                                    "data": {"days": {"2026-12-01": 9.0}, "unit": "kL", "since": "2026-12-01"}}
+    entry = await _setup(hass, gas_plan=plans["gas"], water_plan=plans["water"], water_meter_mm=20,
+                         water_sewered=True)
+    for utility, amount in (("water", 210.5), ("gas", 88.0)):
+        await hass.services.async_call(DOMAIN, "add_payment", {"due": "2027-01-10", "amount": amount,
+                                                               "utility": utility}, blocking=True)
+    devices = dr.async_get(hass)
+
+    def device(utility: str) -> dr.DeviceEntry | None:
+        return devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_{utility}"), entry.entry_id)
+
+    assert device("water") and hass.states.get("sensor.uba_water_usage")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "remove_utility" in result["menu_options"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "remove_utility"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"utility": "water", "entered": "keep"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not any(k.startswith("water_") for k in entry.options) and entry.options["gas_plan"] == plans["gas"]
+    assert device("water") is None and hass.states.get("sensor.uba_water_usage") is None
+    assert hass.states.get("sensor.uba_water_next_payment") is None  # kept, but no device until set up again
+    assert device("gas") and device("electricity") and hass.states.get("sensor.uba_electricity_bill_actual_today")
+    assert hass_storage[f"{DOMAIN}.{entry.entry_id}.water"]["data"] == {"removed": dt_util.now().date().isoformat()}
+    assert [p["amount"] for p in entry.runtime_data.payments if p["utility"] == "water"] == [210.5]
+
+    # Its plan chosen again: the device is back with its kept payment, counting afresh (UTA's days not carried over)
+    hass.config_entries.async_update_entry(entry, options=entry.options | {"water_plan": plans["water"],
+                                                                           "water_meter_mm": 20})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert device("water") and hass.states.get("sensor.uba_water_next_payment").state != "unknown"
+    assert date(2026, 12, 1) not in entry.runtime_data.water.counter.days
+    assert entry.runtime_data.removed == set()
+
+    # Gas, deleting its payment too
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "remove_utility"})
+    await hass.config_entries.options.async_configure(result["flow_id"], {"utility": "gas", "entered": "delete"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert device("gas") is None and not any(p["utility"] == "gas" for p in entry.runtime_data.payments)
+
+
+async def test_the_device_page_s_delete_removes_gas_or_water_keeping_its_bills(hass: HomeAssistant) -> None:
+    """Home Assistant's own Delete on the Gas or Water device: allowed (never on Electricity), bills kept."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    from custom_components.utility_bill_assistant import async_remove_config_entry_device  # noqa: PLC0415
+
+    plans = add_uta_plans(hass)
+    entry = await _setup(hass, gas_plan=plans["gas"])
+    await hass.services.async_call(DOMAIN, "add_payment", {"due": "2027-01-10", "amount": 88.0, "utility": "gas"},
+                                   blocking=True)
+    devices = dr.async_get(hass)
+    electricity = devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_electricity"), entry.entry_id)
+    gas = devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_gas"), entry.entry_id)
+    assert not await async_remove_config_entry_device(hass, entry, electricity)
+    assert await async_remove_config_entry_device(hass, entry, gas)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "gas_plan" not in entry.options and entry.runtime_data.removed == {"gas"}
+    assert [p["amount"] for p in entry.runtime_data.payments if p["utility"] == "gas"] == [88.0]
+    assert devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_gas"), entry.entry_id) is None

@@ -65,7 +65,7 @@ Open:
 engine).
 
 ### Deleting a gas or water device (maintainer 2026-12-19)
-**Status (2026-12-19):** to do. Home Assistant offers no Delete on UBA's devices, so the only way to drop gas or water
+**Status (2026-12-20):** built for v0.1.0b11 (both ways, as below; tests for each). Remove this item once released. Home Assistant offers no Delete on UBA's devices, so the only way to drop gas or water
 is to delete the whole integration (losing the electricity count, bills and payments). Decided (maintainer
 2026-12-19): **both ways**, and the user chooses what happens to the data:
 - **The device page's Delete** (`async_remove_config_entry_device` in `__init__.py`, True for the Gas and Water devices

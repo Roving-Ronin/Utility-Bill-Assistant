@@ -61,6 +61,7 @@ from .const import (
     CONF_WATER_SKIP,
     UTILITY_ELECTRICITY,
     UTILITY_GAS,
+    UTILITY_WATER,
 )
 from .sources import (
     async_energy_suggestions,
@@ -508,18 +509,23 @@ class UtilityBillAssistantConfigFlow(_Steps, ConfigFlow, domain=DOMAIN):
         return UtilityBillAssistantOptionsFlow()
 
 
-BILL_FORM = vol.Schema(
-    {
-        vol.Required("start"): DATE,
-        vol.Required("end"): DATE,
-        vol.Required("amount"): selector.NumberSelector(
-            selector.NumberSelectorConfig(min=-100000, max=100000, step=0.01, mode=selector.NumberSelectorMode.BOX)
-        ),
-        vol.Optional("import_kwh"): RATE,
-        vol.Optional("export_kwh"): RATE,
-        vol.Optional("note"): selector.TextSelector(),
-    }
-)
+#: Every bill's own fields: its dates, its total in dollars (negative for a credit) and a note
+BILL_COMMON = {
+    vol.Required("start"): DATE,
+    vol.Required("end"): DATE,
+    vol.Required("amount"): selector.NumberSelector(selector.NumberSelectorConfig(
+        min=-100000, max=100000, step=0.01, unit_of_measurement="$", mode=selector.NumberSelectorMode.BOX)),
+}
+NOTE = {vol.Optional("note"): selector.TextSelector()}
+#: Electricity: the kWh bought and exported, to check against the meters
+BILL_FORM = vol.Schema({
+    **BILL_COMMON,
+    vol.Optional("import_kwh"): selector.NumberSelector(selector.NumberSelectorConfig(
+        min=0, step="any", unit_of_measurement="kWh", mode=selector.NumberSelectorMode.BOX)),
+    vol.Optional("export_kwh"): selector.NumberSelector(selector.NumberSelectorConfig(
+        min=0, step="any", unit_of_measurement="kWh", mode=selector.NumberSelectorMode.BOX)),
+    **NOTE,
+})
 INVESTMENT_FORM = vol.Schema(
     {
         vol.Required("name"): selector.TextSelector(),
@@ -542,24 +548,31 @@ PAYMENT_FORM = vol.Schema(
 )
 
 
-OPTIONAL_NUMBER = selector.NumberSelector(selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX))
-GAS_BILL_FORM = vol.Schema(
-    {
-        vol.Optional("heating_value"): HEATING_VALUE,
-        vol.Optional("correction"): CORRECTION,
-        vol.Optional("start_read"): OPTIONAL_NUMBER,
-        vol.Optional("end_read"): OPTIONAL_NUMBER,
-        vol.Optional("next_read"): DATE,
-    }
-)
-WATER_BILL_FORM = vol.Schema(
-    {
-        vol.Optional("usage_kl"): OPTIONAL_NUMBER,
-        vol.Optional("start_read"): OPTIONAL_NUMBER,
-        vol.Optional("end_read"): OPTIONAL_NUMBER,
-        vol.Optional("next_read"): DATE,
-    }
-)
+def _number(unit: str) -> selector.NumberSelector:
+    return selector.NumberSelector(selector.NumberSelectorConfig(
+        min=0, step="any", unit_of_measurement=unit, mode=selector.NumberSelectorMode.BOX))
+
+
+#: Gas: the meter's reads (m³) and the bill's heating value and correction factor, which turn them into MJ
+GAS_BILL_FORM = vol.Schema({
+    **BILL_COMMON,
+    vol.Optional("start_read"): _number("m³"),
+    vol.Optional("end_read"): _number("m³"),
+    vol.Optional("heating_value"): HEATING_VALUE,
+    vol.Optional("correction"): CORRECTION,
+    vol.Optional("next_read"): DATE,
+    **NOTE,
+})
+#: Water: the kL used, or the meter's reads
+WATER_BILL_FORM = vol.Schema({
+    **BILL_COMMON,
+    vol.Optional("usage_kl"): _number("kL"),
+    vol.Optional("start_read"): _number("kL"),
+    vol.Optional("end_read"): _number("kL"),
+    vol.Optional("next_read"): DATE,
+    **NOTE,
+})
+BILL_FORMS = {UTILITY_ELECTRICITY: BILL_FORM, UTILITY_GAS: GAS_BILL_FORM, UTILITY_WATER: WATER_BILL_FORM}
 
 
 def _dates(data: dict[str, Any]) -> dict[str, Any]:
@@ -579,8 +592,40 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
     payment entered in a form."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(
-            step_id="init", menu_options=["settings", "add_bill", "add_payment", "add_investment", "remove_investment"]
+        menu = ["settings", "add_bill", "add_payment", "add_investment", "remove_investment"]
+        if self._removable():
+            menu.append("remove_utility")
+        return self.async_show_menu(step_id="init", menu_options=menu)
+
+    def _removable(self) -> list[str]:
+        """Gas and water as shown (a device each): what Remove gas or water offers."""
+        from .sensor import utilities_shown  # noqa: PLC0415
+
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        if runtime is None:
+            return []
+        return [u for u in utilities_shown(self.hass, runtime) if u in (UTILITY_GAS, UTILITY_WATER)]
+
+    async def async_step_remove_utility(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Remove gas or water: its settings, counting and device go; its bills and payments are kept or deleted."""
+        from .utilities import async_remove_utility  # noqa: PLC0415
+
+        removable = self._removable()
+        if not removable:
+            return self.async_abort(reason="nothing_to_remove")
+        if user_input is not None:
+            options = await async_remove_utility(self.hass, self.config_entry, user_input["utility"],
+                                                 keep_entered=user_input["entered"] == "keep")
+            return self.async_create_entry(data=options)
+        return self.async_show_form(
+            step_id="remove_utility",
+            data_schema=vol.Schema({
+                vol.Required("utility", default=removable[0]): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=removable, translation_key="remove_utility", mode=selector.SelectSelectorMode.LIST)),
+                vol.Required("entered", default="keep"): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=["keep", "delete"], translation_key="remove_entered",
+                    mode=selector.SelectSelectorMode.LIST)),
+            }),
         )
 
     async def async_step_add_investment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -619,35 +664,39 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         return await self.async_step_prices()
 
     async def async_step_add_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
+        """Which utility the bill is for (asked only when there's gas or water too), then that utility's own form."""
+        utilities = self._utilities()
+        if len(utilities) < 2:
+            return await self.async_step_add_electricity_bill()
         if user_input is not None:
-            data = dict(user_input)
-            data["start"], data["end"] = cv.date(data["start"]), cv.date(data["end"])
-            if data["end"] < data["start"]:
-                errors["end"] = "end_before_start"
-            elif data.get("utility", UTILITY_ELECTRICITY) != UTILITY_ELECTRICITY:
-                self._bill = data  # its figures next, to count its days
-                return await (self.async_step_add_gas_bill() if data["utility"] == UTILITY_GAS
-                              else self.async_step_add_water_bill())
-            else:
-                return await self._save_bill(data, "add_bill", {})
-        return self.async_show_form(
-            step_id="add_bill",
-            data_schema=self.add_suggested_values_to_schema(_with_utility(BILL_FORM, self._utilities()), user_input or {}),
-            errors=errors,
-        )
+            return await getattr(self, f"async_step_add_{user_input['utility']}_bill")()
+        return self.async_show_form(step_id="add_bill", data_schema=vol.Schema({
+            vol.Required("utility", default=UTILITY_ELECTRICITY): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=utilities, translation_key="utility", mode=selector.SelectSelectorMode.LIST))}))
+
+    async def async_step_add_electricity_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """An electricity bill: checked against what the meters recorded for exactly its days."""
+        return await self._bill_form(UTILITY_ELECTRICITY, user_input)
 
     async def async_step_add_gas_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """A gas bill's figures, to count its days (both factors needed)."""
-        if user_input is not None:
-            return await self._save_bill(self._bill | _dates(user_input), "add_gas_bill", user_input)
-        return self.async_show_form(step_id="add_gas_bill", data_schema=GAS_BILL_FORM)
+        """A gas bill: its days counted from its reads and figures (both factors needed), priced on the plan."""
+        return await self._bill_form(UTILITY_GAS, user_input)
 
     async def async_step_add_water_bill(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """A water bill's kL or reads, to count its days."""
+        """A water bill: its days counted from its kL or reads, priced on the plan."""
+        return await self._bill_form(UTILITY_WATER, user_input)
+
+    async def _bill_form(self, utility: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        step = f"add_{utility}_bill"
+        schema = BILL_FORMS[utility]
         if user_input is not None:
-            return await self._save_bill(self._bill | _dates(user_input), "add_water_bill", user_input)
-        return self.async_show_form(step_id="add_water_bill", data_schema=WATER_BILL_FORM)
+            data = _dates(dict(user_input)) | {"utility": utility}
+            data["start"], data["end"] = cv.date(data["start"]), cv.date(data["end"])
+            if data["end"] < data["start"]:
+                return self.async_show_form(step_id=step, data_schema=self.add_suggested_values_to_schema(
+                    schema, user_input), errors={"end": "end_before_start"})
+            return await self._save_bill(data, step, user_input)
+        return self.async_show_form(step_id=step, data_schema=schema)
 
     async def _save_bill(self, data: dict[str, Any], step: str, user_input: dict[str, Any]) -> ConfigFlowResult:
         from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
@@ -657,7 +706,7 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         try:
             checked = await async_add_invoice(self.hass, self.config_entry.runtime_data, data)
         except ServiceValidationError as err:  # the bill's figures couldn't be counted
-            schema = {"add_gas_bill": GAS_BILL_FORM, "add_water_bill": WATER_BILL_FORM}.get(step, BILL_FORM)
+            schema = BILL_FORMS[data["utility"]]
             return self.async_show_form(
                 step_id=step, data_schema=self.add_suggested_values_to_schema(schema, user_input),
                 errors={"base": "refused"},

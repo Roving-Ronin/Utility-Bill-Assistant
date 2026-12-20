@@ -4,6 +4,26 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b11 (2026-12-20)
+
+### TL;DR
+- **Gas or water can be removed** without removing the integration: **Configure** > **Remove gas or water** (keep or
+  delete its bills and payments), or **Delete** on its device's page (keeps them)
+- **Add a bill** asks which utility first, then shows only that utility's fields: kWh for electricity, the meter's m³
+  reads with the heating value and correction factor for gas, kL or reads for water; the amount shows as $
+
+### Changed
+- Add a bill: the utility first (asked only when gas or water is set up), then its own form with the dates, amount ($)
+  and note: electricity's kWh bought and exported, gas's start and end reads (m³), heating value, correction factor and
+  next read, water's kL or start and end reads (kL) and next read. Before, every form showed electricity's kWh and gas
+  and water asked for their figures on a second page.
+- Device lookups by identifier and entry (Home Assistant 2026.10 refuses `async_get_device`).
+
+### Added
+- Remove gas or water: its settings, counting, store, device and sensors go, electricity untouched. Kept bills and
+  payments stay hidden until its plan is chosen again, which starts its counting afresh (what Utility Tariff
+  Assistant had counted isn't carried over a second time). Recorded history stays in Home Assistant's statistics.
+
 ## v0.1.0b10 (2026-12-20)
 
 ### TL;DR
