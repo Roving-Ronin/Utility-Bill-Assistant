@@ -110,8 +110,8 @@ def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | Non
     devices = dr.async_get(hass)
     shown = set(utilities_shown(hass, entry.runtime_data))
     for utility in UTILITIES:
-        if utility not in shown and (device := devices.async_get_device(
-                identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")})):
+        if utility not in shown and (device := devices.async_get_device_by_identifier(
+                (DOMAIN, f"{entry.entry_id}_{utility}"), entry.entry_id)):
             devices.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
 
 

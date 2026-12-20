@@ -414,7 +414,7 @@ async def test_gas_or_water_removed_from_the_options(hass: HomeAssistant, hass_s
     devices = dr.async_get(hass)
 
     def device(utility: str) -> dr.DeviceEntry | None:
-        return devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")})
+        return devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_{utility}"), entry.entry_id)
 
     assert device("water") and hass.states.get("sensor.uba_water_usage")
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -456,11 +456,11 @@ async def test_the_device_page_s_delete_removes_gas_or_water_keeping_its_bills(h
     await hass.services.async_call(DOMAIN, "add_payment", {"due": "2027-01-10", "amount": 88.0, "utility": "gas"},
                                    blocking=True)
     devices = dr.async_get(hass)
-    electricity = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_electricity")})
-    gas = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_gas")})
+    electricity = devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_electricity"), entry.entry_id)
+    gas = devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_gas"), entry.entry_id)
     assert not await async_remove_config_entry_device(hass, entry, electricity)
     assert await async_remove_config_entry_device(hass, entry, gas)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert "gas_plan" not in entry.options and entry.runtime_data.removed == {"gas"}
     assert [p["amount"] for p in entry.runtime_data.payments if p["utility"] == "gas"] == [88.0]
-    assert devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_gas")}) is None
+    assert devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_gas"), entry.entry_id) is None

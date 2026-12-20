@@ -123,7 +123,10 @@ pip install ruff && ruff check .        # lint incl. security rules (ruff.toml);
 pip install zizmor actionlint-py && zizmor . && actionlint   # workflow security + syntax; Security workflow runs both
 ```
 
-**Minimum Home Assistant** (`hacs.json`): 2026.11.0, as UTA. Workflows run Python 3.14.
+**Minimum Home Assistant** (`hacs.json`): 2026.11.0, as UTA. Workflows run Python 3.14. **Test locally on Python 3.14
+too** (`uv venv -p 3.14`): on 3.13 pip installs an older Home Assistant that still allows what CI's refuses
+(2026-12-20: `device_registry.async_get_device` passed locally on 2026.2 and failed CI on 2026.10; use
+`async_get_device_by_identifier(identifier, entry_id)`).
 
 CI on every push and PR: Tests (Ruff, pytest), Pull Requests (compile, strings = en.json, `engine/` has no HA
 imports, manifest), Security (zizmor, actionlint, CodeQL for actions, python and javascript-typescript), hassfest and the HACS validator.
