@@ -222,7 +222,7 @@ Tests never touch the network.
   **full** name, which must start with its device's name (`entity.own_name` takes the rest; a test checks the friendly
   names), so Home Assistant shows device + own name. A group is only a device: entity IDs and unique IDs never follow
   it. A new sensor names its group (`UbaSensor(..., group=)`), none = the main device. Entity IDs may differ from the
-  unique ID's key (`object_id`; `sensor.OBJECT_IDS`: `bill_actual` -> `bill`, moved by `_move_entity_ids`). Easy to
+  unique ID's key (`object_id`; `sensor.OBJECT_IDS`: `bill_actual` -> `bill`, and `OBJECT_ID_PERIODS`: This Bill's is `sensor.uba_electricity_bill`; moved by `_move_entity_ids` from every earlier default). Easy to
   roll back: the CHANGELOG's v0.1.0b12 says what reinstalling v0.1.0b11 leaves.
 - **Names** (maintainer 2026-12-20): keep them as they are; don't shorten them. On their devices: **Electricity Bill
   Today** (the Bill is just its period, no dash), **Electricity Bill Without Battery - Today** ("Without" capitalised only because it starts the sensor's own

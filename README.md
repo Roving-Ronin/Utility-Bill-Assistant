@@ -127,7 +127,7 @@ Savings** (the savings, paybacks and investments) and **Electricity Plans** (the
 
 | Sensor | Entity ID |
 |---|---|
-| Electricity Bill (Today, This Bill …) | `sensor.uba_electricity_bill_today` / `_month` / `_lifetime` |
+| Electricity Bill (Today, This Bill …) | `sensor.uba_electricity_bill_today`, `sensor.uba_electricity_bill` (This Bill), `…_bill_last_bill` / `_month` / `_year` / `_lifetime` |
 | Electricity Bill Without Battery | `sensor.uba_electricity_bill_without_battery_*` |
 | Electricity Bill Without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
 | Electricity Savings Solar | `sensor.uba_electricity_saving_solar_*` |

@@ -4,6 +4,17 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b14 (2026-12-20)
+
+### TL;DR
+- **Electricity Bill This Bill** is `sensor.uba_electricity_bill` (was `sensor.uba_electricity_bill_bill`), moved with
+  its history
+
+### Changed
+- This Bill's Bill has the entity ID `sensor.uba_electricity_bill`. Existing entities are moved from either earlier ID
+  (`…_bill_actual_bill`, `…_bill_bill`), so history and statistics follow; one you've renamed yourself is left alone.
+  The other periods keep `sensor.uba_electricity_bill_today` / `_last_bill` / `_month` / `_year` / `_lifetime`.
+
 ## v0.1.0b13 (2026-12-20)
 
 ### TL;DR

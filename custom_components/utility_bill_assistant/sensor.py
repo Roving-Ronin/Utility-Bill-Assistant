@@ -51,6 +51,15 @@ FIGURE_GROUPS = {"bill_actual": "bill", "bill_without_battery": "bill", "bill_wi
 #: Entity IDs that differ from the unique ID's key (maintainer 2026-12-20: sensor.uba_electricity_bill_today); older
 #: installs' entities are moved (`_move_entity_ids`), so history follows
 OBJECT_IDS = {"bill_actual": "bill"}
+#: Whole entity IDs for one period (maintainer 2026-12-20: This Bill's is sensor.uba_electricity_bill, not _bill_bill)
+OBJECT_ID_PERIODS = {("bill_actual", "bill"): "bill"}
+
+
+def object_id(key: str, period: str) -> str | None:
+    """A figure's entity ID less `sensor.uba_electricity_`, when it differs from the unique ID's key."""
+    if (key, period) in OBJECT_ID_PERIODS:
+        return OBJECT_ID_PERIODS[key, period]
+    return f"{OBJECT_IDS[key]}_{period}" if key in OBJECT_IDS else None
 
 
 async def async_setup_entry(
@@ -99,13 +108,15 @@ def _move_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Entity IDs shortened after v0.1.0b11 (`OBJECT_IDS`): move each one still on its old default ID (one renamed by
     hand stays). The unique ID doesn't change, and the recorder carries history and statistics to the new ID."""
     registry = er.async_get(hass)
-    for key, new in OBJECT_IDS.items():
+    prefix = f"sensor.uba_{UTILITY_ELECTRICITY}_"
+    for key, short in OBJECT_IDS.items():
         for period in PERIODS:
-            old_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{key}_{period}"
-            new_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{new}_{period}"
+            new_id = prefix + object_id(key, period)
+            # every default it has had: the key's, then v0.1.0b12's
+            old_ids = {prefix + f"{key}_{period}", prefix + f"{short}_{period}"} - {new_id}
             current = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{UTILITY_ELECTRICITY}_{key}_{period}")
-            if current == old_id and not registry.async_get(new_id):
-                registry.async_update_entity(old_id, new_entity_id=new_id)
+            if current in old_ids and not registry.async_get(new_id):
+                registry.async_update_entity(current, new_entity_id=new_id)
 
 
 #: Sensors this version no longer makes (left, they'd show as unavailable for good)
@@ -154,7 +165,7 @@ class FigureSensor(UbaSensor):
 
     def __init__(self, runtime: Runtime, key: str, period: str) -> None:
         super().__init__(runtime, f"{key}_{period}", group=FIGURE_GROUPS[key],
-                         object_id=f"{OBJECT_IDS[key]}_{period}" if key in OBJECT_IDS else None)
+                         object_id=object_id(key, period))
         name, icon, self._read = FIGURES[key]
         self.key = key
         self.period = period
