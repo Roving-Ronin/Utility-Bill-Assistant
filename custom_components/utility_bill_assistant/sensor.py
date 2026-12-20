@@ -312,12 +312,14 @@ class SaveMoneySensor(UbaSensor):
             tips.append({"tip": "Your battery cost more than it saved over the last 30 days: it charged when power "
                          "was dearer than when it gave it back. Check its charging schedule.",
                          "worth": round(-recent.saving_battery, 2), "per": "30 days"})
-        # Always-on use, valued at what grid power cost over the last 30 days: a kWh the home doesn't use is one less
-        # bought (or one more exported, at least). The bill over all use is no measure: solar and a battery make it
-        # tiny, or a credit.
+        # Always-on use, valued at what a kWh was worth over the last 30 days: one less bought, or one more exported,
+        # whichever paid more (maintainer 2026-12-20: export can beat a cheap import price). The bill over all use is
+        # no measure: solar and a battery make it tiny, or a credit.
         always_on = self.runtime.ledger.always_on(today - timedelta(days=1))
-        rate = (recent.cost_actual + recent.export_earned) / recent.grid_in if recent.grid_in > 1 else None
-        if always_on is not None and always_on > 0.2 and rate and rate > 0:
+        bought = (recent.cost_actual + recent.export_earned) / recent.grid_in if recent.grid_in > 1 else 0.0
+        sold = recent.export_earned / recent.grid_out if recent.grid_out > 1 else 0.0
+        rate = max(bought, sold)
+        if always_on is not None and always_on > 0.2 and rate > 0:
             tips.append({"tip": f"Your home never uses less than {always_on * 1000:.0f} W, day or night. Each 100 W "
                          f"less is worth about {_dollars(0.1 * 24 * 30 * rate)} a month.",
                          "worth": round(0.1 * 24 * 30 * rate, 2), "per": "month for each 100 W"})

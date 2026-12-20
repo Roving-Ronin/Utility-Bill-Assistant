@@ -272,3 +272,8 @@ async def test_always_on_is_valued_at_what_grid_power_cost(hass: HomeAssistant) 
     assert tip["worth"] == pytest.approx(0.1 * 24 * 30 * 0.30)  # $21.60, at 30c a kWh
     assert tip["tip"] == ("Your home never uses less than 1000 W, day or night. Each 100 W less is worth about "
                           "$21.60 a month.")
+    # Paid more to export (40c) than grid power cost (10c): each kWh not used is worth the export price
+    for day in ledger.days.values():
+        day.cost_actual, day.export_earned = 10 * 0.10 - 20 * 0.40, 20 * 0.40
+    tip = next(t for t in entity._tips() if t["per"] == "month for each 100 W")
+    assert tip["worth"] == pytest.approx(0.1 * 24 * 30 * 0.40)
