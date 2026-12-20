@@ -36,13 +36,11 @@ Licence: **MIT** (the repo's LICENSE).
 - **The one exception for UTA**: a price that depends on usage so far (a tier or block reached, a demand peak) needs that
   usage, so UTA keeps the least counting its price sensors need to show the right next price, and no costs, totals,
   bills or comparisons.
-- **Where things stand**: the engine is shared (stage 1, UTE v0.1.0b1) and UTA uses it (stage 2, UTA v2.0.0b7). **UBA
-  counts gas and water itself** (stage 3, UBA v0.1.0b8 with UTE v0.2.0b1's counters): its own settings, meter, readings,
-  bills entered and bill periods, carried over once from UTA's stores. UTA still counts electricity, gas and water for
-  its own totals, ranks plans (Cheapest Plan, bill estimates) and takes gas and water bills and readings, until stage 5;
-  a gas or water bill entered in UBA no longer reaches UTA (maintainer 2026-12-19), so UTA's gas block and water step
-  positions follow only its own meter. They move to UBA in stages (CLAUDE-TODO, "Option 1"), with migrations so nothing
-  entered is lost; until a feature has moved, it stays where it is and on the contract. **New billing, counting or
+- **Where things stand** (2026-12-20): all five stages done. The engine is shared (stage 1, UTE v0.1.0b1), UTA uses
+  it (stage 2, UTA v2.0.0b7), UBA counts gas and water itself (stage 3, UBA v0.1.0b8) and compares plans (stage 4, UBA
+  v0.1.0b11), and **UTA has dropped what moved** (stage 5, UTA v2.0.0b11): no costs, totals, bill estimates, Cheapest
+  Plan, comparison card, bill or reading actions or Meter Reading numbers; it counts only what a price needs (the tier,
+  block or step reached). No migration (maintainer 2026-12-20: the only user). **New billing, counting or
   comparison features go in UBA, not UTA.**
 
 ## What UBA reads from Utility Tariff Assistant (the contract)
@@ -55,43 +53,40 @@ CLAUDE.md keeps the same list ("Read by Utility Bill Assistant"), so a change on
 **keep the two lists matching**. Reading anything new from UTA goes on both lists in the same change (a PR in each,
 linked). Every read must cope with it missing: UTA not installed, no plan yet, an older UTA.
 - **Entities, by unique ID** (`sensor` unless said; domain `utility_tariff_assistant`; never by entity ID):
-  - Active Tariff: `active_tariff_import_price`, `active_tariff_export_price`; the supply charge, first that
-    exists: `active_tariff_supply_charges_lifetime` (house + control loads' fees), `active_tariff_supply_charge_lifetime`,
-    `active_tariff_supply_charge_rate`; `select` `active_tariff_active_plan` (its state: the plan in use's title, for
-    the comparison's "in use"). **Not read since UBA v0.1.0b11** (stage 4: UBA compares plans itself):
-    `active_tariff_cheapest_plan` and each plan entry's `{entry_id}_bill_estimate_total` / `_last_bill`.
+  - Active Tariff: `active_tariff_import_price`, `active_tariff_export_price`, the supply charge rate
+    `active_tariff_supply_charge_rate` (UTA has no supply charge totals since v2.0.0b11, Option 1 stage 5: UBA's
+    `UTA_SUPPLY_KEYS` still tries `_supply_charges_lifetime` / `_supply_charge_lifetime` first, for an older UTA);
+    `select` `active_tariff_active_plan` (its state: the plan in use's title, for the comparison's "in use").
+    Not read since UBA v0.1.0b11 (gone from UTA in v2.0.0b11): `active_tariff_cheapest_plan`, the plan entries'
+    `{entry_id}_bill_estimate_total` / `_last_bill`.
   - Each plan entry: `{entry_id}_import_price`, `{entry_id}_supply_charge`.
-  - **Gas and water** (UTA v1.4.0, v1.5.0): **not read since UBA v0.1.0b8**, which counts them itself (Option 1
-    stage 3): the Gas and Water Tariffs' entities are UTA's own until stage 5 retires them.
+  - **Gas and water**: none read (UBA counts and prices them itself since v0.1.0b8); UTA keeps only their prices.
 - **Devices**: the Active Tariff entry's devices by identifier (domain `utility_tariff_assistant`): `active_tariff`
   (Electricity Tariff), `active_gas_tariff` (Gas Tariff), `active_water_tariff` (Water Tariff). UBA's Electricity, Gas
-  and Water devices link to them ("connected via", by device id: `via_device_id`; UBA's `sources.uta_device`, looked up among UTA's
-  entries' own devices) when they're there.
-- **Actions**: none since UBA v0.1.0b8 (it called `enter_gas_bill` / `enter_water_bill` before; it counts a gas or
-  water bill itself now).
+  and Water devices link to them ("connected via", by device id: `via_device_id`; UBA's `sources.uta_device`, looked up
+  among UTA's entries' own devices) when they're there.
+- **Actions**: none (UTA has no bill or reading actions since v2.0.0b11).
 - **Attributes**: the price sensors' `forecast` (`{time, value}`).
 - **Config entries**: `data.kind` (`plan` / `active`), plan entries' titles, `data.slug` (UBA's per-plan entity IDs,
-  stage 4) and their **pinned plan** (`options.plan`: every electricity and gas plan priced here for the comparison,
-  UBA v0.1.0b11) with its `fuel`
-  (`options.plan.fuel`: gas (UTA v1.4.0) and water (v1.5.0) plan entries share electricity's unique ID patterns but
-  price per MJ or kL, so UBA's `sources.uta_plans` keeps electricity only, UBA #4; absent = electricity); Active Tariff's options
-  `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`, `billing_starts`, `billing_next_read` (UBA's
-  bill periods are UTA's; the next read is a start the day after it, never in `billing_starts`: UBA v0.1.0b2).
-  **Gas and water** (UBA v0.1.0b8, Option 1 stage 3): a gas or water plan entry's **pinned plan** (`options.plan`, the
-  whole plan: UBA prices it with the Utility Tariff Engine, `sources.uta_pinned_plan`) for the plan in use the user
-  picks among them (`sources.uta_fuel_plans`); Active Tariff's `gas_*` / `water_*` options **pre-fill** UBA's own gas
-  and water settings, once, while they're empty (`gas_active_entry`, `gas_sensor`, `gas_heating_value`,
-  `gas_correction`, `gas_heating_zone`, `gas_billing_mode` / `_day` / `_every` / `_anchor`; `water_active_entry`,
-  `water_sensor`, `water_meter_mm`, `water_sewered`, `water_skip`, `water_figures`,
-  `water_bill_includes`, `water_billing_*`), and `gas_billing_starts` / `_next_read`, `water_billing_starts` /
-  `_next_read` seed its bill periods with the stores below.
-- **Stores** (UBA v0.1.0b8): `.storage/utility_tariff_assistant.gas` and `.water` are read **once**, the first time UBA
-  counts that utility, to carry over the days counted, bills and readings entered (`utilities.Tracker._seed_from_uta`;
-  the layout is the Utility Tariff Engine counters', `GasCounter` / `WaterCounter.to_dict`: `days`, `unit`,
-  `last_reading`, `read_date`, `lifetime` / `lifetime_kl`, `since`, `meter_offset`, `calibrations`, `closed`, `bills`,
-  `zone_values`, and `sensor`, the meter the days were counted from). Keep that layout until stage 5's migration.
-- **Meanings**: prices in the currency per kWh (GST included), gas per MJ (and per m³), water per kL (GST-free);
-  totals monetary, `state_class: total`; the supply rate per day (water's fixed charges too).
+  stage 4) and their **pinned plan** (`options.plan`: every electricity and gas plan priced in UBA for the comparison,
+  UBA v0.1.0b11) with its `fuel` (`options.plan.fuel`: gas (UTA v1.4.0) and water (v1.5.0) plan entries share
+  electricity's unique ID patterns but price per MJ or kL, so UBA's `sources.uta_plans` keeps electricity only, UBA #4;
+  absent = electricity); Active Tariff's options `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`,
+  `billing_starts`, `billing_next_read` (UBA's bill periods are UTA's; the next read is a start the day after it, never
+  in `billing_starts`: UBA v0.1.0b2). **Gas and water** (UBA v0.1.0b8): a gas or water plan entry's **pinned plan**
+  (`options.plan`, the whole plan: UBA prices it with the Utility Tariff Engine, `sources.uta_pinned_plan`) for the
+  plan in use the user picks among them (`sources.uta_fuel_plans`); Active Tariff's `gas_*` / `water_*` options
+  **pre-fill** UBA's own gas and water settings, once, while they're empty (`gas_active_entry`, `gas_sensor`,
+  `gas_heating_value`, `gas_correction`, `gas_heating_zone`, `gas_billing_mode` / `_day` / `_every` / `_anchor`;
+  `water_active_entry`, `water_sensor`, `water_meter_mm`, `water_sewered`, `water_skip`, `water_figures`,
+  `water_billing_*`; UTA dropped `water_bill_includes` and `water_fixed_billing` in v2.0.0b11, an older entry may still
+  hold them), and `gas_billing_starts` / `_next_read`, `water_billing_starts` / `_next_read` seed its bill periods.
+- **Stores**: `.storage/utility_tariff_assistant.gas` and `.water` are read **once**, the first time UBA counts that
+  utility, to carry over the days counted (`utilities.Tracker._seed_from_uta`). Since UTA v2.0.0b11 they hold only
+  `days`, `unit`, `last_reading`, `sensor` (and gas's `zone`, `zone_values`); an older store also has the bills,
+  readings and totals UBA v0.1.0b8 carried over. Reading a store without them must keep working.
+- **Meanings**: prices in the currency per kWh (GST included), gas per MJ (and per m³), water per kL (GST-free); the
+  supply rate per day (water's fixed charges too).
 - Cross-repo findings (a bug or a need on the other side): a GitHub issue in that repo, linked from this one's
   CLAUDE-TODO item.
 
