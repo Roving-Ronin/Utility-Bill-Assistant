@@ -82,7 +82,7 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
   picks among them (`sources.uta_fuel_plans`); Active Tariff's `gas_*` / `water_*` options **pre-fill** UBA's own gas
   and water settings, once, while they're empty (`gas_active_entry`, `gas_sensor`, `gas_heating_value`,
   `gas_correction`, `gas_heating_zone`, `gas_billing_mode` / `_day` / `_every` / `_anchor`; `water_active_entry`,
-  `water_sensor`, `water_meter_mm`, `water_sewered`, `water_skip`, `water_figures`, `water_fixed_billing`,
+  `water_sensor`, `water_meter_mm`, `water_sewered`, `water_skip`, `water_figures`,
   `water_bill_includes`, `water_billing_*`), and `gas_billing_starts` / `_next_read`, `water_billing_starts` /
   `_next_read` seed its bill periods with the stores below.
 - **Stores** (UBA v0.1.0b8): `.storage/utility_tariff_assistant.gas` and `.water` are read **once**, the first time UBA
