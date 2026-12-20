@@ -251,13 +251,14 @@ def uta_device(hass: HomeAssistant, utility: str) -> str | None:
 
 
 def utilities_found(hass: HomeAssistant) -> str:
-    """Which utilities can be counted here, for setup and Settings: electricity always; gas and water when Utility
-    Tariff Assistant has a plan for them (chosen in the Gas and Water steps)."""
-    def where(name: str, fuel: str) -> str:
+    """Which utilities can be counted here, a line each, for setup and Settings: electricity always; gas and water
+    when Utility Tariff Assistant has a plan for them (chosen in the Gas and Water steps)."""
+    def line(name: str, fuel: str) -> str:
         count = len(uta_fuel_plans(hass, fuel))
-        if count:
-            return f"{name}: {count} plan{'s' if count > 1 else ''} in Utility Tariff Assistant (choose it in its step)"
-        return f"{name}: no plan in Utility Tariff Assistant"
+        if not count:
+            return f"- **{name}**: not counted (Utility Tariff Assistant has no {fuel} plan)"
+        plans = f"{count} {fuel} plan{'s' if count > 1 else ''}"
+        return f"- **{name}**: Utility Tariff Assistant has {plans}. Choose yours in the {name} step to count {fuel} here"
 
-    return " · ".join(["Electricity: set up here", where("Gas", "gas"), where("Water", "water")])
+    return "\n".join(["- **Electricity**: counted here", line("Gas", "gas"), line("Water", "water")])
 

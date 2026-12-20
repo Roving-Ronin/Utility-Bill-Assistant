@@ -4,6 +4,17 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b15 (2026-12-20)
+
+### TL;DR
+- Setup's first step says plainly what's counted here: a line each for electricity, gas and water
+
+### Changed
+- **Prices**, the first step of setup and Settings: "What's counted here" lists each utility on its own line
+  (electricity counted here; gas or water: how many plans Utility Tariff Assistant has and which step to choose yours
+  in, or not counted when it has none), in place of one long run-on sentence. The supply charge help names Utility
+  Tariff Assistant's Supply Charge Rate (its totals went in its v2.0.0b11).
+
 ## v0.1.0b14 (2026-12-20)
 
 ### TL;DR

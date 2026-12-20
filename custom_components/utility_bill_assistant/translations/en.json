@@ -3,7 +3,7 @@
     "step": {
       "prices": {
         "title": "Prices: the plan you're on",
-        "description": "Utilities: {utilities}. Gas and water are counted here once you choose their plan (Utility Tariff Assistant's gas and water plans) in the Gas and Water steps.\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Utility Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "description": "**What's counted here**\n{utilities}\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge is a daily rate sensor (Utility Tariff Assistant's Supply Charge Rate, which follows the plan in use), a running total in dollars, or a fixed amount a day.",
         "data": {
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
@@ -136,7 +136,7 @@
     "step": {
       "prices": {
         "title": "Prices: the plan you're on",
-        "description": "Utilities: {utilities}. Gas and water are counted here once you choose their plan (Utility Tariff Assistant's gas and water plans) in the Gas and Water steps.\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge can be a running total in dollars (Utility Tariff Assistant's Supply Charges - Lifetime with control loads, else Supply Charge - Lifetime), a daily rate sensor, or a fixed amount a day.",
+        "description": "**What's counted here**\n{utilities}\n\nSuggested from: {found}.\n\nThe import and export prices are read from their recorded statistics, interval by interval, so a price that changes through the day is followed. The supply charge is a daily rate sensor (Utility Tariff Assistant's Supply Charge Rate, which follows the plan in use), a running total in dollars, or a fixed amount a day.",
         "data": {
           "import_price": "Import price",
           "export_price": "Export (feed-in) price",
