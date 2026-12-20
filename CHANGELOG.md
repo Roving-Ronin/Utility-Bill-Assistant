@@ -28,6 +28,7 @@ credit where there is one.
 - Names: Electricity Bill Without Battery / Without Solar or Battery are **Bill without Battery** / **Bill without
   Solar or Battery** (entity IDs and unique IDs unchanged; a name you set yourself stays).
 - The dashboard's Best time page is **Prices** (path `prices`).
+- The paybacks (%) show two decimals by default (they showed one); a precision you set yourself stays.
 - Ways to Save's tips write amounts in dollars ("$12.40 less this bill so far"); the sensors' unit is still the
   currency code, as Home Assistant needs.
 
