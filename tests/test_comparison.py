@@ -44,13 +44,13 @@ async def test_every_plan_priced_three_ways(hass: HomeAssistant, freezer) -> Non
     hass.config.currency = "AUD"
     freezer.move_to(local(20, 12, 0))
     # 2 December: 2 kWh bought at 08:00; 4 kWh of solar at 10:00, 3 into the battery and 1 exported; the battery's 3 kWh
-    # out at 19:00 (the home: 2, then 0, then 3)
+    # out at 19:00 (the home: 2, then 0, then 3). 1 December: 0.05 kWh through the battery, so counting starts that day
     h_start, h_end = local(1, 0) - timedelta(days=1), local(20, 12)
     await _energy(hass, GRID_IN, h_start, h_end, {local(2, 8): 2.0}, Statistics)
     await _energy(hass, GRID_OUT, h_start, h_end, {local(2, 10): 1.0}, Statistics)
     await _energy(hass, SOLAR, h_start, h_end, {local(2, 10): 4.0}, Statistics)
-    await _energy(hass, CHARGE, h_start, h_end, {local(2, 10): 3.0}, Statistics)
-    await _energy(hass, DISCHARGE, h_start, h_end, {local(2, 19): 3.0}, Statistics)
+    await _energy(hass, CHARGE, h_start, h_end, {local(1, 1): 0.05, local(2, 10): 3.0}, Statistics)
+    await _energy(hass, DISCHARGE, h_start, h_end, {local(1, 1): 0.05, local(2, 19): 3.0}, Statistics)
     await _price(hass, IMPORT, {local(2, 8): 0.3}, Statistics)
     await async_wait_recording_done(hass)
     add_plan(hass, "uta_alpha_flat", "Alpha - Flat", flat_plan("Alpha", 0.30, 1.00, 0.05))

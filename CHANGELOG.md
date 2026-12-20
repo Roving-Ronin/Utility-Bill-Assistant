@@ -8,8 +8,21 @@ credit where there is one.
 
 ### TL;DR
 - Setup's first step says plainly what's counted here: a line each for electricity, gas and water
+- **Counting starts on the first day your energy sensors have statistics for**, not months before them: those empty
+  days only added supply charges (and, with a different plan for "without solar or battery", a negative solar saving)
+- **Export to CSV** flags days with no energy or no prices (`unpriced_kwh`, `note`)
+- After updating, **Recalculate** (or change a setting) to recount from the new start
 
 ### Changed
+- **Where counting starts**: the earliest install date, *Count from* or a year back, as before, but moved up to the
+  first day any energy sensor (grid, solar, battery) has statistics with energy in them. Before, a start months before
+  the sensors' history counted every one of those days at the supply charge alone, with no energy: with the plan
+  "without solar or battery" on a lower supply charge, each showed a negative solar saving (2.145 − 2.30 = −$0.155 a
+  day), and the Lifetime and This Year savings went negative. Days in a gap in the statistics still count their supply
+  charge (it was charged).
+- **Export to CSV** has two more columns: `unpriced_kwh` (the home's use in hours no price was recorded for: priced
+  at nothing) and `note` (`no energy`, `no prices`, `some unpriced`), so days whose figures can't be right are easy to
+  find.
 - **Prices**, the first step of setup and Settings: "What's counted here" lists each utility on its own line
   (electricity counted here; gas or water: how many plans Utility Tariff Assistant has and which step to choose yours
   in, or not counted when it has none), in place of one long run-on sentence. The supply charge help names Utility

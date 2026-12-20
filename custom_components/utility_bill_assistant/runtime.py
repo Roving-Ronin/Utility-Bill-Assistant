@@ -190,6 +190,7 @@ class Runtime:
         #: The day counting started
         self.started: date | None = None
         self.backfilling = False
+        self._fresh = False
         #: Bills entered by hand and bill payments, each with its utility (kept through a recount)
         self.invoices: list[dict[str, Any]] = []
         self.payments: list[dict[str, Any]] = []
@@ -248,6 +249,22 @@ class Runtime:
         # Hour-aligned, as the statistics are
         self.pointer = dt_util.start_of_local_day(self.started).astimezone(dt_util.UTC).replace(minute=0)
         self.comparison.reset(self.pointer)
+        self._fresh = True  # the first run moves the start up to the first day with energy
+
+    async def _start_at_first_energy(self) -> None:
+        """A new count starts on the first day the energy sensors have statistics for, when that's after the
+        settings' start: days before it would only add supply charges (no energy, no prices)."""
+        self._fresh = False
+        s = self.settings
+        ids = [*s.grid_in, *s.grid_out, *s.solar, *s.charge, *s.discharge]
+        if not ids or self.started is None:
+            return
+        today = dt_util.now().date()
+        first = await recorded.async_first_energy_day(self.hass, ids, self.started) or today
+        if first > self.started:
+            self.started = min(first, today)
+            self.pointer = dt_util.start_of_local_day(self.started).astimezone(dt_util.UTC).replace(minute=0)
+            self.comparison.reset(self.pointer)
 
     async def async_rebuild(self) -> None:
         """Count everything again from the start (the `recalculate` action)."""
@@ -287,6 +304,8 @@ class Runtime:
             hourly_end = _floor(now - timedelta(days=SHORT_TERM_DAYS), timedelta(hours=1))
             if self.pointer is None:
                 self._reset()
+            if self._fresh:
+                await self._start_at_first_energy()
             assert self.pointer is not None  # noqa: S101 - set by _reset
             self.backfilling = self.pointer < hourly_end
             try:

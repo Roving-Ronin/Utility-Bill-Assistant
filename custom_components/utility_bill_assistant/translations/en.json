@@ -50,7 +50,7 @@
       },
       "installations": {
         "title": "Your installations",
-        "description": "For the payback figures: what each cost and when it went in. Savings are counted from history Home Assistant still has; add what they saved before that if you know it. Counting starts on the earliest install date (or the date below, or a year ago).",
+        "description": "For the payback figures: what each cost and when it went in. Savings are counted from history Home Assistant still has; add what they saved before that if you know it. Counting starts on the earliest install date (or the date below, or a year ago), but not before the first day your energy sensors have statistics for.",
         "data": {
           "solar_cost": "Solar: cost ($)",
           "solar_installed": "Solar: installed on",
@@ -183,7 +183,7 @@
       },
       "installations": {
         "title": "Your installations",
-        "description": "For the payback figures: what each cost and when it went in. Savings are counted from history Home Assistant still has; add what they saved before that if you know it. Counting starts on the earliest install date (or the date below, or a year ago).",
+        "description": "For the payback figures: what each cost and when it went in. Savings are counted from history Home Assistant still has; add what they saved before that if you know it. Counting starts on the earliest install date (or the date below, or a year ago), but not before the first day your energy sensors have statistics for.",
         "data": {
           "solar_cost": "Solar: cost ($)",
           "solar_installed": "Solar: installed on",
@@ -513,7 +513,7 @@
     },
     "export_csv": {
       "name": "Export to CSV",
-      "description": "Writes a row a day (energy, the bill three ways, savings) to utility_bill_assistant/ in the config folder, for a spreadsheet. Returns the file's path.",
+      "description": "Writes a row a day (energy, the bill three ways, savings, and a note on days with no energy or no prices) to utility_bill_assistant/ in the config folder, for a spreadsheet. Returns the file's path.",
       "fields": {
         "year": {
           "name": "Year",

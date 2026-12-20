@@ -84,12 +84,12 @@ async def setup(hass: HomeAssistant, freezer):
     hass.config.currency = "AUD"
     freezer.move_to(local(20, 12, 0))
 
-    async def go(extra_live: bool = False):
+    async def go(extra_live: bool = False, options: dict | None = None):
         # A sunny day on 2 December: 4 kWh of solar at 10:00 (1 used, 3 into the battery), 3 out at 19:00
         h_start, h_end = local(1, 0) - timedelta(days=1), local(20, 12)
         await _energy(hass, SOLAR, h_start, h_end, {local(2, 10): 4.0}, Statistics)
-        await _energy(hass, CHARGE, h_start, h_end, {local(2, 10): 3.0}, Statistics)
-        await _energy(hass, DISCHARGE, h_start, h_end, {local(2, 19): 3.0}, Statistics)
+        await _energy(hass, CHARGE, h_start, h_end, {local(1, 1): 0.05, local(2, 10): 3.0}, Statistics)
+        await _energy(hass, DISCHARGE, h_start, h_end, {local(1, 1): 0.05, local(2, 19): 3.0}, Statistics)
         await _energy(hass, GRID_IN, h_start, h_end, {}, Statistics)
         await _energy(hass, GRID_OUT, h_start, h_end, {}, Statistics)
         hours = {local(2, 10): None, local(2, 19): None}
@@ -104,7 +104,7 @@ async def setup(hass: HomeAssistant, freezer):
                 await _energy(hass, sid, s_start, s_end, {}, StatisticsShortTerm)
             await _price(hass, IMPORT, {local(20, 10): 0.4}, StatisticsShortTerm)
         await async_wait_recording_done(hass)
-        entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+        entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=options or OPTIONS)
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
@@ -315,7 +315,36 @@ async def test_bills_entered_payments_and_csv(hass: HomeAssistant, setup, tmp_pa
     text = (tmp_path / "utility_bill_assistant" / "utility-bill-assistant-2026.csv").read_text()
     assert out["rows"] == 20  # 1 to 20 December
     assert "2026-12-02" in text and text.splitlines()[0].startswith("date,home_kwh")
+    assert text.splitlines()[0].endswith(",unpriced_kwh,note")
+    rows = {line.split(",")[0]: line for line in text.splitlines()[1:]}
+    assert rows["2026-12-03"].endswith(",no energy")  # only the supply charge
+    assert rows["2026-12-02"].endswith(",0.0,")  # priced: no note
 
+
+
+async def test_counting_starts_at_the_first_day_with_energy(hass: HomeAssistant, setup) -> None:
+    """A start before the energy statistics (an install date, count from) moves up to the first day with energy:
+    days before it would only add supply charges."""
+    await setup(options={**OPTIONS, "count_from": "2026-11-01", "solar_installed": "2026-11-01"})
+    bill = hass.states.get("sensor.uba_electricity_bill_lifetime")
+    assert bill.attributes["counting_from"] == "2026-12-01"
+    assert float(bill.state) == pytest.approx(1.2 * 20)
+
+
+def test_day_notes() -> None:
+    from custom_components.utility_bill_assistant.engine.savings import Day, Interval
+    from custom_components.utility_bill_assistant.invoices import day_note
+
+    assert day_note(Day()) == "no energy"
+    unpriced = Day()
+    unpriced.add(Interval(grid_in=1.0, grid_out=0, solar=0, charge=0, discharge=0, import_price=None))
+    assert day_note(unpriced) == "no prices"
+    part = Day()
+    part.add(Interval(grid_in=1.0, grid_out=0, solar=0, charge=0, discharge=0, import_price=None))
+    part.add(Interval(grid_in=1.0, grid_out=0, solar=0, charge=0, discharge=0, import_price=0.3))
+    assert day_note(part) == "some unpriced"
+    part.unpriced = 0
+    assert day_note(part) == ""
 
 
 async def test_import_csv(hass: HomeAssistant, setup, tmp_path) -> None:

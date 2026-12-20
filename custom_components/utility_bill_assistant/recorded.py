@@ -41,6 +41,16 @@ async def async_statistics(
     return {sid: {_ts(row["start"]): row for row in sid_rows} for sid, sid_rows in rows.items()}
 
 
+async def async_first_energy_day(hass: HomeAssistant, ids: Iterable[str], first: date) -> date | None:
+    """The first local day from `first` on with energy in any of these statistics (daily rows' `change` above 0);
+    None when they have none."""
+    start = dt_util.as_utc(dt_util.start_of_local_day(first))
+    rows = await async_statistics(hass, start, dt_util.utcnow(), ids, "day")
+    days = [dt_util.as_local(dt_util.utc_from_timestamp(ts)).date()
+            for sid_rows in rows.values() for ts, row in sid_rows.items() if (row.get("change") or 0) > 0]
+    return min(days) if days else None
+
+
 async def async_meter_days(hass: HomeAssistant, entity_id: str, first: date) -> tuple[dict[date, float], str | None]:
     """A meter sensor's use each local day from `first` to now, from its statistics' `change`, in the unit the
     recorder keeps it in (none: no statistics): hourly rows, then 5-minute ones past the last hour. Only the few

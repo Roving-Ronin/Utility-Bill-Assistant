@@ -17,6 +17,13 @@ reinstalling is fine where that's quicker). Design and progress in UTA's CLAUDE-
 with it (UTA's totals no longer read; the supply charge falls back to `active_tariff_supply_charge_rate`, already the
 last choice), and the one-off seeding from UTA's gas and water stores and options can go once UTA no longer has them.
 
+### Price hours with no price statistics from the plan
+**Status (2026-12-20):** offered, not chosen yet (v0.1.0b15 did the first-energy start and the export notes instead).
+Justin's export: every hour before 18 Dec 2026 had no price statistics (UTA's price entities are that new), so those
+days cost nothing in all three ways. Idea: when a price sensor has no statistic for an hour, price it with the engine
+from the UTA plan entry's pinned plan (the plan in use; the alternative's own entry), as the comparison already does.
+Limit: every past day on today's plan (a plan changed since is priced wrongly). Needs a recount.
+
 ### First beta
 **Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
 against his Sigenergy meters and Utility Tariff Assistant plans, the dashboard at phone and laptop width (both themes),
