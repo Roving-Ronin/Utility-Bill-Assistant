@@ -10,7 +10,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
@@ -70,7 +70,7 @@ async def async_setup_entry(
 def utilities_shown(hass: HomeAssistant, runtime: Runtime) -> list[str]:
     """Electricity, and gas and water when they're set up here or a bill or payment was entered for them: each is a
     device with its last bill entered and next payment (and, set up, what's counted)."""
-    entered = {utility_of(i) for i in [*runtime.invoices, *runtime.payments]}
+    entered = {utility_of(i) for i in [*runtime.invoices, *runtime.payments]} - runtime.removed
     configured = {u for u, t in (("gas", runtime.gas), ("water", runtime.water)) if t.configured}
     return [u for u in UTILITIES if u == UTILITY_ELECTRICITY or u in entered or u in configured]
 
@@ -99,13 +99,20 @@ def _remove_retired(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | None]) -> None:
-    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good)."""
+    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good), and the
+    device itself when none of its utility is shown (removed: its Meter Reading goes with it)."""
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.domain == "sensor" and item.unique_id not in made and any(
             item.unique_id.startswith(f"{entry.entry_id}_{u}_") for u in UTILITIES if u != UTILITY_ELECTRICITY
         ):
             registry.async_remove(item.entity_id)
+    devices = dr.async_get(hass)
+    shown = set(utilities_shown(hass, entry.runtime_data))
+    for utility in UTILITIES:
+        if utility not in shown and (device := devices.async_get_device(
+                identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")})):
+            devices.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
 
 
 class FigureSensor(UbaSensor):

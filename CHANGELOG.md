@@ -4,6 +4,17 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b11 (2026-12-20)
+
+### TL;DR
+- **Gas or water can be removed** without removing the integration: **Configure** > **Remove gas or water** (keep or
+  delete its bills and payments), or **Delete** on its device's page (keeps them)
+
+### Added
+- Remove gas or water: its settings, counting, store, device and sensors go, electricity untouched. Kept bills and
+  payments stay hidden until its plan is chosen again, which starts its counting afresh (what Utility Tariff
+  Assistant had counted isn't carried over a second time). Recorded history stays in Home Assistant's statistics.
+
 ## v0.1.0b10 (2026-12-20)
 
 ### TL;DR

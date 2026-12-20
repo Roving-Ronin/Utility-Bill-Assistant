@@ -154,6 +154,12 @@ counts from setup. The steps are filled from Utility Tariff Assistant's own gas 
 your town's **heating value zone** and AEMO's daily figures are used for days no bill covers; elsewhere leave it at
 None.
 
+To stop counting gas or water, use **Configure** > **Remove gas or water** and choose whether to keep or delete its
+bills and payments, or **Delete** on the Gas or Water device's page (that keeps them). Its settings, counting, device
+and sensors go; electricity isn't touched. Their recorded history stays in Home Assistant's statistics: delete it in
+**Developer tools** > **Statistics** if you want. Choose its plan again later and it starts afresh, with any bills and
+payments you kept.
+
 - **Gas** is counted in the meter's m³ and priced in MJ: each day at its bill's heating value and correction factor
   (the last bill's until this one's is entered, or a Victorian heating value zone's daily figure), over the plan's
   blocks across the bill's days. Sensors: **Gas Price** (MJ, m³), **Supply Charge Rate**, **Gas Usage** (MJ, for the

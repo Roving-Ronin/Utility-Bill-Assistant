@@ -218,7 +218,8 @@
           "add_bill": "Add a bill from your retailer",
           "add_payment": "Add a payment (a due date, an instalment, a regular payment)",
           "add_investment": "Add an investment (an EV, a heat pump)",
-          "remove_investment": "Remove an investment"
+          "remove_investment": "Remove an investment",
+          "remove_utility": "Remove gas or water"
         }
       },
       "add_bill": {
@@ -336,6 +337,17 @@
           "water_figure_2": "Property-value charge 2",
           "water_figure_3": "Property-value charge 3"
         }
+      },
+      "remove_utility": {
+        "title": "Remove gas or water",
+        "description": "Stops counting it and removes its device, sensors and settings. Electricity isn't touched. Its recorded history stays in Home Assistant's statistics (Developer tools > Statistics, to delete it there). Choosing its plan again in Settings starts it afresh.",
+        "data": {
+          "utility": "Utility",
+          "entered": "Its bills and payments"
+        },
+        "data_description": {
+          "entered": "Kept ones come back with the device if you set it up again."
+        }
       }
     },
     "error": {
@@ -347,7 +359,8 @@
       "bill_kept": "Bill added to {utility}, {why}.",
       "payment_added": "Payment added.",
       "no_investments": "There are no investments to remove.",
-      "bill_added_counted": "Bill added and counted: its days come to {counted} on your plan, so the bill is {difference} from that."
+      "bill_added_counted": "Bill added and counted: its days come to {counted} on your plan, so the bill is {difference} from that.",
+      "nothing_to_remove": "Neither gas nor water is set up here."
     }
   },
   "services": {
@@ -569,6 +582,18 @@
       "options": {
         "daily": "By the day",
         "quarterly": "Quarterly, in advance"
+      }
+    },
+    "remove_utility": {
+      "options": {
+        "gas": "Gas",
+        "water": "Water"
+      }
+    },
+    "remove_entered": {
+      "options": {
+        "keep": "Keep them",
+        "delete": "Delete them"
       }
     }
   }

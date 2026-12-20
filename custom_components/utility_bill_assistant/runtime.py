@@ -192,6 +192,7 @@ class Runtime:
         #: Bills entered by hand and bill payments, each with its utility (kept through a recount)
         self.invoices: list[dict[str, Any]] = []
         self.payments: list[dict[str, Any]] = []
+        self.removed: set[str] = set()  # gas or water removed with its bills kept (no device until set up again)
         self._lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self._unsub: CALLBACK_TYPE | None = None
@@ -206,6 +207,8 @@ class Runtime:
         self.invoices = list(saved.get("invoices", []))
         # "instalments" before v0.1.0b7 (payments of every kind now)
         self.payments = list(saved.get("payments", saved.get("instalments", [])))
+        # Gas or water removed, its bills or payments kept: no device until its plan is chosen again
+        self.removed = {u for u in saved.get("removed", []) if not getattr(self, u).configured}
         if saved.get("signature") == self.settings.signature():
             self.ledger = Ledger.from_dict(saved.get("ledger", {}))
             self.pointer = dt_util.parse_datetime(saved["pointer"]) if saved.get("pointer") else None
@@ -406,7 +409,12 @@ class Runtime:
             "started": self.started.isoformat() if self.started else None,
             "invoices": self.invoices,
             "payments": self.payments,
+            "removed": sorted(self.removed),
         }
+
+    async def async_save(self) -> None:
+        """Save now (a utility removed: the entry reloads next)."""
+        await self._store.async_save(self._data())
 
     @callback
     def saved(self) -> None:

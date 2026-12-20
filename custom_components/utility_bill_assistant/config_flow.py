@@ -61,6 +61,7 @@ from .const import (
     CONF_WATER_SKIP,
     UTILITY_ELECTRICITY,
     UTILITY_GAS,
+    UTILITY_WATER,
 )
 from .sources import (
     async_energy_suggestions,
@@ -579,8 +580,40 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
     payment entered in a form."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(
-            step_id="init", menu_options=["settings", "add_bill", "add_payment", "add_investment", "remove_investment"]
+        menu = ["settings", "add_bill", "add_payment", "add_investment", "remove_investment"]
+        if self._removable():
+            menu.append("remove_utility")
+        return self.async_show_menu(step_id="init", menu_options=menu)
+
+    def _removable(self) -> list[str]:
+        """Gas and water as shown (a device each): what Remove gas or water offers."""
+        from .sensor import utilities_shown  # noqa: PLC0415
+
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        if runtime is None:
+            return []
+        return [u for u in utilities_shown(self.hass, runtime) if u in (UTILITY_GAS, UTILITY_WATER)]
+
+    async def async_step_remove_utility(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Remove gas or water: its settings, counting and device go; its bills and payments are kept or deleted."""
+        from .utilities import async_remove_utility  # noqa: PLC0415
+
+        removable = self._removable()
+        if not removable:
+            return self.async_abort(reason="nothing_to_remove")
+        if user_input is not None:
+            options = await async_remove_utility(self.hass, self.config_entry, user_input["utility"],
+                                                 keep_entered=user_input["entered"] == "keep")
+            return self.async_create_entry(data=options)
+        return self.async_show_form(
+            step_id="remove_utility",
+            data_schema=vol.Schema({
+                vol.Required("utility", default=removable[0]): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=removable, translation_key="remove_utility", mode=selector.SelectSelectorMode.LIST)),
+                vol.Required("entered", default="keep"): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=["keep", "delete"], translation_key="remove_entered",
+                    mode=selector.SelectSelectorMode.LIST)),
+            }),
         )
 
     async def async_step_add_investment(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -104,6 +104,7 @@ class Tracker:
         self.next_read: str | None = None  # the next scheduled meter read a bill printed
         self.started: str | None = None  # the day counting began (ISO): the usage sensors count from it
         self.backfilled: str | None = None  # the meter sensor the recorder's statistics were read for
+        self.forgotten = False  # removed (async_forget): nothing is saved any more
         self.plan: dict[str, Any] | None = None
         self.plan_title: str | None = None
         self._unsubs: list[Callable[[], None]] = []
@@ -196,8 +197,18 @@ class Tracker:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        if self.configured:
+        if self.configured and not self.forgotten:
             await self._store.async_save(self._data())
+
+    async def async_forget(self) -> None:
+        """The utility removed: counting stops and what it counted goes. The store keeps only a marker, so choosing a
+        plan again starts fresh rather than carrying Utility Tariff Assistant's counts over again (only a missing
+        store is seeded)."""
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        self.forgotten = True
+        await self._store.async_save({"removed": dt_util.now().date().isoformat()})
 
     async def _seed_from_uta(self) -> dict[str, Any]:
         """Utility Tariff Assistant's store for this utility, once (the days it counted, bills and readings entered
@@ -251,7 +262,8 @@ class Tracker:
         self._changed()
 
     def _save(self) -> None:
-        self._store.async_delay_save(self._data, SAVE_DELAY)
+        if not self.forgotten:
+            self._store.async_delay_save(self._data, SAVE_DELAY)
 
     def _data(self) -> dict[str, Any]:
         return self.counter.to_dict() | {"sensor": self.sensor, "starts": self.starts, "next_read": self.next_read,
@@ -507,3 +519,21 @@ def _float(value: Any) -> float | None:
         return float(value) if value not in (None, "") else None
     except (TypeError, ValueError):
         return None
+
+
+async def async_remove_utility(hass: HomeAssistant, entry: ConfigEntry, utility: str, keep_entered: bool) -> dict[str, Any]:
+    """Remove gas or water (maintainer 2026-12-19): its counting and store go, and its bills and payments too unless
+    kept. Kept ones stay in the entry's Store but don't bring the device back until its plan is chosen again
+    (`Runtime.removed`). Returns the options without the utility's settings (`gas_*` / `water_*`): saving them reloads
+    the entry, which drops the device and its entities. Electricity is untouched (its settings aren't these)."""
+    from .invoices import utility_of  # noqa: PLC0415
+
+    runtime = entry.runtime_data
+    await getattr(runtime, utility).async_forget()
+    runtime.removed.add(utility)
+    if not keep_entered:
+        runtime.invoices = [i for i in runtime.invoices if utility_of(i) != utility]
+        runtime.payments = [p for p in runtime.payments if utility_of(p) != utility]
+    await runtime.async_save()
+    _LOGGER.info("%s removed (bills and payments %s)", utility, "kept" if keep_entered else "deleted")
+    return {k: v for k, v in entry.options.items() if not k.startswith(f"{utility}_")}
