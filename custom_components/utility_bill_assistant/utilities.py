@@ -37,7 +37,6 @@ from .const import (
     CONF_GAS_SENSOR,
     CONF_WATER_BILL_INCLUDES,
     CONF_WATER_FIGURES,
-    CONF_WATER_FIXED_BILLING,
     CONF_WATER_METER_MM,
     CONF_WATER_PLAN,
     CONF_WATER_SENSOR,
@@ -494,7 +493,7 @@ class WaterTracker(Tracker):
             o = self.options
             settings = water.home_settings(self.plan, o.get(CONF_WATER_METER_MM), o.get(CONF_WATER_SEWERED, True),
                                            o.get(CONF_WATER_SKIP) or (), o.get(CONF_WATER_FIGURES) or {},
-                                           o.get(CONF_WATER_FIXED_BILLING))
+                                           "daily")  # charges add up day by day here, however billed
             self.pricing = WaterPricing(self.plan, settings, self.plan_title or "")
 
     @property

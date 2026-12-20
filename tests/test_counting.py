@@ -213,7 +213,7 @@ async def test_bill_periods_estimate_and_forecast(hass: HomeAssistant, setup) ->
         await setup()
     finally:
         del OPTIONS["bill_day"]
-    bill = hass.states.get("sensor.uba_electricity_bill_bill")
+    bill = hass.states.get("sensor.uba_electricity_bill")
     assert bill.attributes["start"] == "2026-12-15"
     assert float(bill.state) == pytest.approx(1.2 * 6)
     last = hass.states.get("sensor.uba_electricity_bill_last_bill")
@@ -237,7 +237,7 @@ async def test_eta_billing_settings_are_used(hass: HomeAssistant, setup) -> None
         options={"billing_mode": "days", "billing_every": 28, "billing_anchor": "2026-11-01"},
     ).add_to_hass(hass)
     await setup()
-    bill = hass.states.get("sensor.uba_electricity_bill_bill")
+    bill = hass.states.get("sensor.uba_electricity_bill")
     assert bill.attributes["start"] == "2026-11-29"
     est = hass.states.get("sensor.uba_electricity_bill_estimate")
     assert est.attributes["end"] == "2026-12-26"
@@ -250,7 +250,7 @@ async def test_eta_next_meter_read_starts_a_bill(hass: HomeAssistant, setup) -> 
         options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2027-01-10"},
     ).add_to_hass(hass)
     await setup()
-    bill = hass.states.get("sensor.uba_electricity_bill_bill")
+    bill = hass.states.get("sensor.uba_electricity_bill")
     assert bill.attributes["start"] == "2026-11-20"
     est = hass.states.get("sensor.uba_electricity_bill_estimate")
     assert est.attributes["end"] == "2027-01-10"  # the read's day ends this bill
@@ -263,7 +263,7 @@ async def test_eta_next_meter_read_passed(hass: HomeAssistant, setup) -> None:
         options={"billing_mode": "reads", "billing_starts": ["2026-11-20"], "billing_next_read": "2026-12-01"},
     ).add_to_hass(hass)
     await setup()
-    assert hass.states.get("sensor.uba_electricity_bill_bill").attributes["start"] == "2026-12-02"
+    assert hass.states.get("sensor.uba_electricity_bill").attributes["start"] == "2026-12-02"
     assert hass.states.get("sensor.uba_electricity_bill_last_bill").attributes["start"] == "2026-11-20"
 
 

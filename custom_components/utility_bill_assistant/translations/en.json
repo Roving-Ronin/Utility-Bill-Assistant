@@ -105,7 +105,6 @@
           "water_plan": "The water plan you're on",
           "water_sensor": "Water meter sensor (optional)",
           "water_bill_includes": "The Water bill includes",
-          "water_fixed_billing": "Fixed charges are billed",
           "water_billing_mode": "Bill periods",
           "water_billing_day": "Monthly: on day",
           "water_billing_every": "Every N days: how many",
@@ -113,8 +112,7 @@
         },
         "data_description": {
           "water_sensor": "A running total in any volume unit (L, kL, m³, gal).",
-          "water_bill_includes": "What the Water Bill totals add to the water used (a council's rates notice charges aren't the water bill's).",
-          "water_fixed_billing": "Quarterly: a quarter of each yearly charge on each quarter's first day, in advance (as some councils bill)."
+          "water_bill_includes": "What the Water Bill totals add to the water used (a council's rates notice charges aren't the water bill's)."
         }
       },
       "water_home": {
@@ -328,7 +326,6 @@
           "water_plan": "The water plan you're on",
           "water_sensor": "Water meter sensor (optional)",
           "water_bill_includes": "The Water bill includes",
-          "water_fixed_billing": "Fixed charges are billed",
           "water_billing_mode": "Bill periods",
           "water_billing_day": "Monthly: on day",
           "water_billing_every": "Every N days: how many",
@@ -336,8 +333,7 @@
         },
         "data_description": {
           "water_sensor": "A running total in any volume unit (L, kL, m³, gal).",
-          "water_bill_includes": "What the Water Bill totals add to the water used (a council's rates notice charges aren't the water bill's).",
-          "water_fixed_billing": "Quarterly: a quarter of each yearly charge on each quarter's first day, in advance (as some councils bill)."
+          "water_bill_includes": "What the Water Bill totals add to the water used (a council's rates notice charges aren't the water bill's)."
         }
       },
       "water_home": {
@@ -609,12 +605,6 @@
         "access": "+ water access",
         "sewerage": "+ water access and sewerage",
         "all": "Every charge on the water notice"
-      }
-    },
-    "fixed_billing": {
-      "options": {
-        "daily": "By the day",
-        "quarterly": "Quarterly, in advance"
       }
     },
     "remove_utility": {

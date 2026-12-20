@@ -231,3 +231,22 @@ async def test_bill_entity_ids_move(hass: HomeAssistant) -> None:
         "sensor.my_bill")
     assert hass.states.get("sensor.uba_electricity_bill_today") is not None
     assert hass.states.get("sensor.uba_electricity_bill_actual_today") is None
+
+
+async def test_this_bill_entity_id(hass: HomeAssistant) -> None:
+    """This Bill's Bill is sensor.uba_electricity_bill, moved from either earlier default (…_bill_actual_bill, then
+    v0.1.0b12's …_bill_bill)."""
+    for old in ("uba_electricity_bill_actual_bill", "uba_electricity_bill_bill"):
+        entry = MockConfigEntry(domain=DOMAIN, options=OPTIONS)
+        entry.add_to_hass(hass)
+        registry = er.async_get(hass)
+        registry.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_electricity_bill_actual_bill",
+                                     suggested_object_id=old, config_entry=entry)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_electricity_bill_actual_bill") == (
+            "sensor.uba_electricity_bill")
+        assert hass.states.get("sensor.uba_electricity_bill").attributes["friendly_name"] == "Electricity Bill This Bill"
+        assert hass.states.get("sensor.uba_electricity_bill_today") is not None
+        assert await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
