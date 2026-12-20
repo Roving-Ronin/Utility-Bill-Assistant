@@ -36,7 +36,7 @@ ways:
 |---|---|
 | **Bill** | Your grid import and export as metered, at your plan, plus its supply charge |
 | **Bill without Battery** | The same solar, no battery: solar covers the home first, the rest is exported up to your grid export limit; above it, it's curtailed and earns nothing |
-| **Bill without DER** | Without solar or a battery (DER: distributed energy resources): everything from the grid, on the plan you'd be on without them (pick it from your Utility Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
+| **Bill without Solar or Battery** | Everything from the grid, on the plan you'd be on without them (pick it from your Utility Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
 
 From those: **Battery Saving** (without battery less actual), **Solar Saving** (without either less without
 battery) and **Total Saving** (they add up). A battery charged dear and used cheap shows as a negative saving: that's
@@ -99,7 +99,7 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   **This Year**.
 - **Bill Estimate**: where this bill is heading at the rate so far. **Year Forecast**: this year so far, plus the rest
   at the last year's average a day.
-- **Cost per kWh** (this bill, supply and feed-in included), with where the home's energy came from (solar,
+- **Average Cost per kWh** (this bill, supply and feed-in included), with where the home's energy came from (solar,
   battery, grid) and what's always on (the quietest hour of each of the last 7 days) and what that costs a year.
 - **Ways to Save**: a cheaper plan (from Utility Tariff Assistant's ranking), a battery that's costing money,
   always-on use, cheap export you buy back dearer, each with what it's worth.
@@ -127,14 +127,14 @@ Month**, **This Year** and **Lifetime** (since counting began):
 |---|---|
 | Electricity Bill | `sensor.uba_electricity_bill_actual_today` / `_month` / `_lifetime` |
 | Electricity Bill without Battery | `sensor.uba_electricity_bill_without_battery_*` |
-| Electricity Bill without DER | `sensor.uba_electricity_bill_without_solar_battery_*` |
+| Electricity Bill without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
 | Electricity Solar Saving | `sensor.uba_electricity_saving_solar_*` |
 | Electricity Battery Saving | `sensor.uba_electricity_saving_battery_*` |
 | Electricity Total Saving | `sensor.uba_electricity_saving_total_*` |
 | Electricity Feed-in Earned (what export actually paid; already in the savings, not added) | `sensor.uba_electricity_export_earned_*` |
-| Electricity Solar / Battery / DER Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
+| Electricity Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
 | Electricity Bill Estimate, Year Forecast | `sensor.uba_electricity_bill_estimate`, `_year_forecast` |
-| Electricity Cost per kWh | `sensor.uba_electricity_average_rate` |
+| Electricity Average Cost per kWh | `sensor.uba_electricity_average_rate` |
 | Electricity Ways to Save | `sensor.uba_electricity_save_money` |
 | Electricity Last Bill Entered, Next Payment | `sensor.uba_electricity_last_invoice`, `_next_payment` |
 

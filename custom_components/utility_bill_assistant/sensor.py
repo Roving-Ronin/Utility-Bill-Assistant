@@ -30,7 +30,7 @@ from .runtime import Runtime
 FIGURES: dict[str, tuple[str, str, str]] = {
     "bill_actual": ("Bill", "mdi:receipt-text", "bill_actual"),
     "bill_without_battery": ("Bill without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
-    "bill_without_solar_battery": ("Bill without DER", "mdi:receipt-text-outline", "bill_no_solar"),
+    "bill_without_solar_battery": ("Bill without Solar or Battery", "mdi:receipt-text-outline", "bill_no_solar"),
     "saving_solar": ("Solar Saving", "mdi:solar-power", "saving_solar"),
     "saving_battery": ("Battery Saving", "mdi:home-battery", "saving_battery"),
     "saving_total": ("Total Saving", "mdi:piggy-bank", "saving_total"),
@@ -44,7 +44,7 @@ PERIODS = {
     "year": "This Year",
     "lifetime": "Lifetime",
 }
-PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "DER Payback"}
+PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}
 
 
 async def async_setup_entry(
@@ -254,7 +254,7 @@ class EfficiencySensor(UbaSensor):
 
     def __init__(self, runtime: Runtime) -> None:
         super().__init__(runtime, "average_rate")
-        self._attr_name = "Electricity Cost per kWh"
+        self._attr_name = "Electricity Average Cost per kWh"
         self._attr_native_unit_of_measurement = f"{runtime.hass.config.currency}/kWh"
 
     @property

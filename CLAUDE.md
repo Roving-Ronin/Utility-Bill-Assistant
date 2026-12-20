@@ -193,8 +193,8 @@ Tests never touch the network.
 - **No load scheduling** (maintainer 2026-12-20): Best Time (the cheapest stretch for one appliance) was removed after
   v0.1.0b9 as outside UBA's job (what was used and paid) and done better by EMHASS, HAEO and Energy Manager.
   `sensor.RETIRED` drops its registry entry, `const.RETIRED_OPTIONS` its settings. Don't bring it back here.
-- **Names** (maintainer 2026-12-20): short, "DER" for solar and a battery together (Bill without DER, DER Payback).
-  Names only: entity IDs and unique IDs never follow a rename.
+- **Names** (maintainer 2026-12-20): keep them as they are ("Without" lower case: Bill without Solar or Battery); don't
+  shorten them. Entity IDs and unique IDs never follow a rename.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 - **The Utility Tariff Engine pin** is `requirements_engine.txt` (CI, `requirements_test.txt`) and `manifest.json`'s
   `requirements` (what Home Assistant installs); `test_manifest_and_requirements_pin_the_same_engine` checks they
