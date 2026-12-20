@@ -241,13 +241,15 @@
           "end_read": "End read (m³)",
           "heating_value": "Heating value (MJ/m³)",
           "correction": "Correction factor (pressure)",
-          "next_read": "Next scheduled meter read (optional)"
+          "next_read": "Next scheduled meter read (optional)",
+          "usage_mj": "Gas used (MJ)"
         },
         "data_description": {
           "amount": "The bill's total, GST included.",
           "start_read": "The meter's reads as printed on the bill (m³, not MJ). With a meter sensor they're optional: the counted days are scaled to them.",
           "heating_value": "As printed on the bill, 30-45 MJ/m³.",
-          "correction": "As printed on the bill (pressure or correction factor), 0.8-1.2."
+          "correction": "As printed on the bill (pressure or correction factor), 0.8-1.2.",
+          "usage_mj": "The MJ the bill prints, when it has no meter reads. The heating value and correction factor are still needed."
         }
       },
       "add_water_bill": {
@@ -446,6 +448,10 @@
         "end_read": {
           "name": "End read",
           "description": "Gas (m³) or water (kL): the meter's reading at the bill's end."
+        },
+        "usage_mj": {
+          "name": "Gas used (MJ)",
+          "description": "Gas: the MJ the bill prints, for a bill without meter reads (the heating value and correction factor turn it back into m³)."
         },
         "next_read": {
           "name": "Next scheduled meter read",

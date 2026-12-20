@@ -62,6 +62,7 @@ ADD_INVOICE = vol.Schema(
         vol.Optional("heating_value"): vol.All(vol.Coerce(float), vol.Range(*GAS_HEATING_VALUE_RANGE)),
         vol.Optional("correction"): vol.All(vol.Coerce(float), vol.Range(*GAS_CORRECTION_RANGE)),
         vol.Optional("usage_kl"): vol.Coerce(float),
+        vol.Optional("usage_mj"): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Optional("start_read"): vol.Coerce(float),
         vol.Optional("end_read"): vol.Coerce(float),
         vol.Optional("next_read"): cv.date,
@@ -69,7 +70,7 @@ ADD_INVOICE = vol.Schema(
 )
 #: A gas or water bill's figures
 FIGURES = {
-    UTILITY_GAS: ("heating_value", "correction", "start_read", "end_read", "next_read"),
+    UTILITY_GAS: ("heating_value", "correction", "start_read", "end_read", "usage_mj", "next_read"),
     "water": ("usage_kl", "start_read", "end_read", "next_read"),
 }
 ADD_PAYMENT = vol.Schema(
@@ -177,7 +178,7 @@ def _count_bill(runtime: Runtime, utility: str, data: dict[str, Any]) -> tuple[d
                 return None, "kept only: counting a gas bill needs its heating value and correction factor"
             result = runtime.gas.enter_bill(data["start"], data["end"], float(data["heating_value"]),
                                             float(data["correction"]), data.get("start_read"), data.get("end_read"),
-                                            data.get("next_read"))
+                                            data.get("next_read"), data.get("usage_mj"))
         else:
             from utility_tariff_engine.counters import kl_of  # noqa: PLC0415
 

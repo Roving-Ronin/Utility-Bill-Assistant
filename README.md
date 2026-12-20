@@ -142,6 +142,18 @@ The Bill sensors' attributes give the kWh behind them (home, grid, solar, batter
 charge apart, and any kWh with no price recorded (`unpriced_kwh`) or where the meters disagree
 (`meter_mismatch_kwh`).
 
+## Plan comparison
+
+Every plan you've added in Utility Tariff Assistant is priced on your own usage, the same intervals your bill is
+counted from: supply, usage, demand, less feed-in, three ways: as metered, **without the battery** (the same solar,
+your export limit applied) and **without solar or battery** (everything bought). **Electricity Cheapest Plan** shows what
+switching to the cheapest would have saved this bill, with every plan ranked; each plan has **This Bill** and **Last
+Bill** estimates you can graph. The **Plan comparison** card (`custom:uba-plan-comparison-card`) is on the dashboard's
+Plan page; add it anywhere, with *Show without battery, and without solar or battery* for the scenario columns. Gas plans
+are compared on the gas counted here (**Gas Cheapest Plan**). Add or remove a plan in Utility Tariff Assistant and it's
+priced from the last bill's start within a few minutes. Controlled loads aren't metered here yet, so their rates aren't in
+a plan's figure; discounts aren't included.
+
 ## Gas and water
 
 Choose your gas or water plan (one you've added in Utility Tariff Assistant) in the **Gas** and **Water** steps of setup

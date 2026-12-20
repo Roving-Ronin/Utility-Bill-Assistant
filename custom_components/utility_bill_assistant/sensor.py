@@ -20,9 +20,9 @@ from .const import (
     UTILITY_ELECTRICITY,
 )
 from .entity import UbaSensor
+from .plan_sensors import in_use_title, plan_sensors
 from .utility_sensors import utility_sensors
 from .invoices import check, next_payment, unpaid, utility_of
-from .sources import uta_entity
 from .engine.savings import Day
 from .runtime import Runtime
 
@@ -63,6 +63,7 @@ async def async_setup_entry(
         entities += [LastInvoiceSensor(runtime, utility), NextPaymentSensor(runtime, utility)]
     entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
     entities += utility_sensors(runtime)
+    entities += plan_sensors(runtime)
     _remove_unshown(hass, entry, {e.unique_id for e in entities})
     async_add_entities(entities)
 
@@ -103,9 +104,9 @@ def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | Non
     device itself when none of its utility is shown (removed: its Meter Reading goes with it)."""
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if item.domain == "sensor" and item.unique_id not in made and any(
+        if item.domain == "sensor" and item.unique_id not in made and (any(
             item.unique_id.startswith(f"{entry.entry_id}_{u}_") for u in UTILITIES if u != UTILITY_ELECTRICITY
-        ):
+        ) or item.unique_id.startswith(f"{entry.entry_id}_{UTILITY_ELECTRICITY}_plan_")):  # a plan entry gone
             registry.async_remove(item.entity_id)
     devices = dr.async_get(hass)
     shown = set(utilities_shown(hass, entry.runtime_data))
@@ -306,12 +307,13 @@ class SaveMoneySensor(UbaSensor):
 
     def _tips(self) -> list[dict[str, Any]]:
         tips: list[dict[str, Any]] = []
-        # A cheaper plan (Utility Tariff Assistant ranks the plans you've added on your own usage)
-        if (cheapest_id := uta_entity(self.hass, "cheapest_plan")) and (st := self.hass.states.get(cheapest_id)):
-            saving = st.attributes.get("saving_this_bill")
-            if isinstance(saving, int | float) and saving > 1:
-                tips.append({"tip": f"{st.state} would have cost {_dollars(saving)} less this bill so far.",
-                             "worth": round(saving, 2), "per": "this bill"})
+        # A cheaper plan: the plans you've added in Utility Tariff Assistant, priced here on your own usage
+        rows = self.runtime.comparison.ranking(dt_util.now().date())
+        current = in_use_title(self.runtime)
+        mine = next((r for r in rows if r["title"] == current), None)
+        if rows and mine and (saving := mine["this_bill"] - rows[0]["this_bill"]) > 1:
+            tips.append({"tip": f"{rows[0]['title']} would have cost {_dollars(saving)} less this bill so far.",
+                         "worth": round(saving, 2), "per": "this bill"})
         today = dt_util.now().date()
         recent = self.runtime.ledger.total(start=today - timedelta(days=30), end=today - timedelta(days=1))
         # A battery losing money: charged dear, used cheap

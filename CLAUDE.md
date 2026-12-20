@@ -57,9 +57,10 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 - **Entities, by unique ID** (`sensor` unless said; domain `utility_tariff_assistant`; never by entity ID):
   - Active Tariff: `active_tariff_import_price`, `active_tariff_export_price`; the supply charge, first that
     exists: `active_tariff_supply_charges_lifetime` (house + control loads' fees), `active_tariff_supply_charge_lifetime`,
-    `active_tariff_supply_charge_rate`; `active_tariff_cheapest_plan`; `select` `active_tariff_active_plan`.
-  - Each plan entry: `{entry_id}_import_price`, `{entry_id}_supply_charge`, `{entry_id}_bill_estimate_total`,
-    `{entry_id}_bill_estimate_last_bill`.
+    `active_tariff_supply_charge_rate`; `select` `active_tariff_active_plan` (its state: the plan in use's title, for
+    the comparison's "in use"). **Not read since UBA v0.1.0b11** (stage 4: UBA compares plans itself):
+    `active_tariff_cheapest_plan` and each plan entry's `{entry_id}_bill_estimate_total` / `_last_bill`.
+  - Each plan entry: `{entry_id}_import_price`, `{entry_id}_supply_charge`.
   - **Gas and water** (UTA v1.4.0, v1.5.0): **not read since UBA v0.1.0b8**, which counts them itself (Option 1
     stage 3): the Gas and Water Tariffs' entities are UTA's own until stage 5 retires them.
 - **Devices**: the Active Tariff entry's devices by identifier (domain `utility_tariff_assistant`): `active_tariff`
@@ -68,8 +69,10 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
   entries' own devices) when they're there.
 - **Actions**: none since UBA v0.1.0b8 (it called `enter_gas_bill` / `enter_water_bill` before; it counts a gas or
   water bill itself now).
-- **Attributes**: the price sensors' `forecast` (`{time, value}`); the cheapest plan's `saving_this_bill`.
-- **Config entries**: `data.kind` (`plan` / `active`), plan entries' titles and their pinned plan's `fuel`
+- **Attributes**: the price sensors' `forecast` (`{time, value}`).
+- **Config entries**: `data.kind` (`plan` / `active`), plan entries' titles, `data.slug` (UBA's per-plan entity IDs,
+  stage 4) and their **pinned plan** (`options.plan`: every electricity and gas plan priced here for the comparison,
+  UBA v0.1.0b11) with its `fuel`
   (`options.plan.fuel`: gas (UTA v1.4.0) and water (v1.5.0) plan entries share electricity's unique ID patterns but
   price per MJ or kL, so UBA's `sources.uta_plans` keeps electricity only, UBA #4; absent = electricity); Active Tariff's options
   `billing_mode`, `billing_day`, `billing_every`, `billing_anchor`, `billing_starts`, `billing_next_read` (UBA's
@@ -104,6 +107,9 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 | `data/known_systems.json` | Systems setup recognises when the Energy dashboard doesn't name a sensor, and export limits: platform + unique ID pattern per role, each with its source |
 | `sources.py` | Suggestions: Energy dashboard sensors, then known systems (`known_system_matches`), Utility Tariff Assistant entities by unique ID (`active_tariff_import_price` / `_export_price`; supply, best first: `_supply_charges_lifetime` (with control loads), `_supply_charge_lifetime`, `_supply_charge_rate`; `uta_fuel_plans` / `uta_pinned_plan` / `uta_active_options` for gas and water (plans, settings to pre-fill); `utilities_found` for the prices step's Utilities line; each field filled on its own, Settings fill only empty price fields; plan entries `{entry_id}_import_price` / `_supply_charge`, electricity only: `uta_plans` skips gas and water by the pinned plan's `fuel`) |
 | `config_flow.py` | Steps `prices` → `energy` → `alternative` (→ `alt_sensors`) → `installations` → `gas` → `water` (→ `water_home`); options walk the same (`_Steps`). Gas and water show only when UTA has a plan for them, pre-filled once from UTA's Active Tariff (`_prefill`) |
+| `comparison.py` | **Plan comparison** (stage 4): `Comparison`, every UTA electricity plan entry's pinned plan in the engine's `compare.PlanMeter`, three ways (`metered`, `without_battery`, `without_der`), fed in `Runtime._count` with the bills' intervals; its own pointer (caught up on its own from the last bill's start after the plans change, `Runtime._catch_up_comparison`); `ranking`, `results`; kept in the Store (`comparison`, with its `signature`) |
+| `plan_sensors.py` | Comparison sensors: `CheapestPlanSensor` (state: what switching saves this bill; `plans`, `top_plans`, `plan_lines`, `rank`, `actual`, the attributes the Plan page and the card read), `PlanBillSensor` per plan (this bill / last bill, three ways); gas: `GasCheapestPlanSensor`, `GasPlanBillSensor` (each gas plan entry over the gas counter's days, `GasTracker.plan_bills`) |
+| `frontend/uba-plan-comparison-card.js` | `custom:uba-plan-comparison-card`: the plans ranked from `sensor.uba_electricity_cheapest_plan`, optionally the two scenarios; from UTA's card, relicensed MIT (2026-12-20); on the Plan page |
 | `utilities.py` | **Gas and water counted here** (Option 1 stage 3): `GasTracker` / `WaterTracker` wrap the engine's `GasCounter` / `WaterCounter` with a Store each (`{DOMAIN}.{entry_id}.gas` / `.water`, seeded once from UTA's), the meter sensor, bill periods (`cycle`: the options' schedule + `starts` / `next_read` in the store), the plan in use (a UTA plan entry's pinned plan, `build_resolver` in the executor), a midnight tick; `enter_bill`, `record_reading`, `set_meter`, `totals` |
 | `water_statistics.py` | Rewrites the Water Bill sensors' hourly statistics when *Water bill includes* changes (`daily_change`, `shifted`, `async_rewrite_bill_statistics`) |
 | `utility_sensors.py`, `number.py` | Gas and water entities: prices, rate, usage (MJ / m³ / kL, total_increasing), Usage Cost / Supply Charge or Fixed Charges / Bill x today / this bill / lifetime; the Meter Reading numbers |
@@ -199,6 +205,13 @@ Tests never touch the network.
   nothing more is saved), so setting it up again starts fresh, never re-seeded from UTA; `Runtime.removed` (in the
   Store, cleared once that utility is configured again) keeps kept bills and payments from bringing the device back;
   the options lose every `gas_*` / `water_*` key (the reload drops the device: `sensor._remove_unshown`).
+- **Plan comparison** (stage 4, v0.1.0b11; design in CLAUDE-TODO): every UTA electricity plan priced three ways on
+  the same intervals the bills come from; a plan added, replaced or removed in UTA (or its bill periods changing:
+  `Comparison.current_signature`), or a gas plan added or removed, reloads the entry at the next tick, and the plans are
+  priced again from the last bill's start (`compare_only` counting) while the bills carry on. Per-plan sensors:
+  unique IDs `{entry_id}_{utility}_plan_{plan_entry_id}_bill_estimate_{total|last_bill}`, entity IDs from the UTA
+  entry's slug (`sensor.uba_electricity_<slug less uta_>_bill_estimate_total`); removed with their plan entry.
+  Controlled loads aren't metered here yet, so a plan's controlled-load rates aren't in its bill.
 - **No load scheduling** (maintainer 2026-12-20): Best Time (the cheapest stretch for one appliance) was removed after
   v0.1.0b9 as outside UBA's job (what was used and paid) and done better by EMHASS, HAEO and Energy Manager.
   `sensor.RETIRED` drops its registry entry, `const.RETIRED_OPTIONS` its settings. Don't bring it back here.

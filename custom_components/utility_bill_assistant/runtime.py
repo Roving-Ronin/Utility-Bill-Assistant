@@ -65,6 +65,7 @@ from .const import (
 )
 from .engine.billing import DAYS, MONTHLY, READS, BillCycle
 from .engine.savings import Day, Interval, Ledger, Payback, payback
+from .comparison import Comparison
 from .sources import uta_plan_sensors
 from .utilities import GasTracker, WaterTracker
 
@@ -193,6 +194,8 @@ class Runtime:
         self.invoices: list[dict[str, Any]] = []
         self.payments: list[dict[str, Any]] = []
         self.removed: set[str] = set()  # gas or water removed with its bills kept (no device until set up again)
+        #: Every Utility Tariff Assistant electricity plan priced on this usage (stage 4)
+        self.comparison = Comparison(hass, int(entry.options.get(CONF_BILL_DAY) or 1))
         self._lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self._unsub: CALLBACK_TYPE | None = None
@@ -209,12 +212,19 @@ class Runtime:
         self.payments = list(saved.get("payments", saved.get("instalments", [])))
         # Gas or water removed, its bills or payments kept: no device until its plan is chosen again
         self.removed = {u for u in saved.get("removed", []) if not getattr(self, u).configured}
+        await self.comparison.async_prepare()
         if saved.get("signature") == self.settings.signature():
             self.ledger = Ledger.from_dict(saved.get("ledger", {}))
             self.pointer = dt_util.parse_datetime(saved["pointer"]) if saved.get("pointer") else None
             self.last_price = dict(saved.get("prices", {}))
             self.supply_days = set(saved.get("supply_days", []))
             self.started = _date(saved.get("started"))
+            if not self.comparison.restore(saved.get("comparison") or {}):
+                # New plans (or new bill periods): priced again from the last bill's start, caught up on their own
+                first = self.comparison.last_bill_start(dt_util.now().date())
+                if self.started and first < self.started:
+                    first = self.started
+                self.comparison.reset(_floor(dt_util.as_utc(dt_util.start_of_local_day(first)), timedelta(hours=1)))
         else:
             self._reset()
         await self.gas.async_start()
@@ -237,6 +247,7 @@ class Runtime:
         self.started = self.settings.start(dt_util.now().date())
         # Hour-aligned, as the statistics are
         self.pointer = dt_util.start_of_local_day(self.started).astimezone(dt_util.UTC).replace(minute=0)
+        self.comparison.reset(self.pointer)
 
     async def async_rebuild(self) -> None:
         """Count everything again from the start (the `recalculate` action)."""
@@ -249,7 +260,20 @@ class Runtime:
         self._listeners.append(update)
         return lambda: self._listeners.remove(update)
 
+    def _gas_plans_changed(self) -> bool:
+        """A gas plan added or removed in Utility Tariff Assistant (its sensors come and go with a reload)."""
+        if not self.gas.configured or getattr(self.gas, "compare", None) is None:
+            return False
+        from .sources import uta_fuel_plans  # noqa: PLC0415
+
+        return set(uta_fuel_plans(self.hass, "gas")) != set(self.gas.compare)
+
     async def _async_tick(self, _now: datetime) -> None:
+        if self.comparison.signature != self.comparison.current_signature() or self._gas_plans_changed():
+            # A plan added, replaced or removed in Utility Tariff Assistant (or its bill periods): its sensors come
+            # and go with a reload, which prices the plans again from the last bill's start
+            self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+            return
         await self.async_run()
 
     # Counting
@@ -266,6 +290,7 @@ class Runtime:
             assert self.pointer is not None  # noqa: S101 - set by _reset
             self.backfilling = self.pointer < hourly_end
             try:
+                await self._catch_up_comparison(hourly_end)
                 while self.pointer < hourly_end:
                     chunk_end = min(self.pointer + BACKFILL_CHUNK, hourly_end)
                     await self._count(_floor(self.pointer, timedelta(hours=1)), chunk_end, "hour")
@@ -277,8 +302,20 @@ class Runtime:
             self._store.async_delay_save(self._data, SAVE_DELAY)
             self._changed()
 
-    async def _count(self, start: datetime, end: datetime, period: str) -> None:
+    async def _catch_up_comparison(self, hourly_end: datetime) -> None:
+        """The plans priced on their own up to where the bills have been counted (after the plans changed)."""
+        assert self.pointer is not None  # noqa: S101
+        while (cp := self.comparison.pointer) is not None and cp < min(hourly_end, self.pointer):
+            await self._count(_floor(cp, timedelta(hours=1)), min(cp + BACKFILL_CHUNK, hourly_end, self.pointer),
+                              "hour", compare_only=True)
+        if (cp := self.comparison.pointer) is not None and cp < self.pointer:
+            await self._count(cp, self.pointer, "5minute", compare_only=True)
+
+    async def _count(self, start: datetime, end: datetime, period: str, compare_only: bool = False) -> None:
+        """Count the intervals from `start` to `end` into the bills (and the plans, when they're caught up); with
+        `compare_only`, into the plans alone."""
         s = self.settings
+        feed = compare_only or (self.comparison.pointer is not None and self.comparison.pointer <= start)
         step = recorded.PERIOD_LENGTH[period]
         supply_total = s.supply if recorded.is_running_total(self.hass, s.supply) else None
         prices = [p for p in (s.import_price, s.export_price, s.alt_import_price) if p]
@@ -306,26 +343,29 @@ class Runtime:
         while t < end:
             ts = t.timestamp()
             local_day = dt_util.as_local(t).date()
-            day = self.ledger.day(local_day)
             import_price = price(s.import_price, ts)
             charge, discharge = change(s.charge, ts), change(s.discharge, ts)
             solar = change(s.solar, ts)
             if s.solar_includes_battery:
                 solar = max(0.0, solar + charge - discharge)
-            day.add(
-                hour=dt_util.as_local(t).hour,
-                iv=Interval(
-                    grid_in=change(s.grid_in, ts),
-                    grid_out=change(s.grid_out, ts),
-                    solar=solar,
-                    charge=charge,
-                    discharge=discharge,
-                    import_price=import_price,
-                    export_price=price(s.export_price, ts),
-                    alt_import_price=None if s.alt_same else price(s.alt_import_price, ts),
-                    export_cap=None if (kw := limit_at(t)) is None else kw * hours,
-                ),
+            iv = Interval(
+                grid_in=change(s.grid_in, ts),
+                grid_out=change(s.grid_out, ts),
+                solar=solar,
+                charge=charge,
+                discharge=discharge,
+                import_price=import_price,
+                export_price=price(s.export_price, ts),
+                alt_import_price=None if s.alt_same else price(s.alt_import_price, ts),
+                export_cap=None if (kw := limit_at(t)) is None else kw * hours,
             )
+            if feed:
+                self.comparison.add(t, t + step, iv)
+            if compare_only:
+                t += step
+                continue
+            day = self.ledger.day(local_day)
+            day.add(hour=dt_util.as_local(t).hour, iv=iv)
             self._count_investments(day, change, ts, import_price, price(s.export_price, ts))
             if supply_total:
                 running = change([supply_total], ts)
@@ -339,7 +379,10 @@ class Runtime:
                 day.supply_actual += actual
                 day.supply_alt += actual if s.alt_same else alt
             t += step
-        self.pointer = end
+        if feed:
+            self.comparison.pointer = end
+        if not compare_only:
+            self.pointer = end
 
     def _count_investments(
         self, day: Day, change: Callable[[list[str], float], float], ts: float,
@@ -410,6 +453,7 @@ class Runtime:
             "invoices": self.invoices,
             "payments": self.payments,
             "removed": sorted(self.removed),
+            "comparison": self.comparison.to_dict(),
         }
 
     async def async_save(self) -> None:

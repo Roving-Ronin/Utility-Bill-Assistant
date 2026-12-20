@@ -60,7 +60,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert "@@" not in text and "electricity_tariff" not in text
     assert "sensor.uba_electricity_bill_estimate" in text  # day X of Y and where the bill is heading
     types = {c["type"] for v in config["views"] for s in v["sections"] for c in s["cards"]}
-    assert types <= {"heading", "tile", "markdown"}
+    assert types <= {"heading", "tile", "markdown", "custom:uba-plan-comparison-card"}
     # A tile on a figure nobody publishes yet says so, rather than "Entity not available"
     savings = next(v for v in config["views"] if v["title"] == "Savings")
     assert any("Share of the bill saved" in c.get("content", "") and "No data yet" in c["content"]
@@ -100,6 +100,9 @@ async def test_script_is_served(hass: HomeAssistant, hass_client_no_auth) -> Non
     response = await client.get("/utility_bill_assistant/uba-savings-card.js")
     assert response.status == 200
     assert "uba-savings-card" in await response.text()
+    response = await client.get("/utility_bill_assistant/uba-plan-comparison-card.js")
+    assert response.status == 200
+    assert "uba-plan-comparison-card" in await response.text()
 
 
 async def test_plan_view_and_no_best_time(hass: HomeAssistant, hass_ws_client, freezer) -> None:
@@ -115,8 +118,6 @@ async def test_plan_view_and_no_best_time(hass: HomeAssistant, hass_ws_client, f
     reg = er.async_get(hass)
     uta_price = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_import_price")
     hass.states.async_set(uta_price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
-    cheapest = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_cheapest_plan")
-    hass.states.async_set(cheapest.entity_id, "CovaU - SolarMax", {"saving_this_bill": 12.4})
     plan = MockConfigEntry(domain="utility_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
     plan.add_to_hass(hass)
     last = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
@@ -153,9 +154,6 @@ async def test_plan_view_and_no_best_time(hass: HomeAssistant, hass_ws_client, f
     assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
     assert not any("rather than now" in t["tip"] for t in tips)
-    # Amounts in dollars, not "AUD"
-    assert {"tip": "CovaU - SolarMax would have cost $12.40 less this bill so far.", "worth": 12.4,
-            "per": "this bill"} in tips
 
 
 async def test_gas_and_water_views_counted_here(hass: HomeAssistant, hass_ws_client) -> None:
@@ -237,13 +235,20 @@ async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freez
     price = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_import_price")
     hass.states.async_set(price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh",
                                                    "period_name": "Peak"})
-    cheapest = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_cheapest_plan")
-    hass.states.async_set(cheapest.entity_id, "GloBird - ZeroHero", {"plans": [
-        {"plan": "GloBird - ZeroHero", "in_use": False, "this_bill": 80.0, "start": "2026-12-01"},
-        {"plan": "CovaU - SolarMax", "in_use": True, "this_bill": 95.5, "start": "2026-12-01"},
-    ]})
+    # UBA's own Cheapest Plan (stage 4: the plans priced here), as the Plan page reads it
+    hass.states.async_set("sensor.uba_electricity_cheapest_plan", "15.5", {
+        "cheapest_plan": "GloBird - ZeroHero", "rank": 2, "plans_compared": 2,
+        "plans": [{"plan": "GloBird - ZeroHero", "in_use": False, "this_bill": 80.0},
+                  {"plan": "CovaU - SolarMax", "in_use": True, "this_bill": 95.5}],
+        "top_plans": [{"plan": "GloBird - ZeroHero", "bill": 80.0, "yours": False},
+                      {"plan": "CovaU - SolarMax", "bill": 95.5, "yours": True}],
+        "plan_lines": {"Your plan": [{"line": "Usage", "paid": 60.0}, {"line": "Supply charge", "paid": 35.5}],
+                       "GloBird - ZeroHero": [{"line": "Usage", "paid": 50.0}, {"line": "Supply charge", "paid": 30.0}],
+                       "CovaU - SolarMax": [{"line": "Usage", "paid": 60.0}, {"line": "Supply charge", "paid": 35.5}]},
+    })
     rendered = "\n".join(await render_all())
-    assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from UTA's plans
+    assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from the plans priced here
+    assert "Switch to the cheapest plan" in rendered and "Nothing to compare yet" not in rendered
 
 
 

@@ -76,6 +76,13 @@ add_invoice:
           min: 0
           step: 0.001
           mode: box
+    usage_mj:
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 0.1
+          mode: box
     next_read:
       selector:
         date:

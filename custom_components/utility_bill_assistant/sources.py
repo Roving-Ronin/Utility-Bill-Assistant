@@ -233,20 +233,8 @@ async def async_known_suggestions(hass: HomeAssistant) -> tuple[dict[str, list[s
     return known_system_matches(hass, systems)
 
 
-def uta_plan_bills(hass: HomeAssistant) -> list[dict[str, str | None]]:
-    """Each Utility Tariff Assistant plan's bill estimates (this bill so far, the last bill): title and entities."""
-    return [
-        {
-            "title": title,
-            "last_bill": _by_unique_id(hass, f"{entry_id}_bill_estimate_last_bill"),
-            "this_bill": _by_unique_id(hass, f"{entry_id}_bill_estimate_total"),
-        }
-        for entry_id, title in uta_plans(hass).items()
-    ]
-
-
 def uta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | None:
-    """One of Active Tariff's entities by its key (`cheapest_plan`, `active_plan`...)."""
+    """One of Active Tariff's entities by its key (`import_price`, `active_plan`...)."""
     return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_ACTIVE}_{key}")
 
 
