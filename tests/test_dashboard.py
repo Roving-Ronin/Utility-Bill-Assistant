@@ -114,6 +114,8 @@ async def test_plan_view_and_no_best_time(hass: HomeAssistant, hass_ws_client, f
     reg = er.async_get(hass)
     uta_price = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_import_price")
     hass.states.async_set(uta_price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
+    cheapest = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_cheapest_plan")
+    hass.states.async_set(cheapest.entity_id, "CovaU - SolarMax", {"saving_this_bill": 12.4})
     plan = MockConfigEntry(domain="utility_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
     plan.add_to_hass(hass)
     last = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
@@ -150,6 +152,9 @@ async def test_plan_view_and_no_best_time(hass: HomeAssistant, hass_ws_client, f
     assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
     assert not any("rather than now" in t["tip"] for t in tips)
+    # Amounts in dollars, not "AUD"
+    assert {"tip": "CovaU - SolarMax would have cost $12.40 less this bill so far.", "worth": 12.4,
+            "per": "this bill"} in tips
 
 
 async def test_gas_and_water_views_counted_here(hass: HomeAssistant, hass_ws_client) -> None:

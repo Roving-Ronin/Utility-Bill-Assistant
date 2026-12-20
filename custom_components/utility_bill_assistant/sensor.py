@@ -283,6 +283,11 @@ class EfficiencySensor(UbaSensor):
         return attrs
 
 
+def _dollars(amount: float) -> str:
+    """An amount in a tip's words: $0.68 (Australian dollars: the sensors' unit stays the currency code)."""
+    return f"-${-amount:,.2f}" if amount < 0 else f"${amount:,.2f}"
+
+
 class SaveMoneySensor(UbaSensor):
     """Ways to pay less, each with what it's worth, from what's been counted. The state is how many there are."""
 
@@ -294,12 +299,11 @@ class SaveMoneySensor(UbaSensor):
 
     def _tips(self) -> list[dict[str, Any]]:
         tips: list[dict[str, Any]] = []
-        money = self.hass.config.currency if self.hass else "AUD"
         # A cheaper plan (Utility Tariff Assistant ranks the plans you've added on your own usage)
         if (cheapest_id := uta_entity(self.hass, "cheapest_plan")) and (st := self.hass.states.get(cheapest_id)):
             saving = st.attributes.get("saving_this_bill")
             if isinstance(saving, int | float) and saving > 1:
-                tips.append({"tip": f"{st.state} would have cost {saving:.2f} {money} less this bill so far.",
+                tips.append({"tip": f"{st.state} would have cost {_dollars(saving)} less this bill so far.",
                              "worth": round(saving, 2), "per": "this bill"})
         today = dt_util.now().date()
         recent = self.runtime.ledger.total(start=today - timedelta(days=30), end=today - timedelta(days=1))
@@ -314,7 +318,7 @@ class SaveMoneySensor(UbaSensor):
         rate = bill.bill_actual / bill.home if bill.home > 1 else None
         if always_on is not None and always_on > 0.2 and rate:
             tips.append({"tip": f"Your home never uses less than {always_on * 1000:.0f} W, day or night. Each 100 W "
-                         f"less is worth about {0.1 * 24 * 30 * rate:.2f} {money} a month.",
+                         f"less is worth about {_dollars(0.1 * 24 * 30 * rate)} a month.",
                          "worth": round(0.1 * 24 * 30 * rate, 2), "per": "month for each 100 W"})
         # Exporting cheaply what the home buys back dearer
         if recent.grid_out > 20 and recent.grid_in > 20 and recent.cost_actual > 0:
