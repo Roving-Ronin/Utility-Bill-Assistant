@@ -55,7 +55,7 @@ async def test_gas_and_water_devices(hass: HomeAssistant) -> None:
     for utility, via in (("electricity", "active_tariff"), ("gas", "active_gas_tariff"),
                          ("water", "active_water_tariff")):
         device = _device(hass, entry, utility)
-        assert device is not None and device.name == f"Utility Bill Assistant - {utility.capitalize()}"
+        assert device is not None and device.name == utility.capitalize()
         assert device.via_device_id == uta[via]
     assert hass.states.get("sensor.uba_gas_next_payment").state == "unknown"
     for utility in ("electricity", "gas", "water"):  # an icon MDI has (mdi:calendar-cash isn't one: it showed blank)
@@ -165,18 +165,36 @@ async def test_sensors_grouped_on_child_devices(hass: HomeAssistant) -> None:
 
     main = _device(hass, entry, "electricity")
     children = {c.name: c for c in dr.async_child_entries_for_config_entry(devices, entry.entry_id)}
-    assert set(children) == {"Utility Bill Assistant - Electricity Bills", "Utility Bill Assistant - Electricity Savings",
-                             "Utility Bill Assistant - Electricity Plans", "Utility Bill Assistant - Gas Plans"}
-    assert children["Utility Bill Assistant - Electricity Bills"].parent_device_id == main.id
-    assert children["Utility Bill Assistant - Gas Plans"].parent_device_id == _device(hass, entry, "gas").id
-    assert on("sensor.uba_electricity_bill_actual_today") == "Utility Bill Assistant - Electricity Bills"
-    assert on("sensor.uba_electricity_export_earned_bill") == "Utility Bill Assistant - Electricity Bills"
-    assert on("sensor.uba_electricity_saving_total_bill") == "Utility Bill Assistant - Electricity Savings"
-    assert on("sensor.uba_electricity_payback_solar") == "Utility Bill Assistant - Electricity Savings"
-    assert on("sensor.uba_electricity_cheapest_plan") == "Utility Bill Assistant - Electricity Plans"
-    assert on("sensor.uba_gas_cheapest_plan") == "Utility Bill Assistant - Gas Plans"
-    assert on("sensor.uba_electricity_bill_estimate") == "Utility Bill Assistant - Electricity"
-    assert on("sensor.uba_gas_bill_total") == "Utility Bill Assistant - Gas"
+    assert set(children) == {"Electricity Bill", "Electricity Savings",
+                             "Electricity Plans", "Gas Plans"}
+    assert children["Electricity Bill"].parent_device_id == main.id
+    assert children["Gas Plans"].parent_device_id == _device(hass, entry, "gas").id
+    assert on("sensor.uba_electricity_bill_today") == "Electricity Bill"
+    assert on("sensor.uba_electricity_export_earned_bill") == "Electricity"
+    assert on("sensor.uba_electricity_saving_total_bill") == "Electricity Savings"
+    assert on("sensor.uba_electricity_payback_solar") == "Electricity Savings"
+    assert on("sensor.uba_electricity_cheapest_plan") == "Electricity Plans"
+    assert on("sensor.uba_gas_cheapest_plan") == "Gas Plans"
+    assert on("sensor.uba_electricity_bill_estimate") == "Electricity"
+    assert on("sensor.uba_gas_bill_total") == "Gas"
+
+    # The full name is the device's name + the entity's own (`has_entity_name`): the names stay as they were
+    def full(entity_id: str) -> str:
+        return hass.states.get(entity_id).attributes["friendly_name"]
+
+    assert full("sensor.uba_electricity_bill_today") == "Electricity Bill - Today"
+    assert full("sensor.uba_electricity_bill_without_solar_battery_bill") == (
+        "Electricity Bill without Solar or Battery - This Bill")
+    assert full("sensor.uba_electricity_export_earned_today") == "Electricity Feed-in Earned - Today"
+    assert full("sensor.uba_electricity_saving_solar_today") == "Electricity Savings Solar - Today"
+    assert full("sensor.uba_electricity_payback_total") == "Electricity Savings Solar and Battery Payback"
+    assert full("sensor.uba_electricity_cheapest_plan") == "Electricity Plans Cheapest Plan"
+    assert full("sensor.uba_electricity_bill_estimate") == "Electricity Bill Estimate"
+    assert full("sensor.uba_gas_bill_total") == "Gas Bill - This Bill"
+    assert full("sensor.uba_gas_cheapest_plan") == "Gas Plans Cheapest Plan"
+    assert full("number.uba_gas_meter_reading") == "Gas Meter Reading"
+    assert entities.async_get("sensor.uba_electricity_bill_today").name is None  # not set by hand: its own name shows
+    assert entities.async_get("sensor.uba_electricity_bill_today").original_name == "- Today"
 
     entities.async_update_entity("sensor.uba_electricity_bill_estimate", new_entity_id="sensor.my_estimate")
     entities.async_update_entity("sensor.uba_electricity_saving_total_today", new_entity_id="sensor.my_saving")
@@ -190,5 +208,24 @@ async def test_sensors_grouped_on_child_devices(hass: HomeAssistant) -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
     assert _device(hass, entry, "gas") is None
     assert {c.name for c in dr.async_child_entries_for_config_entry(devices, entry.entry_id)} == {
-        "Utility Bill Assistant - Electricity Bills", "Utility Bill Assistant - Electricity Savings",
-        "Utility Bill Assistant - Electricity Plans"}
+        "Electricity Bill", "Electricity Savings",
+        "Electricity Plans"}
+
+
+async def test_bill_entity_ids_move(hass: HomeAssistant) -> None:
+    """Older installs' sensor.uba_electricity_bill_actual_* move to sensor.uba_electricity_bill_* (same unique ID, so
+    history follows); one renamed by hand stays."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for period, object_id in (("today", "uba_electricity_bill_actual_today"), ("bill", "my_bill")):
+        registry.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_electricity_bill_actual_{period}",
+                                     suggested_object_id=object_id, config_entry=entry)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_electricity_bill_actual_today") == (
+        "sensor.uba_electricity_bill_today")
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_electricity_bill_actual_bill") == (
+        "sensor.my_bill")
+    assert hass.states.get("sensor.uba_electricity_bill_today") is not None
+    assert hass.states.get("sensor.uba_electricity_bill_actual_today") is None

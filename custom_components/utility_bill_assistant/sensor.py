@@ -31,9 +31,9 @@ FIGURES: dict[str, tuple[str, str, str]] = {
     "bill_actual": ("Bill", "mdi:receipt-text", "bill_actual"),
     "bill_without_battery": ("Bill without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
     "bill_without_solar_battery": ("Bill without Solar or Battery", "mdi:receipt-text-outline", "bill_no_solar"),
-    "saving_solar": ("Solar Saving", "mdi:solar-power", "saving_solar"),
-    "saving_battery": ("Battery Saving", "mdi:home-battery", "saving_battery"),
-    "saving_total": ("Total Saving", "mdi:piggy-bank", "saving_total"),
+    "saving_solar": ("Savings Solar", "mdi:solar-power", "saving_solar"),
+    "saving_battery": ("Savings Battery", "mdi:home-battery", "saving_battery"),
+    "saving_total": ("Savings Total", "mdi:piggy-bank", "saving_total"),
     "export_earned": ("Feed-in Earned", "mdi:transmission-tower-import", "export_earned"),
 }
 PERIODS = {
@@ -45,6 +45,12 @@ PERIODS = {
     "lifetime": "Lifetime",
 }
 PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}
+#: Each figure's device (`entity.GROUPS`; None = the utility's main device)
+FIGURE_GROUPS = {"bill_actual": "bill", "bill_without_battery": "bill", "bill_without_solar_battery": "bill",
+                 "saving_solar": "savings", "saving_battery": "savings", "saving_total": "savings", "export_earned": None}
+#: Entity IDs that differ from the unique ID's key (maintainer 2026-12-20: sensor.uba_electricity_bill_today); older
+#: installs' entities are moved (`_move_entity_ids`), so history follows
+OBJECT_IDS = {"bill_actual": "bill"}
 
 
 async def async_setup_entry(
@@ -58,6 +64,7 @@ async def async_setup_entry(
     entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
     entities.append(SaveMoneySensor(runtime))
     _move_next_instalment(hass, entry)
+    _move_entity_ids(hass, entry)
     _remove_retired(hass, entry)
     for utility in utilities_shown(hass, runtime):
         entities += [LastInvoiceSensor(runtime, utility), NextPaymentSensor(runtime, utility)]
@@ -86,6 +93,19 @@ def _move_next_instalment(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if old == f"sensor.uba_{UTILITY_ELECTRICITY}_next_instalment":
         changes["new_entity_id"] = f"sensor.uba_{UTILITY_ELECTRICITY}_next_payment"
     registry.async_update_entity(old, **changes)
+
+
+def _move_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Entity IDs shortened after v0.1.0b11 (`OBJECT_IDS`): move each one still on its old default ID (one renamed by
+    hand stays). The unique ID doesn't change, and the recorder carries history and statistics to the new ID."""
+    registry = er.async_get(hass)
+    for key, new in OBJECT_IDS.items():
+        for period in PERIODS:
+            old_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{key}_{period}"
+            new_id = f"sensor.uba_{UTILITY_ELECTRICITY}_{new}_{period}"
+            current = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{UTILITY_ELECTRICITY}_{key}_{period}")
+            if current == old_id and not registry.async_get(new_id):
+                registry.async_update_entity(old_id, new_entity_id=new_id)
 
 
 #: Sensors this version no longer makes (left, they'd show as unavailable for good)
@@ -133,7 +153,8 @@ class FigureSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime: Runtime, key: str, period: str) -> None:
-        super().__init__(runtime, f"{key}_{period}", group="savings" if key.startswith("saving_") else "bills")
+        super().__init__(runtime, f"{key}_{period}", group=FIGURE_GROUPS[key],
+                         object_id=f"{OBJECT_IDS[key]}_{period}" if key in OBJECT_IDS else None)
         name, icon, self._read = FIGURES[key]
         self.key = key
         self.period = period
@@ -194,7 +215,7 @@ class PaybackSensor(UbaSensor):
     def __init__(self, runtime: Runtime, which: str) -> None:
         super().__init__(runtime, f"payback_{which}", group="savings")
         self.which = which
-        self._attr_name = f"Electricity {PAYBACKS[which]}"
+        self._attr_name = f"Electricity Savings {PAYBACKS[which]}"
 
     @property
     def native_value(self) -> float | None:
@@ -423,7 +444,7 @@ class InvestmentSensor(UbaSensor):
 
         self.investment = investment
         self.entity_id = f"sensor.uba_{slugify(investment['name'])}_payback"
-        self._attr_name = f"{investment['name']} Payback"
+        self._attr_name = f"Electricity Savings {investment['name']} Payback"
 
     @property
     def native_value(self) -> float | None:

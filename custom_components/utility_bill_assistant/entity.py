@@ -8,13 +8,27 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceEntryType, DeviceInfo
 
-from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
+from .const import DOMAIN, UTILITY_ELECTRICITY
 from .sources import uta_device
 
 #: A utility's sensors are grouped: its main device, and these child devices of it (Home Assistant 2026.9+;
 #: maintainer 2026-12-20: too many sensors on one device page). Only the device moves: entity IDs, unique IDs and
 #: history never follow a group.
-GROUPS = {"bills": "Bills", "savings": "Savings", "plans": "Plans"}
+GROUPS = {"bill": "Bill", "savings": "Savings", "plans": "Plans"}
+
+
+def device_name(utility: str, group: str | None = None) -> str:
+    """Electricity, Electricity Bill, Electricity Savings...: each entity's name is what follows its device's name
+    (`has_entity_name`), so Home Assistant shows the two together as the full name ("Electricity Bill - Today")."""
+    return utility.capitalize() + (f" {GROUPS[group]}" if group else "")
+
+
+def own_name(full: str, device: str) -> str:
+    """The part of a full name after its device's name ("- Today" of "Electricity Bill - Today" on Electricity Bill):
+    every full name starts with its device's (a test checks)."""
+    if not full.startswith(f"{device} "):
+        raise ValueError(f"{full!r} doesn't start with its device's name {device!r}")
+    return full[len(device) + 1:]
 
 
 def device_identifier(entry_id: str, utility: str, group: str | None = None) -> tuple[str, str]:
@@ -26,7 +40,7 @@ def main_device_info(runtime: Any, utility: str) -> DeviceInfo:  # noqa: ANN401 
     """A utility's main device, linked to Utility Tariff Assistant's device for it when there is one."""
     info = DeviceInfo(
         identifiers={device_identifier(runtime.entry.entry_id, utility)},
-        name=f"{NAME} - {utility.capitalize()}",
+        name=device_name(utility),
         manufacturer="Roving-Ronin",
         entry_type=DeviceEntryType.SERVICE,
     )
@@ -45,7 +59,7 @@ def device_info(runtime: Any, utility: str, group: str | None = None) -> DeviceI
     if parent is None:  # not made yet: the entity goes on without a device rather than failing
         return None
     return ChildDeviceInfo(identifiers={device_identifier(entry_id, utility, group)},
-                           name=f"{NAME} - {utility.capitalize()} {GROUPS[group]}", parent_device_id=parent.id)
+                           name=device_name(utility, group), parent_device_id=parent.id)
 
 
 class UbaSensor(SensorEntity):
@@ -54,16 +68,27 @@ class UbaSensor(SensorEntity):
     Tariff) when there is one."""
 
     _attr_should_poll = False
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
 
     def __init__(self, runtime,  # noqa: ANN001  (Runtime)
-                 key: str, utility: str = UTILITY_ELECTRICITY, group: str | None = None) -> None:
+                 key: str, utility: str = UTILITY_ELECTRICITY, group: str | None = None,
+                 object_id: str | None = None) -> None:
+        """`key` makes the unique ID (never changes); `object_id` the entity ID when it differs from the key."""
         self.runtime = runtime
         self.utility = utility
         self.group = group
         entry = runtime.entry
         self._attr_unique_id = f"{entry.entry_id}_{utility}_{key}"
-        self.entity_id = f"sensor.uba_{utility}_{key}"
+        self.entity_id = f"sensor.uba_{utility}_{object_id or key}"
+
+    @property
+    def full_name(self) -> str:
+        """The name as Home Assistant shows it: device name + entity name. Subclasses set `_attr_name` to this."""
+        return self._attr_name
+
+    @property
+    def name(self) -> str:
+        return own_name(self.full_name, device_name(self.utility, self.group))
 
     @property
     def device_info(self) -> DeviceInfo | ChildDeviceInfo | None:

@@ -426,7 +426,7 @@ async def test_gas_or_water_removed_from_the_options(hass: HomeAssistant, hass_s
     assert not any(k.startswith("water_") for k in entry.options) and entry.options["gas_plan"] == plans["gas"]
     assert device("water") is None and hass.states.get("sensor.uba_water_usage") is None
     assert hass.states.get("sensor.uba_water_next_payment") is None  # kept, but no device until set up again
-    assert device("gas") and device("electricity") and hass.states.get("sensor.uba_electricity_bill_actual_today")
+    assert device("gas") and device("electricity") and hass.states.get("sensor.uba_electricity_bill_today")
     assert hass_storage[f"{DOMAIN}.{entry.entry_id}.water"]["data"] == {"removed": dt_util.now().date().isoformat()}
     assert [p["amount"] for p in entry.runtime_data.payments if p["utility"] == "water"] == [210.5]
 
