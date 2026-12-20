@@ -29,6 +29,37 @@ written here), the heating value zone as a list of names. Stages, each its own r
 5. **UTA drops what has moved**: usage counting (except the tier, block and demand position its prices need), cost and
    bill totals, Cheapest Plan, bill estimates, enter_gas_bill / enter_water_bill / read_water_bill, meter readings; with
    migrations (bills and readings entered into UTA carried to UBA) and the contract list shrunk on both sides.
+**Stage 4 design (draft 2026-12-20, for the maintainer's approval before any code):**
+- **Engine** (UTE, a minor version; UTA and UBA pin it together): `compare.PlanMeter`, one plan's meters: an engine
+  `Ledger` per stream (import, export, each controlled load) and a `DemandMeter` per demand charge, fed with interval
+  kWh (`Ledger.replay` takes `(start, end, kWh)` already); `bill(first, last)` = usage + controlled loads - export +
+  supply for the days + each metered load's fee + demand (`charge_between`), and `complete` (counted from the first day);
+  `to_dict` / `load`. Gas: `GasPricing` over the gas counter's days (already in `counters`). This is UTA's
+  `TariffRuntime.bill_estimate` arithmetic, UTA's code: **relicensed MIT by the maintainer (2026-12-20: "Yes relicense
+  UTA code as MIT")** to move here, as the counters did.
+- **UBA** (`comparison.py`): one `PlanMeter` per Utility Tariff Assistant electricity plan entry (its pinned plan,
+  `options.plan`: a new contract read for electricity, read already for gas and water), fed in `Runtime._count` from the
+  same 5-minute and hourly statistics the bills come from; **three ways for every plan** (maintainer 2026-12-20): as
+  metered, without the battery, without solar or battery (the scenario intervals `engine/savings.py` already makes). Gas: each gas plan entry priced
+  over the gas counter's days. Water: none (one utility per home). Kept in the Store; a plan added or removed, or a
+  settings change, recounts from the last bill's start (statistics allow it).
+- **Entities**: `sensor.uba_electricity_cheapest_plan` (state: the plan's title; attributes `plans` [title, this bill,
+  last bill, complete, each scenario], `saving_this_bill`, `actual`: UBA's own bill) and the same for gas; **and a bill
+  estimate sensor per plan** (this bill, `state_class: total`, `last_reset` the bill's start, and the last bill), so each
+  plan can be graphed over time (maintainer 2026-12-20: UTA's per-plan sensors can't stand in, as they go at stage 5).
+  Unique IDs from UBA's entry and the UTA plan entry's id (`{entry_id}_plan_{plan_entry_id}_bill_estimate_total`),
+  removed when the plan entry goes. Ways to Save's cheaper-plan tip reads UBA's own.
+- **The comparison card** moves from UTA (`uta-plan-comparison-card`, relicensed MIT with the rest, 2026-12-20) as
+  `uba-plan-comparison-card` on the dashboard's Plan view.
+- **Controlled loads**: UBA has no control-load meters (Controlled loads below, waiting on a user who has one). Until
+  then a plan's controlled-load rates are left out of its bill, with `complete` false and a note when the plan has them
+  and UTA's Active Tariff has a control-load sensor set.
+- **Contract**: adds electricity plan entries' `options.plan`; drops `active_tariff_cheapest_plan` and
+  `{entry_id}_bill_estimate_*` at stage 5 (both lists, linked PRs).
+- **Decided** (maintainer 2026-12-20): UTA's code relicensed MIT; a bill estimate sensor per plan as well as Cheapest
+  Plan; every plan priced three ways.
+- **With the same engine release**: a gas bill's usage in MJ as printed (`GasCounter.enter_bill(..., billed_mj=)`: m³ =
+  MJ / (heating value x correction factor)), for bills that print MJ but no reads; Add a bill's gas form gets the field.
 Open:
 `holidays` (the engine needs it; UTA caps it below 0.110 for Home Assistant's python-dateutil pin: the cap moves to the
 engine).
