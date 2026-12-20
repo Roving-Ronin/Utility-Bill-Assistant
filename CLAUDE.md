@@ -150,6 +150,10 @@ Tests never touch the network.
 - **Counting follows the statistics**: hourly rows further back than `SHORT_TERM_DAYS`, 5-minute ones after, both
   aligned to UTC (`_floor`). Never read a sensor's state for energy or prices; only daily supply rates come from
   state history. The pointer only moves forward; a settings change (`Settings.signature`, not costs) recounts.
+  A new count starts at `Settings.start` (install date, count from, a year back) **moved up to the first day an energy
+  sensor's daily statistics show energy** (`Runtime._start_at_first_energy`, `recorded.async_first_energy_day`; v0.1.0b15,
+  maintainer 2026-12-20: months of supply-only days made the solar saving negative). Hours with no price are left out
+  of the costs (`Day.unpriced`); the export's `note` flags them.
 - **Known systems**: a unique ID pattern goes in only with its source (repository and file) read: never guess one.
   Energy roles must be running totals (device class energy, total / total_increasing, Wh-GWh); export limit a
   power (W, kW, MW). Grid roles and the export limit need exactly one match in a system (two Fronius meters: none).

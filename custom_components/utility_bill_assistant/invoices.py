@@ -40,6 +40,8 @@ from .const import (
     UTILITY_WATER,
 )
 
+from .engine.savings import Day
+
 if TYPE_CHECKING:
     from .runtime import Runtime
 
@@ -146,6 +148,19 @@ def check(runtime: Runtime, invoice: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+#: kWh below which a day's unpriced energy isn't worth a note
+NOTE_KWH = 0.01
+
+
+def day_note(day: Day) -> str:
+    """Why a day's figures may be off: no energy counted (only the supply charge), or energy with no price."""
+    if max(day.grid_in, day.grid_out, day.solar, day.charge, day.discharge) == 0:
+        return "no energy"
+    if day.unpriced > NOTE_KWH:
+        return "no prices" if day.unpriced >= day.home - NOTE_KWH else "some unpriced"
+    return ""
+
+
 def csv_rows(runtime: Runtime, year: int | None) -> str:
     """The ledger as CSV, a row a day (one year, or everything)."""
     buffer = io.StringIO()
@@ -154,6 +169,7 @@ def csv_rows(runtime: Runtime, year: int | None) -> str:
         "date", "home_kwh", "grid_import_kwh", "grid_export_kwh", "solar_kwh", "battery_charge_kwh",
         "battery_discharge_kwh", "energy_cost", "supply_charge", "bill", "feed_in_earned",
         "bill_without_battery", "bill_without_solar_battery", "solar_saving", "battery_saving", "total_saving",
+        "unpriced_kwh", "note",
     ])
     for key in sorted(runtime.ledger.days):
         if year and not key.startswith(f"{year}-"):
@@ -162,7 +178,7 @@ def csv_rows(runtime: Runtime, year: int | None) -> str:
         writer.writerow([key, *(round(v, 4) for v in (
             d.home, d.grid_in, d.grid_out, d.solar, d.charge, d.discharge, d.cost_actual, d.supply_actual,
             d.bill_actual, d.export_earned, d.bill_no_battery, d.bill_no_solar, d.saving_solar, d.saving_battery,
-            d.saving_total))])
+            d.saving_total, d.unpriced)), day_note(d)])
     return buffer.getvalue()
 
 

@@ -382,13 +382,14 @@ async def test_setup_says_which_utilities(hass: HomeAssistant) -> None:
     for them (chosen in their steps)."""
     result = await _prices_form(hass)
     assert result["description_placeholders"]["utilities"] == (
-        "Electricity: set up here · Gas: no plan in Utility Tariff Assistant · "
-        "Water: no plan in Utility Tariff Assistant"
+        "- **Electricity**: counted here\n- **Gas**: not counted (Utility Tariff Assistant has no gas plan)\n"
+        "- **Water**: not counted (Utility Tariff Assistant has no water plan)"
     )
     hass.config_entries.flow.async_abort(result["flow_id"])
     from tests.test_gas_water import add_uta_plans
 
     add_uta_plans(hass)
     result = await _prices_form(hass)
-    assert "Water: 1 plan in Utility Tariff Assistant" in result["description_placeholders"]["utilities"]
+    assert ("- **Water**: Utility Tariff Assistant has 1 water plan. Choose yours in the Water step to count water here"
+            in result["description_placeholders"]["utilities"])
 

@@ -89,7 +89,7 @@ yourself. The mySigen add-on adds no energy sensors: Sigenergy Local Modbus's ar
 to MQTT without discovery: make an MQTT sensor from its `opModExpLimW` value (W) and pick it.
 
 It then counts back through Home Assistant's history from the earliest install date (or a year back, or the date you
-give), hour by hour, then carries on every 5 minutes. Changing a setting recounts everything; so does the
+give; but never before the first day your energy sensors have statistics for), hour by hour, then carries on every 5 minutes. Changing a setting recounts everything; so does the
 **Recalculate** action (`utility_bill_assistant.recalculate`).
 
 ## Bills, the estimate and ways to save
@@ -116,7 +116,8 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   what those days come to on your plan. **Read a bill with AI** reads those figures off gas and water bills too. **Payments** (`add_payment`, `payment_made`): a bill's due
   date, an instalment, a regular payment (bill smoothing) or a direct debit, for any utility; the next one is a
   sensor, with a reminder 3 days before. **Export to CSV** (`export_csv`) writes a row a day to `utility_bill_assistant/` in
-  your config folder.
+  your config folder; its `note` column flags days with **no energy** (only the supply charge counted), **no prices**
+  or **some unpriced** energy (`unpriced_kwh`: priced at nothing, so those days' costs and savings are too low).
 
 ## The sensors
 
