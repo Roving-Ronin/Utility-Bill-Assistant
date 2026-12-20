@@ -183,7 +183,9 @@ Tests never touch the network.
   another rewrites the `bill_*` sensors' hourly rows from `counter.fixed_by_day`. **Heating value zone**: a drop-down
   of the plan library's Victorian household zones (`utilities.async_heating_zones`, `config_flow.heating_zone_options`),
   `none` = no zone (stored as absent); typed only when the table can't be read. Tests serve the table
-  (`conftest.HEATING_ZONES`).
+  (`conftest.HEATING_ZONES`). **Water's fixed charges add up by the day** here, however the council bills them
+  (maintainer 2026-12-20: Goulburn bills a quarter in advance; UBA tracks what's accruing): the engine's `quarterly`
+  billing isn't offered, and `water_fixed_billing` is a retired option (`const.RETIRED_OPTIONS`), never pre-filled.
 - **Bill periods** come from Utility Tariff Assistant's Active Tariff **options** (`billing_mode`, `billing_day`,
   `billing_every`, `billing_anchor`, `billing_starts`, and the day after `billing_next_read`: read, its code isn't
   used), else `bill_day`. Read each time

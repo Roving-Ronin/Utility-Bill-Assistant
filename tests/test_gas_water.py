@@ -171,6 +171,17 @@ async def test_water_bill_through_the_form_and_the_fixed_charges(hass: HomeAssis
     assert runtime.water.counter.last_reading == 300
 
 
+async def test_water_fixed_charges_add_up_by_the_day(hass: HomeAssistant) -> None:
+    """However the council bills them (Goulburn: a quarter in advance), the fixed charges add up a day at a time here:
+    an older install's quarterly setting is ignored (maintainer 2026-12-20)."""
+    plans = add_uta_plans(hass)
+    await _setup(hass, water_plan=plans["water"], water_meter_mm=20, water_sewered=True,
+                 water_fixed_billing="quarterly")
+    rate = _value(hass, "sensor.uba_water_fixed_charges_rate")
+    assert rate == pytest.approx((221 + 864) / 365, rel=1e-3)
+    assert _value(hass, "sensor.uba_water_fixed_charges_today") == pytest.approx(rate, abs=0.01)
+
+
 async def test_carried_over_from_utility_tariff_assistant(hass: HomeAssistant, hass_storage) -> None:
     """On first start, UTA's gas store seeds ours (days, bills, the last reading) and its bill periods started."""
     today = dt_util.now().date()
@@ -218,9 +229,10 @@ async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
     assert result["step_id"] == "water"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"water_plan": plans["water"], "water_billing_mode": "reads",
-                            "water_bill_includes": "sewerage", "water_fixed_billing": "quarterly"})
+                            "water_bill_includes": "sewerage"})
     assert result["step_id"] == "water_home"
     schema = {str(k): k for k in result["data_schema"].schema}
+    assert "water_fixed_billing" not in schema
     assert schema["water_meter_mm"].default() == "25"  # UTA's meter size
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"water_meter_mm": "25", "water_sewered": False})
@@ -229,7 +241,7 @@ async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
     assert options["gas_plan"] == plans["gas"] and options["gas_heating_value"] == 38.9
     assert options["gas_heating_zone"] == "402"
     assert options["water_meter_mm"] == 25 and options["water_sewered"] is False
-    assert options["water_fixed_billing"] == "quarterly"
+    assert "water_fixed_billing" not in options  # retired: fixed charges add up day by day here
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("sensor.uba_gas_bill_total") is not None
     assert hass.states.get("sensor.uba_water_bill_total") is not None
@@ -245,7 +257,7 @@ async def test_settings_steps_for_gas_and_water(hass: HomeAssistant) -> None:
     assert result["step_id"] == "water"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"water_plan": plans["water"], "water_billing_mode": "reads",
-                            "water_bill_includes": "sewerage", "water_fixed_billing": "quarterly"})
+                            "water_bill_includes": "sewerage"})
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"water_meter_mm": "25", "water_sewered": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY

@@ -54,7 +54,9 @@ CONF_BATTERY_INSTALLED = "battery_installed"
 CONF_BATTERY_SAVED_BEFORE = "battery_saved_before"
 CONF_COUNT_FROM = "count_from"
 #: Options no longer used, dropped when the prices step is saved (Best Time's appliance, removed after v0.1.0b9)
-RETIRED_OPTIONS = ("window_hours", "load_kwh")
+#: Settings no longer used (dropped when the options are saved): Best Time's (after v0.1.0b9), and water's fixed charges
+#: billing (after v0.1.0b13: they add up day by day here, however the council bills them; maintainer 2026-12-20)
+RETIRED_OPTIONS = ("window_hours", "load_kwh", "water_fixed_billing")
 
 #: Investments that replace something: [{id, name, cost, installed, sensor, replaced_per_kwh}]
 CONF_INVESTMENTS = "investments"
@@ -90,7 +92,6 @@ CONF_WATER_METER_MM = "water_meter_mm"
 CONF_WATER_SEWERED = "water_sewered"
 CONF_WATER_SKIP = "water_skip"  # optional charges that don't apply
 CONF_WATER_FIGURES = "water_figures"  # property-value charges: the home's own figure, by charge id
-CONF_WATER_FIXED_BILLING = "water_fixed_billing"  # daily, or quarterly in advance
 CONF_WATER_BILL_INCLUDES = "water_bill_includes"  # usage, access, sewerage (default), all
 #: Each utility's bill period schedule (`<utility>_billing_mode` / `_day` / `_every` / `_anchor`); starts entered
 #: (a bill's end, `start_bill_period`) and the next scheduled read are kept in its store

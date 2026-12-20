@@ -53,7 +53,6 @@ from .const import (
     PAYMENT_KINDS,
     CONF_WATER_BILL_INCLUDES,
     CONF_WATER_FIGURES,
-    CONF_WATER_FIXED_BILLING,
     CONF_WATER_METER_MM,
     CONF_WATER_PLAN,
     CONF_WATER_SENSOR,
@@ -185,7 +184,7 @@ UTA_GAS_OPTIONS = {"gas_active_entry": CONF_GAS_PLAN, "gas_sensor": CONF_GAS_SEN
 UTA_WATER_OPTIONS = {"water_active_entry": CONF_WATER_PLAN, "water_sensor": CONF_WATER_SENSOR,
                      "water_meter_mm": CONF_WATER_METER_MM, "water_sewered": CONF_WATER_SEWERED,
                      "water_skip": CONF_WATER_SKIP, "water_figures": CONF_WATER_FIGURES,
-                     "water_fixed_billing": CONF_WATER_FIXED_BILLING, "water_bill_includes": CONF_WATER_BILL_INCLUDES,
+                     "water_bill_includes": CONF_WATER_BILL_INCLUDES,
                      "water_billing_mode": "water_billing_mode", "water_billing_day": "water_billing_day",
                      "water_billing_every": "water_billing_every", "water_billing_anchor": "water_billing_anchor"}
 
@@ -248,9 +247,6 @@ def water_schema(hass: HomeAssistant, values: dict[str, Any]) -> vol.Schema:
         vol.Required(CONF_WATER_BILL_INCLUDES, default=values.get(CONF_WATER_BILL_INCLUDES) or "sewerage"):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=["usage", "access", "sewerage", "all"], translation_key="bill_includes")),
-        vol.Required(CONF_WATER_FIXED_BILLING, default=values.get(CONF_WATER_FIXED_BILLING) or "daily"):
-            selector.SelectSelector(selector.SelectSelectorConfig(options=["daily", "quarterly"],
-                                                                  translation_key="fixed_billing")),
         **_billing("water", values),
     })
 
