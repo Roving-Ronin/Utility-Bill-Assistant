@@ -13,7 +13,8 @@ credit where there is one.
 ### Changed
 - The Bill's own sensors read just their period on the Electricity Bill device: **Electricity Bill Today**, **This
   Bill**, **Last Bill**, **This Month**, **This Year**, **Lifetime** (were "Electricity Bill - Today"…).
-- "Without" is capitalised: **Electricity Bill Without Battery - Today**, **Electricity Bill Without Solar or Battery
+- "Without" is capitalised where it starts a sensor's own name ("Without Battery - Today" on the Electricity Bill
+  device): **Electricity Bill Without Battery - Today**, **Electricity Bill Without Solar or Battery
   - Today**.
 - The paybacks read **Electricity Savings Payback Solar**, **Payback Battery** and **Payback Solar and Battery** (were
   Solar Payback…).

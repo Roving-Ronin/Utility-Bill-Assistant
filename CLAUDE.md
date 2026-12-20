@@ -225,7 +225,8 @@ Tests never touch the network.
   unique ID's key (`object_id`; `sensor.OBJECT_IDS`: `bill_actual` -> `bill`, moved by `_move_entity_ids`). Easy to
   roll back: the CHANGELOG's v0.1.0b12 says what reinstalling v0.1.0b11 leaves.
 - **Names** (maintainer 2026-12-20): keep them as they are; don't shorten them. On their devices: **Electricity Bill
-  Today** (the Bill is just its period, no dash), **Electricity Bill Without Battery - Today** ("Without" capitalised),
+  Today** (the Bill is just its period, no dash), **Electricity Bill Without Battery - Today** ("Without" capitalised only because it starts the sensor's own
+  name, "Without Battery - Today", which Home Assistant shows on its own; lower case mid-name elsewhere),
   **Electricity Savings Solar - Today**, **Electricity Savings Payback Solar** / **Payback Battery** / **Payback Solar
   and Battery**. Entity IDs and unique IDs never follow a rename.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
