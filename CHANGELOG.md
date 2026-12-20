@@ -4,6 +4,33 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b10 (2026-12-20)
+
+### TL;DR
+- **Best Time is gone**: scheduling a load is better done by EMHASS, HAEO or Energy Manager, which know each load.
+  The dashboard's Best time page is now **Prices** (today's prices, what a load costs now and at the cheapest)
+- "Without" is lower case in names: **Bill without Battery**, **Bill without Solar or Battery**
+- Ways to Save shows amounts as **$12.40**, not "12.40 AUD", and **always-on use is valued at the import or export
+  price, whichever is higher** (it was a few cents a month on solar and a battery)
+
+### Fixed
+- Ways to Save's always-on tip valued each kWh at this bill divided by everything the home used: with solar and a
+  battery that's a fraction of a cent (100 W was "worth $0.18 a month"), and a bill in credit made it negative. It now
+  uses the last 30 days' import cost per kWh bought or export earned per kWh sold, whichever is higher: a kWh not used
+  is one less bought, or one more exported.
+
+### Removed
+- The Electricity Best Time sensor (removed from the entity registry at start), its two settings (how long a load
+  runs, the energy it uses: dropped from saved settings when the prices step is next saved), the dashboard's
+  Cheapest hours card and the "run a load at … rather than now" tip in Ways to Save.
+
+### Changed
+- Names: Electricity Bill Without Battery / Without Solar or Battery are **Bill without Battery** / **Bill without
+  Solar or Battery** (entity IDs and unique IDs unchanged; a name you set yourself stays).
+- The dashboard's Best time page is **Prices** (path `prices`).
+- Ways to Save's tips write amounts in dollars ("$12.40 less this bill so far"); the sensors' unit is still the
+  currency code, as Home Assistant needs.
+
 ## v0.1.0b9 (2026-12-19)
 
 ### TL;DR

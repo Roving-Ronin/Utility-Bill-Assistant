@@ -98,7 +98,6 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 |---|---|
 | `engine/savings.py` | **The maths**: `Interval` (one interval's kWh and prices; `home`, `without_battery`), `Day` (a local day's totals, the bill three ways, the savings), `Ledger` (days by ISO date), `payback`. Pure |
 | `engine/billing.py` | `BillCycle`: monthly on a day (clamped), every N days from an anchor, meter reads; hand starts win. Pure |
-| `engine/windows.py` | `cheapest` / `now_window`: the cheapest stretch of a length in a price forecast (half-hour starts). Pure |
 | `invoices.py` | Bills entered (`add_invoice`, `import_csv`, `read_bill` via HA's AI Task, the options forms …; electricity's checked against the ledger for exactly their days, `check`), payments (`add_payment`, `payment_made`, `remove_payment`; kind bill / instalment / regular / direct_debit) and reminders, each per utility (`utility_of`), `export_csv`, notifications. After Utility Costs (MIT, credited) |
 | `recorded.py` | Recorder reads (executor): `async_statistics` (change / mean by row start), `async_daily_values` (a rate sensor's value each day from state history), `async_meter_days` (a gas or water meter's use per local day, for the backfill) |
 | `runtime.py` | `Settings` (options + Utility Tariff Assistant plan resolved), `Runtime`: Store, pointer, hourly backfill then 5-minute live counting, supply charges, paybacks |
@@ -109,7 +108,7 @@ linked). Every read must cope with it missing: UTA not installed, no plan yet, a
 | `water_statistics.py` | Rewrites the Water Bill sensors' hourly statistics when *Water bill includes* changes (`daily_change`, `shifted`, `async_rewrite_bill_statistics`) |
 | `utility_sensors.py`, `number.py` | Gas and water entities: prices, rate, usage (MJ / m³ / kL, total_increasing), Usage Cost / Supply Charge or Fixed Charges / Bill x today / this bill / lifetime; the Meter Reading numbers |
 | `entity.py` | `UbaSensor`, every sensor's base: a utility's device, linked to UTA's (`via_device`) |
-| `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `BestTimeSensor`, `SaveMoneySensor`; per utility shown (`utilities_shown`: electricity, gas and water when set up here or something was entered for them; a device each) `LastInvoiceSensor`, `NextPaymentSensor` |
+| `sensor.py` | `FigureSensor` (7 figures x today / bill / last_bill / month / year / lifetime), `PaybackSensor`, `EstimateSensor`, `YearForecastSensor`, `EfficiencySensor` (`average_rate`), `SaveMoneySensor`; per utility shown (`utilities_shown`: electricity, gas and water when set up here or something was entered for them; a device each) `LastInvoiceSensor`, `NextPaymentSensor` |
 | `dashboard.py`, `dashboard_bill.yaml` | `build_dashboard`: the electricity pages are `dashboard_bill.yaml`, a copy of Utility Tariffs' bill dashboard (MIT, credited; maintainer 2026-12-15), with `@@uba.<key>@@` / `@@uta.<key>@@` resolved by unique ID (`@@none.<key>@@` = not published yet: a tile becomes "No data yet", a template shows its own "not yet"); loaded in the executor by `async_register_strategy`. Then Gas and Water from UBA's own gas and water entities when they're counted here (`_gas_view`, `_water_view`). `test_every_template_renders` renders every markdown card |
 | `frontend/uba-savings-card.js` | `custom:uba-savings-card`: solar / battery / total saved and feed-in earned for today, 7 days, this month, 12 months, lifetime (states for today / month / lifetime; statistics `change` of the lifetime sensors otherwise). Entities from websocket `utility_bill_assistant/entities`. DOM from text nodes only (`h()`). After HEA's installation card (MIT, credited) |
 | `strategy.py`, `frontend/utility-bill-assistant-strategy.js` | The dashboard strategy (`custom:utility-bill-assistant`): websocket `utility_bill_assistant/dashboard`, the script served at `/utility_bill_assistant/…` and kept as a Lovelace resource. Adapted from ha-utility-tariffs (MIT, credited in both files) |
@@ -191,6 +190,11 @@ Tests never touch the network.
 - **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =
   `replaced_per_kwh` - the export price when the interval exported, else the import price (`_count_investments`,
   `Day.extras` id -> [kWh, saving]). Adding or removing one changes the options: a recount.
+- **No load scheduling** (maintainer 2026-12-20): Best Time (the cheapest stretch for one appliance) was removed after
+  v0.1.0b9 as outside UBA's job (what was used and paid) and done better by EMHASS, HAEO and Energy Manager.
+  `sensor.RETIRED` drops its registry entry, `const.RETIRED_OPTIONS` its settings. Don't bring it back here.
+- **Names** (maintainer 2026-12-20): keep them as they are ("Without" lower case: Bill without Solar or Battery); don't
+  shorten them. Entity IDs and unique IDs never follow a rename.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 - **The Utility Tariff Engine pin** is `requirements_engine.txt` (CI, `requirements_test.txt`) and `manifest.json`'s
   `requirements` (what Home Assistant installs); `test_manifest_and_requirements_pin_the_same_engine` checks they

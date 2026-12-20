@@ -7,7 +7,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.utility_bill_assistant.const import DOMAIN
 from custom_components.utility_bill_assistant.strategy import SCRIPT_PATH, WS_TYPE
-from datetime import UTC
+from datetime import UTC, timedelta
 
 OPTIONS = {"grid_in": ["sensor.grid_in"], "import_price": "sensor.price", "supply_fixed": 1.0, "count_from": "2026-12-01"}
 
@@ -50,7 +50,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     used = _entities(config)
     # Utility Tariffs' bill dashboard, page for page, on our entities (a renamed one too)
     titles = [v["title"] for v in config["views"]]
-    assert titles == ["Electricity", "Save money", "Savings", "Best time", "Tariff history", "Efficiency", "This bill",
+    assert titles == ["Electricity", "Save money", "Savings", "Prices", "Tariff history", "Efficiency", "This bill",
                       "Plan"]
     assert "sensor.my_saving_bill" in used
     assert "sensor.uba_electricity_saving_battery_bill" in used
@@ -102,8 +102,8 @@ async def test_script_is_served(hass: HomeAssistant, hass_client_no_auth) -> Non
     assert "uba-savings-card" in await response.text()
 
 
-async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, freezer) -> None:
-    """The import price's forecast gives the best time; Utility Tariff Assistant's plans give the Plan view."""
+async def test_plan_view_and_no_best_time(hass: HomeAssistant, hass_ws_client, freezer) -> None:
+    """Utility Tariff Assistant's plans give the Plan view. Best Time is gone, its registry entry with it."""
     from datetime import datetime, timedelta
 
     client = await hass_ws_client(hass)  # before the clock moves: its token is checked against the time
@@ -115,6 +115,8 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
     reg = er.async_get(hass)
     uta_price = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_import_price")
     hass.states.async_set(uta_price.entity_id, "0.4", {"forecast": forecast, "unit_of_measurement": "AUD/kWh"})
+    cheapest = reg.async_get_or_create("sensor", "utility_tariff_assistant", "active_tariff_cheapest_plan")
+    hass.states.async_set(cheapest.entity_id, "CovaU - SolarMax", {"saving_this_bill": 12.4})
     plan = MockConfigEntry(domain="utility_tariff_assistant", data={"kind": "plan"}, title="CovaU - SolarMax")
     plan.add_to_hass(hass)
     last = reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{plan.entry_id}_bill_estimate_last_bill")
@@ -130,25 +132,30 @@ async def test_best_time_and_plan_view(hass: HomeAssistant, hass_ws_client, free
                             options={"plan": {"fuel": "water"}})
     water.add_to_hass(hass)
     reg.async_get_or_create("sensor", "utility_tariff_assistant", f"{water.entry_id}_import_price")
-    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS | {"window_hours": 2, "load_kwh": 2})
     entry.add_to_hass(hass)
+    reg.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_electricity_best_time", config_entry=entry,
+                            suggested_object_id="uba_electricity_best_time")
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    best = hass.states.get("sensor.uba_electricity_best_time")
-    assert best.state == (now + timedelta(hours=2)).isoformat()
-    assert best.attributes["saving"] == pytest.approx((0.4 - 0.1) * 2)
+    assert reg.async_get("sensor.uba_electricity_best_time") is None
+    assert hass.states.get("sensor.uba_electricity_best_time") is None
 
     await client.send_json({"id": 1, "type": "utility_bill_assistant/dashboard"})
     config = (await client.receive_json())["result"]
     views = {v["title"]: v for v in config["views"]}
     assert "Plan" in views and "Tariff history" in views
     # Utility Tariff Assistant's import price, found by unique ID, drives the price cards
-    assert uta_price.entity_id in str(views["Best time"])
+    assert uta_price.entity_id in str(views["Prices"])
+    assert "Cheapest hours" not in str(views["Prices"])
     assert "AGL - Residential Seniors" not in str(views)
     assert "Sydney Water - Residential" not in str(views)
     tips = hass.states.get("sensor.uba_electricity_save_money").attributes["tips"]
-    assert any("rather than now" in t["tip"] for t in tips)
+    assert not any("rather than now" in t["tip"] for t in tips)
+    # Amounts in dollars, not "AUD"
+    assert {"tip": "CovaU - SolarMax would have cost $12.40 less this bill so far.", "worth": 12.4,
+            "per": "this bill"} in tips
 
 
 async def test_gas_and_water_views_counted_here(hass: HomeAssistant, hass_ws_client) -> None:
@@ -239,3 +246,34 @@ async def test_every_template_renders(hass: HomeAssistant, hass_ws_client, freez
     assert "Rank%202%20of%202" in rendered  # the Plan page (inside its picture), from UTA's plans
 
 
+
+
+async def test_always_on_is_valued_at_what_grid_power_cost(hass: HomeAssistant) -> None:
+    """A home on solar and a battery has a tiny (or credit) bill per kWh used: the always-on tip values each kWh at
+    what grid power cost over the last 30 days instead."""
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.utility_bill_assistant.engine.savings import Day
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    ledger = entry.runtime_data.ledger
+    today = dt_util.now().date()
+    for n in range(1, 31):
+        # 1 kW all night and day, 10 kWh bought a day at 30c, 20 kWh exported at 5c: the bill is a credit
+        day = Day(grid_in=10.0, grid_out=20.0, cost_actual=10 * 0.30 - 20 * 0.05, export_earned=20 * 0.05)
+        day.hours = [1.0] * 24
+        ledger.days[(today - timedelta(days=n)).isoformat()] = day
+    sensor = hass.states.get("sensor.uba_electricity_save_money")
+    entity = hass.data["entity_components"]["sensor"].get_entity(sensor.entity_id)
+    tip = next(t for t in entity._tips() if t["per"] == "month for each 100 W")
+    assert tip["worth"] == pytest.approx(0.1 * 24 * 30 * 0.30)  # $21.60, at 30c a kWh
+    assert tip["tip"] == ("Your home never uses less than 1000 W, day or night. Each 100 W less is worth about "
+                          "$21.60 a month.")
+    # Paid more to export (40c) than grid power cost (10c): each kWh not used is worth the export price
+    for day in ledger.days.values():
+        day.cost_actual, day.export_earned = 10 * 0.10 - 20 * 0.40, 20 * 0.40
+    tip = next(t for t in entity._tips() if t["per"] == "month for each 100 W")
+    assert tip["worth"] == pytest.approx(0.1 * 24 * 30 * 0.40)
