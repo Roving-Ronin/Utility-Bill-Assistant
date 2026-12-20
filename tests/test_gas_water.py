@@ -465,3 +465,17 @@ async def test_the_device_page_s_delete_removes_gas_or_water_keeping_its_bills(h
     assert "gas_plan" not in entry.options and entry.runtime_data.removed == {"gas"}
     assert [p["amount"] for p in entry.runtime_data.payments if p["utility"] == "gas"] == [88.0]
     assert devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_gas"), entry.entry_id) is None
+
+
+async def test_a_gas_bill_by_the_mj_it_prints(hass: HomeAssistant) -> None:
+    """A gas bill with no meter reads, only the MJ it prints: its days take the m³ that stands for."""
+    plans = add_uta_plans(hass)
+    entry = await _setup(hass, gas_plan=plans["gas"])
+    today = dt_util.now().date()
+    start, end = today - timedelta(days=60), today - timedelta(days=31)
+    await hass.services.async_call(DOMAIN, "add_invoice", {
+        "start": start.isoformat(), "end": end.isoformat(), "amount": 150.0, "utility": "gas",
+        "heating_value": 38.66, "correction": 0.97, "usage_mj": 3866.0}, blocking=True)
+    counter = entry.runtime_data.gas.counter
+    assert sum(counter.mj_by_day(start, end).values()) == pytest.approx(3866.0)
+    assert counter.last_reading is None  # no meter reading taken from it

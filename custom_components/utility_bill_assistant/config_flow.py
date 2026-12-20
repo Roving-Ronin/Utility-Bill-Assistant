@@ -558,6 +558,7 @@ GAS_BILL_FORM = vol.Schema({
     **BILL_COMMON,
     vol.Optional("start_read"): _number("m³"),
     vol.Optional("end_read"): _number("m³"),
+    vol.Optional("usage_mj"): _number("MJ"),
     vol.Optional("heating_value"): HEATING_VALUE,
     vol.Optional("correction"): CORRECTION,
     vol.Optional("next_read"): DATE,

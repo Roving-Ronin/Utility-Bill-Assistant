@@ -28,10 +28,11 @@ _LOGGER = logging.getLogger(__name__)
 WS_TYPE = f"{DOMAIN}/dashboard"
 WS_ENTITIES = f"{DOMAIN}/entities"
 FRONTEND = Path(__file__).parent / "frontend"
-#: Served path → file: the dashboard strategy and the savings card
+#: Served path → file: the dashboard strategy, the savings card and the plan comparison card
 SCRIPTS = {
     f"/{DOMAIN}/utility-bill-assistant-strategy.js": FRONTEND / "utility-bill-assistant-strategy.js",
     f"/{DOMAIN}/uba-savings-card.js": FRONTEND / "uba-savings-card.js",
+    f"/{DOMAIN}/uba-plan-comparison-card.js": FRONTEND / "uba-plan-comparison-card.js",
 }
 SCRIPT_PATH = next(iter(SCRIPTS))
 _REGISTERED = f"{DOMAIN}_strategy_registered"

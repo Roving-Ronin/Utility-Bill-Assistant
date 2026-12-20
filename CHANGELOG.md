@@ -7,12 +7,32 @@ credit where there is one.
 ## v0.1.0b11 (2026-12-20)
 
 ### TL;DR
+- **Plan comparison is here**: every plan you've added in Utility Tariff Assistant priced on your own usage, as
+  metered, without the battery and without solar or battery; **Cheapest Plan**, a bill estimate per plan (this bill
+  and the last, to graph), and the **plan comparison card** on the Plan page. Gas plans too
 - **Gas or water can be removed** without removing the integration: **Configure** > **Remove gas or water** (keep or
   delete its bills and payments), or **Delete** on its device's page (keeps them)
 - **Add a bill** asks which utility first, then shows only that utility's fields: kWh for electricity, the meter's m³
   reads with the heating value and correction factor for gas, kL or reads for water; the amount shows as $
+- A gas bill can give the **MJ it prints** instead of meter reads
+- Needs Utility Tariff Engine 0.4.1 (Utility Tariff Assistant v2.0.0b10 pins the same)
+
+### Added (plan comparison, Option 1 stage 4)
+- Every Utility Tariff Assistant electricity plan priced here on the same intervals as your bills (the Utility Tariff
+  Engine's `compare.PlanMeter`): supply, usage, demand, less feed-in, three ways: as metered, without the battery (the
+  same solar, the export limit applied) and without solar or battery. **Electricity Cheapest Plan** (state: what
+  switching would have saved this bill against the plan in use; the plans ranked in its attributes) and, per plan,
+  **This Bill** and **Last Bill** estimates (`sensor.uba_electricity_<plan>_bill_estimate_total`, a total you can graph),
+  with the scenarios as attributes. A plan added, replaced or removed in Utility Tariff Assistant is priced from the
+  last bill's start, its sensors added or removed.
+- Gas: each gas plan priced over the gas counted here: **Gas Cheapest Plan** and a bill estimate per gas plan.
+- The **plan comparison card** (`custom:uba-plan-comparison-card`, from Utility Tariff Assistant's, relicensed MIT),
+  on the Plan page with the scenario columns.
+- Add a bill: a gas bill's **Gas used (MJ)**, for bills without meter reads (also the action's `usage_mj`).
 
 ### Changed
+- Ways to Save's cheaper-plan tip, the Plan page and the bill page's "Switch to the cheapest plan" read UBA's own
+  comparison, no longer Utility Tariff Assistant's Cheapest Plan.
 - Add a bill: the utility first (asked only when gas or water is set up), then its own form with the dates, amount ($)
   and note: electricity's kWh bought and exported, gas's start and end reads (m³), heating value, correction factor and
   next read, water's kL or start and end reads (kL) and next read. Before, every form showed electricity's kWh and gas

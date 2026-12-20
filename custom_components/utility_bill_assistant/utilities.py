@@ -360,7 +360,36 @@ class GasTracker(Tracker):
             else:
                 self.resolver = resolver
                 self.pricing = GasPricing.from_resolver(resolver)
+        await self._async_prepare_comparison()
         await self._async_load_zone()
+
+    async def _async_prepare_comparison(self) -> None:
+        """Every gas plan entry in Utility Tariff Assistant, to price on these counts (stage 4): id -> title, slug,
+        pricing."""
+        if getattr(self, "compare", None) is not None:
+            return
+        from .sources import uta_fuel_plans  # noqa: PLC0415
+
+        self.compare: dict[str, dict[str, Any]] = {}
+        for entry_id, title in uta_fuel_plans(self.hass, UTILITY_GAS).items():
+            entry = self.hass.config_entries.async_get_entry(entry_id)
+            plan = uta_pinned_plan(self.hass, entry_id)
+            if entry is None or plan is None:
+                continue
+            try:
+                resolver = await self.hass.async_add_executor_job(build_resolver, plan)
+            except (ValueError, KeyError, TypeError) as err:
+                _LOGGER.warning("The gas plan %s can't be priced: %s", title, err)
+                continue
+            self.compare[entry_id] = {"title": title, "slug": str(entry.data.get("slug") or entry_id),
+                                      "pricing": GasPricing.from_resolver(resolver)}
+
+    def plan_bills(self, which: str = "total") -> dict[str, dict[str, Any]]:
+        """Each gas plan's bill on these counts: id -> title, slug, bill (None before anything's counted)."""
+        today = self.today()
+        return {entry_id: {"title": c["title"], "slug": c["slug"],
+                           "bill": self.counter.price_bill(c["pricing"], today, which)}
+                for entry_id, c in (getattr(self, "compare", None) or {}).items()}
 
     async def _async_load_zone(self) -> None:
         """A Victorian heating value zone's daily figures from the plan library (AEMO's; kept in the store)."""
@@ -403,10 +432,12 @@ class GasTracker(Tracker):
 
     def enter_bill(self, start: date, end: date, heating_value: float, correction: float,
                    start_read: float | None = None, end_read: float | None = None,
-                   next_read: date | None = None) -> dict[str, Any]:
-        """A gas bill's figures: its days repriced; the next bill period starts the day after it. Returns what its
-        days come to on the plan in use (usage, supply, bill) and its MJ."""
-        self.counter.enter_bill(start, end, heating_value, correction, self.today(), start_read, end_read, self.metered)
+                   next_read: date | None = None, usage_mj: float | None = None) -> dict[str, Any]:
+        """A gas bill's figures: its days repriced (to its reads, or the MJ it prints when it has no reads); the next
+        bill period starts the day after it. Returns what its days come to on the plan in use (usage, supply, bill)
+        and its MJ."""
+        self.counter.enter_bill(start, end, heating_value, correction, self.today(), start_read, end_read, self.metered,
+                                billed_mj=usage_mj if start_read is None or end_read is None else None)
         if next_read is not None:
             self.next_read = next_read.isoformat()
         self.start_period(end + timedelta(days=1))

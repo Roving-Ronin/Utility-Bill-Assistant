@@ -171,7 +171,7 @@ views:
               action: navigate
               navigation_path: efficiency
           - type: tile
-            entity: "@@uta.cheapest_plan@@"
+            entity: "@@uba.cheapest_plan@@"
             name: Cheapest plan
             icon: mdi:trophy-outline
             color: amber
@@ -241,7 +241,7 @@ views:
               {% set unit = state_attr(e, 'unit_of_measurement') or '' %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set tail = '' if sym else ' ' ~ unit %}
-              {% set plan = states('@@uta.cheapest_plan@@') | float(0) %}
+              {% set plan = states('@@uba.cheapest_plan@@') | float(0) %}
               {% for way in state_attr(e, 'ways') or [] %}
               {% if way.kind == 'battery_empty' %}
               <font color="#ef5350"><ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon></font> **Keep the battery for the dear hours** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(way.amount) }}{{ tail }}** a month</font>
@@ -263,7 +263,7 @@ views:
               {% if plan > 0 %}
               <font color="#8e6bd8"><ha-icon icon="mdi:swap-horizontal"></ha-icon></font> **Switch to the cheapest plan** &nbsp; <font color="#4caf50">**{{ sym }}{{ '%.2f' | format(plan) }}{{ tail }}** a bill</font>
 
-              <font color="grey">{{ state_attr('@@uta.cheapest_plan@@', 'cheapest_plan') | e }} would have cost that much less for the same energy.</font>
+              <font color="grey">{{ state_attr('@@uba.cheapest_plan@@', 'cheapest_plan') | e }} would have cost that much less for the same energy.</font>
 
               {% endif %}
               {% if has_value(e) %}
@@ -279,11 +279,11 @@ views:
               columns: 12
             content: |-
               {% set e = '@@uba.save_money@@' %}
-              {% set rank = '@@uta.cheapest_plan@@' %}
+              {% set rank = '@@uba.cheapest_plan@@' %}
               {% set cheap = '@@none.cheap_electricity_used_this_bill_period@@' %}
               {% set kinds = (state_attr(e, 'ways') or []) | map(attribute='kind') | list %}
               {% set ns = namespace(any=false) %}
-              {% if states(rank) == '1' %}{% set ns.any = true %}
+              {% if state_attr(rank, 'rank') == 1 %}{% set ns.any = true %}
               <font color="#4caf50"><ha-icon icon="mdi:check-circle"></ha-icon></font> On the cheapest plan of {{ state_attr(rank, 'plans_compared') }}
 
               {% endif %}
@@ -1136,11 +1136,16 @@ views:
     sections:
       - type: grid
         cards:
+          - type: custom:uba-plan-comparison-card
+            entity: "@@uba.cheapest_plan@@"
+            show_scenarios: true
+            grid_options:
+              columns: 12
           - type: markdown
             grid_options:
               columns: 12
             content: |-
-              {% set rank = '@@uta.cheapest_plan@@' %}
+              {% set rank = '@@uba.cheapest_plan@@' %}
               {% set unit = state_attr('@@uba.bill_actual_bill@@', 'unit_of_measurement') or '' %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% set tail = '' if sym else ' ' ~ unit %}
@@ -1193,7 +1198,7 @@ views:
             grid_options:
               columns: 12
             content: |-
-              {% set rank = '@@uta.cheapest_plan@@' %}
+              {% set rank = '@@uba.cheapest_plan@@' %}
               {% set unit = state_attr('@@uba.bill_actual_bill@@', 'unit_of_measurement') or '' %}
               {% set sym = {'EUR': '€', 'GBP': '£', 'USD': '$', 'AUD': '$'}.get(unit, '') %}
               {% macro m(v) %}{{ '−' if v < 0 else '' }}{{ sym }}{{ '%.2f' | format(v | abs) }}{% endmacro %}
