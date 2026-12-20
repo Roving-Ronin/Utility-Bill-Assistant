@@ -7,81 +7,15 @@ they're released. Newest decisions win: date each status line.
 ## Waiting
 
 ### Option 1: UTA provides tariffs, UBA tracks usage and bills, one shared engine
-**Status (2026-12-19):** decided (maintainer 2026-12-19: "Option 1 was what I originally asked for"); the split is in
-both repos' CLAUDE.md. Stage 1 released (UTE v0.1.0b1), stage 2 released (UTA v2.0.0b7). **Stage 3 in v0.1.0b8**
-(2026-12-19, with UTE v0.2.0b1's `counters`): decided (maintainer 2026-12-19) the pure counting moves to the engine,
-UBA has its own gas and water settings (pre-filled from UTA's), bills and readings go to UBA only (UTA's block and step
-positions follow its own meter until stage 5), one release for both. **Stage 3's rest** (2026-12-19, for v0.1.0b9 with
-UTE v0.3.0b1 and UTA v2.0.0b9's pin): the backfill of a gas or water meter sensor from the recorder (rule in the engine,
-`counter.backfill`), the Water Bill's statistics rewritten when *Water bill includes* changes (`water_statistics.py`,
-written here), the heating value zone as a list of names. Stages, each its own release(s), in this order:
-1. **The engine's repo and package**: Utility Tariff Engine (repo `Roving-Ronin/Utility-Tariff-Engine`, created by the
-   maintainer 2026-12-19 with its MIT licence; PyPI `utility-tariff-engine`, published by trusted publishing from its
-   release workflow: the maintainer sets up the PyPI side). Moves from UTA's `engine/`: `model`, `validate`, `resolver`, `meter`, `demand`, `gas`,
-   `water`, `billing`, `loads`, `plan_types`, `forecast` (what pricing and price sensors need). Stays in UTA (the library's
-   own): `importers/`, `library_paths`, `postcodes`, `plan_ids`, `plan_names`, and the schema unless the engine's
-   `validate` needs it. Published so both integrations install it (`requirements` in manifest.json, pinned).
-2. **UTA uses the package** in place of its `engine/`: no change in behaviour, its tests unchanged.
-3. **UBA counts gas and water itself** (meter sensors, readings by hand, bills entered, bill periods), priced with the
-   engine on the plan in use from UTA's plan entries; the Gas and Water pages and devices from UBA's own figures.
-4. **UBA compares plans**: every UTA plan entry (electricity and gas) priced on UBA's counts, including with and without
-   solar and the battery; which is cheapest and what switching saves, this bill and the last.
-5. **UTA drops what has moved**: usage counting (except the tier, block and demand position its prices need), cost and
-   bill totals, Cheapest Plan, bill estimates, enter_gas_bill / enter_water_bill / read_water_bill, meter readings; with
-   migrations (bills and readings entered into UTA carried to UBA) and the contract list shrunk on both sides.
-**Stage 4 design (draft 2026-12-20, for the maintainer's approval before any code):**
-- **Engine** (UTE, a minor version; UTA and UBA pin it together): `compare.PlanMeter`, one plan's meters: an engine
-  `Ledger` per stream (import, export, each controlled load) and a `DemandMeter` per demand charge, fed with interval
-  kWh (`Ledger.replay` takes `(start, end, kWh)` already); `bill(first, last)` = usage + controlled loads - export +
-  supply for the days + each metered load's fee + demand (`charge_between`), and `complete` (counted from the first day);
-  `to_dict` / `load`. Gas: `GasPricing` over the gas counter's days (already in `counters`). This is UTA's
-  `TariffRuntime.bill_estimate` arithmetic, UTA's code: **relicensed MIT by the maintainer (2026-12-20: "Yes relicense
-  UTA code as MIT")** to move here, as the counters did.
-- **UBA** (`comparison.py`): one `PlanMeter` per Utility Tariff Assistant electricity plan entry (its pinned plan,
-  `options.plan`: a new contract read for electricity, read already for gas and water), fed in `Runtime._count` from the
-  same 5-minute and hourly statistics the bills come from; **three ways for every plan** (maintainer 2026-12-20): as
-  metered, without the battery, without solar or battery (the scenario intervals `engine/savings.py` already makes). Gas: each gas plan entry priced
-  over the gas counter's days. Water: none (one utility per home). Kept in the Store; a plan added or removed, or a
-  settings change, recounts from the last bill's start (statistics allow it).
-- **Entities**: `sensor.uba_electricity_cheapest_plan` (state: the plan's title; attributes `plans` [title, this bill,
-  last bill, complete, each scenario], `saving_this_bill`, `actual`: UBA's own bill) and the same for gas; **and a bill
-  estimate sensor per plan** (this bill, `state_class: total`, `last_reset` the bill's start, and the last bill), so each
-  plan can be graphed over time (maintainer 2026-12-20: UTA's per-plan sensors can't stand in, as they go at stage 5).
-  Unique IDs from UBA's entry and the UTA plan entry's id (`{entry_id}_plan_{plan_entry_id}_bill_estimate_total`),
-  removed when the plan entry goes. Ways to Save's cheaper-plan tip reads UBA's own.
-- **The comparison card** moves from UTA (`uta-plan-comparison-card`, relicensed MIT with the rest, 2026-12-20) as
-  `uba-plan-comparison-card` on the dashboard's Plan view.
-- **Controlled loads**: UBA has no control-load meters (Controlled loads below, waiting on a user who has one). Until
-  then a plan's controlled-load rates are left out of its bill, with `complete` false and a note when the plan has them
-  and UTA's Active Tariff has a control-load sensor set.
-- **Contract**: adds electricity plan entries' `options.plan`; drops `active_tariff_cheapest_plan` and
-  `{entry_id}_bill_estimate_*` at stage 5 (both lists, linked PRs).
-- **Decided** (maintainer 2026-12-20): UTA's code relicensed MIT; a bill estimate sensor per plan as well as Cheapest
-  Plan; every plan priced three ways.
-- **With the same engine release**: a gas bill's usage in MJ as printed (`GasCounter.enter_bill(..., billed_mj=)`: m³ =
-  MJ / (heating value x correction factor)), for bills that print MJ but no reads; Add a bill's gas form gets the field.
-Open:
-`holidays` (the engine needs it; UTA caps it below 0.110 for Home Assistant's python-dateutil pin: the cap moves to the
-engine).
-
-### Deleting a gas or water device (maintainer 2026-12-19)
-**Status (2026-12-20):** built for v0.1.0b11 (both ways, as below; tests for each). Remove this item once released. Home Assistant offers no Delete on UBA's devices, so the only way to drop gas or water
-is to delete the whole integration (losing the electricity count, bills and payments). Decided (maintainer
-2026-12-19): **both ways**, and the user chooses what happens to the data:
-- **The device page's Delete** (`async_remove_config_entry_device` in `__init__.py`, True for the Gas and Water devices
-  only: `{entry_id}_gas` / `_water`; never Electricity, which is the entry itself). Home Assistant's own dialog can't
-  ask anything, so it **keeps** the bills and payments (the safe default: maintainer, "Kept, user can delete from HA
-  statistics if needed").
-- **Configure → Remove gas or water** (an options menu step): pick the utility, then **keep** its bills and payments or
-  **delete** them too.
-Either way: that utility's settings go (`gas_*` / `water_*`, `gas_plan` / `water_plan`; the entry reloads and its
-counting stops), its store (`{DOMAIN}.{entry_id}.gas` / `.water`) is deleted (choosing a plan again starts fresh, not
-re-seeded from UTA: only a missing store seeds), its device and entities go. Kept bills and payments stay in the
-entry's Store but don't bring the device back (`utilities_shown` shows a utility with anything entered today: add a
-`removed` set to the Store, cleared when that utility's plan is chosen again, which brings its bills back with it).
-The removed sensors' recorded history stays in Home Assistant's statistics; the user deletes it there (Developer tools
-> Statistics) if wanted: say so in the README. Tests: each way, keep and delete; entities, options and store gone,
-electricity untouched; kept bills back when the plan is chosen again.
+**Status (2026-12-20):** decided (maintainer 2026-12-19); the split is in both repos' CLAUDE.md. Released: stage 1 (UTE
+v0.1.0b1), stage 2 (UTA v2.0.0b7), stage 3 (UBA v0.1.0b8 / b9: gas and water counted here), **stage 4** (UBA v0.1.0b11
+with UTE 0.4.x and UTA v2.0.0b10: plans compared here, three ways, a bill estimate per plan, the comparison card).
+**Stage 5 in progress (2026-12-20)**: UTA drops what has moved (usage counting except the tier, block and demand
+position its prices need; cost and bill totals; Cheapest Plan and bill estimates; enter_gas_bill / enter_water_bill /
+read_water_bill; meter readings). **No migrations** (maintainer 2026-12-20: the only user, no automations; deleting and
+reinstalling is fine where that's quicker). Design and progress in UTA's CLAUDE-TODO. Here: the contract list shrinks
+with it (UTA's totals no longer read; the supply charge falls back to `active_tariff_supply_charge_rate`, already the
+last choice), and the one-off seeding from UTA's gas and water stores and options can go once UTA no longer has them.
 
 ### First beta
 **Status (2026-12-15):** v0.1.0b1 released (PR #1), v0.1.0b2 (2026-12-12), v0.1.0b3 with the Water page (2026-12-15). Waiting on the maintainer testing it on his install: the figures
