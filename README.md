@@ -120,8 +120,10 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
 
 ## The sensors
 
-All on the **Utility Bill Assistant - Electricity** device, each **Today**, **This Bill**, **Last Bill**, **This
-Month**, **This Year** and **Lifetime** (since counting began):
+Grouped on the **Utility Bill Assistant - Electricity** device and three devices under it: **Electricity Bills**
+(the bills and Feed-in Earned), **Electricity Savings** (the savings, paybacks and investments) and **Electricity
+Plans** (the plan comparison). Gas has its own **Gas Plans** the same way. The bills and savings each come **Today**,
+**This Bill**, **Last Bill**, **This Month**, **This Year** and **Lifetime** (since counting began):
 
 | Sensor | Entity ID |
 |---|---|

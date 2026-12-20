@@ -10,11 +10,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, NAME, UTILITY_GAS, UTILITY_WATER
-from .sources import uta_device
+from .const import UTILITY_GAS, UTILITY_WATER
+from .entity import main_device_info
 
 
 async def async_setup_entry(
@@ -47,14 +46,7 @@ class MeterReading(NumberEntity):
         self._attr_name = f"{utility.capitalize()} Meter Reading"
         # kL has no device class (Home Assistant's water class has no kL); m³ is gas's
         self._attr_native_unit_of_measurement = UnitOfVolume.CUBIC_METERS if utility == UTILITY_GAS else "kL"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")},
-            name=f"{NAME} - {utility.capitalize()}",
-            manufacturer="Roving-Ronin",
-            entry_type=DeviceEntryType.SERVICE,
-        )
-        if via := uta_device(runtime.hass, utility):
-            self._attr_device_info["via_device"] = via
+        self._attr_device_info = main_device_info(runtime, utility)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.runtime.async_add_listener(self.async_write_ha_state))

@@ -238,14 +238,15 @@ def uta_entity(hass: HomeAssistant, key: str, domain: str = "sensor") -> str | N
     return er.async_get(hass).async_get_entity_id(domain, UTA_DOMAIN, f"{UTA_ACTIVE}_{key}")
 
 
-def uta_device(hass: HomeAssistant, utility: str) -> tuple[str, str] | None:
-    """Utility Tariff Assistant's device for a utility (Electricity, Gas or Water Tariff), when it has one."""
+def uta_device(hass: HomeAssistant, utility: str) -> str | None:
+    """Utility Tariff Assistant's device for a utility (Electricity, Gas or Water Tariff), when it has one: its device
+    registry id (Home Assistant links devices by id, `via_device_id`; the identifier form is deprecated)."""
     identifier = (UTA_DOMAIN, UTA_DEVICES[utility])
     # Its entries' own devices, not async_get_device (identifiers aren't unique across config entries any more)
     registry = dr.async_get(hass)
     for entry in hass.config_entries.async_entries(UTA_DOMAIN):
-        if any(identifier in d.identifiers for d in dr.async_entries_for_config_entry(registry, entry.entry_id)):
-            return identifier
+        if device := registry.async_get_device_by_identifier(identifier, entry.entry_id):
+            return device.id
     return None
 
 

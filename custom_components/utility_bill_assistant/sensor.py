@@ -19,7 +19,7 @@ from .const import (
     UTILITIES,
     UTILITY_ELECTRICITY,
 )
-from .entity import UbaSensor
+from .entity import UbaSensor, device_identifier, main_device_info
 from .plan_sensors import in_use_title, plan_sensors
 from .utility_sensors import utility_sensors
 from .invoices import check, next_payment, unpaid, utility_of
@@ -64,7 +64,7 @@ async def async_setup_entry(
     entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
     entities += utility_sensors(runtime)
     entities += plan_sensors(runtime)
-    _remove_unshown(hass, entry, {e.unique_id for e in entities})
+    _remove_unshown(hass, entry, entities)
     async_add_entities(entities)
 
 
@@ -99,9 +99,11 @@ def _remove_retired(hass: HomeAssistant, entry: ConfigEntry) -> None:
             registry.async_remove(entity_id)
 
 
-def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | None]) -> None:
-    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good), and the
-    device itself when none of its utility is shown (removed: its Meter Reading goes with it)."""
+def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, entities: list[SensorEntity]) -> None:
+    """Drop a gas or water device's sensors once it isn't shown (left, they'd show as unavailable for good), and any
+    device with nothing left on it: a utility not shown (its Meter Reading goes with it), a group that has no sensors
+    (Plans with no plan entries). Each shown utility's main device is made first, so its groups can link to it."""
+    made = {e.unique_id for e in entities}
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.domain == "sensor" and item.unique_id not in made and (any(
@@ -109,11 +111,18 @@ def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | Non
         ) or item.unique_id.startswith(f"{entry.entry_id}_{UTILITY_ELECTRICITY}_plan_")):  # a plan entry gone
             registry.async_remove(item.entity_id)
     devices = dr.async_get(hass)
-    shown = set(utilities_shown(hass, entry.runtime_data))
-    for utility in UTILITIES:
-        if utility not in shown and (device := devices.async_get_device_by_identifier(
-                (DOMAIN, f"{entry.entry_id}_{utility}"), entry.entry_id)):
-            devices.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+    runtime = entry.runtime_data
+    shown = utilities_shown(hass, runtime)
+    for utility in shown:
+        devices.async_get_or_create(config_entry_id=entry.entry_id, **main_device_info(runtime, utility))
+    for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        if not any(device_identifier(entry.entry_id, u) in device.identifiers for u in shown):
+            devices.async_remove_device(device.id)  # its groups go with it
+    groups = {device_identifier(entry.entry_id, e.utility, e.group) for e in entities
+              if isinstance(e, UbaSensor) and e.group}
+    for child in dr.async_child_entries_for_config_entry(devices, entry.entry_id):
+        if not child.identifiers & groups:
+            devices.async_remove_device(child.id)
 
 
 class FigureSensor(UbaSensor):
@@ -124,7 +133,7 @@ class FigureSensor(UbaSensor):
     _attr_suggested_display_precision = 2
 
     def __init__(self, runtime: Runtime, key: str, period: str) -> None:
-        super().__init__(runtime, f"{key}_{period}")
+        super().__init__(runtime, f"{key}_{period}", group="savings" if key.startswith("saving_") else "bills")
         name, icon, self._read = FIGURES[key]
         self.key = key
         self.period = period
@@ -183,7 +192,7 @@ class PaybackSensor(UbaSensor):
     _attr_icon = "mdi:cash-check"
 
     def __init__(self, runtime: Runtime, which: str) -> None:
-        super().__init__(runtime, f"payback_{which}")
+        super().__init__(runtime, f"payback_{which}", group="savings")
         self.which = which
         self._attr_name = f"Electricity {PAYBACKS[which]}"
 
@@ -409,7 +418,7 @@ class InvestmentSensor(UbaSensor):
     _attr_icon = "mdi:cash-check"
 
     def __init__(self, runtime: Runtime, investment: dict[str, Any]) -> None:
-        super().__init__(runtime, f"investment_{investment['id']}")
+        super().__init__(runtime, f"investment_{investment['id']}", group="savings")
         from homeassistant.util import slugify  # noqa: PLC0415
 
         self.investment = investment

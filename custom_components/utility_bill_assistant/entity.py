@@ -2,35 +2,73 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceEntryType, DeviceInfo
 
 from .const import DOMAIN, NAME, UTILITY_ELECTRICITY
 from .sources import uta_device
 
+#: A utility's sensors are grouped: its main device, and these child devices of it (Home Assistant 2026.9+;
+#: maintainer 2026-12-20: too many sensors on one device page). Only the device moves: entity IDs, unique IDs and
+#: history never follow a group.
+GROUPS = {"bills": "Bills", "savings": "Savings", "plans": "Plans"}
+
+
+def device_identifier(entry_id: str, utility: str, group: str | None = None) -> tuple[str, str]:
+    """A utility's main device (group None), or one of its groups."""
+    return (DOMAIN, f"{entry_id}_{utility}" if group is None else f"{entry_id}_{utility}_{group}")
+
+
+def main_device_info(runtime: Any, utility: str) -> DeviceInfo:  # noqa: ANN401  (Runtime)
+    """A utility's main device, linked to Utility Tariff Assistant's device for it when there is one."""
+    info = DeviceInfo(
+        identifiers={device_identifier(runtime.entry.entry_id, utility)},
+        name=f"{NAME} - {utility.capitalize()}",
+        manufacturer="Roving-Ronin",
+        entry_type=DeviceEntryType.SERVICE,
+    )
+    if via := uta_device(runtime.hass, utility):
+        info["via_device_id"] = via
+    return info
+
+
+def device_info(runtime: Any, utility: str, group: str | None = None) -> DeviceInfo | ChildDeviceInfo | None:  # noqa: ANN401
+    """The device an entity sits on: the main one, or a group (a child of the main one, which sensor setup makes
+    first: `sensor.ensure_devices`)."""
+    if group is None:
+        return main_device_info(runtime, utility)
+    entry_id = runtime.entry.entry_id
+    parent = dr.async_get(runtime.hass).async_get_device_by_identifier(device_identifier(entry_id, utility), entry_id)
+    if parent is None:  # not made yet: the entity goes on without a device rather than failing
+        return None
+    return ChildDeviceInfo(identifiers={device_identifier(entry_id, utility, group)},
+                           name=f"{NAME} - {utility.capitalize()} {GROUPS[group]}", parent_device_id=parent.id)
+
 
 class UbaSensor(SensorEntity):
-    """A utility's figure (electricity unless said), updated whenever the count moves on. Each utility is a device,
-    linked to Utility Tariff Assistant's device for it (its Electricity, Gas or Water Tariff) when there is one."""
+    """A utility's figure (electricity unless said), updated whenever the count moves on. Each utility is a device
+    with its groups (`GROUPS`), linked to Utility Tariff Assistant's device for it (its Electricity, Gas or Water
+    Tariff) when there is one."""
 
     _attr_should_poll = False
     _attr_has_entity_name = False
 
     def __init__(self, runtime,  # noqa: ANN001  (Runtime)
-                 key: str, utility: str = UTILITY_ELECTRICITY) -> None:
+                 key: str, utility: str = UTILITY_ELECTRICITY, group: str | None = None) -> None:
         self.runtime = runtime
         self.utility = utility
+        self.group = group
         entry = runtime.entry
         self._attr_unique_id = f"{entry.entry_id}_{utility}_{key}"
         self.entity_id = f"sensor.uba_{utility}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{utility}")},
-            name=f"{NAME} - {utility.capitalize()}",
-            manufacturer="Roving-Ronin",
-            entry_type=DeviceEntryType.SERVICE,
-        )
-        if via := uta_device(runtime.hass, utility):
-            self._attr_device_info["via_device"] = via
+
+    @property
+    def device_info(self) -> DeviceInfo | ChildDeviceInfo | None:
+        """Read when the entity is added, after sensor setup has made the main devices."""
+        return device_info(self.runtime, self.utility, self.group)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.runtime.async_add_listener(self.async_write_ha_state))

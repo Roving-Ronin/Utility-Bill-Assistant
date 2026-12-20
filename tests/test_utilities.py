@@ -144,3 +144,51 @@ def test_selectors_are_valid() -> None:
                 selector.validate_selector(field["selector"])
     for item in {**BILL_STRUCTURE, **READS}.values():
         selector.validate_selector(item["selector"])
+
+
+async def test_sensors_grouped_on_child_devices(hass: HomeAssistant) -> None:
+    """A utility's sensors are grouped: Bills, Savings and Plans are child devices of its main device (only the device
+    moves: entity IDs stay). With Utility Tariff Assistant installed, a renamed sensor comes back (its device's link
+    to UTA's is by device id: the identifier form is refused when an entity is added again)."""
+    from tests.test_gas_water import add_uta_plans
+
+    _uta_with(hass, "active_tariff", "active_gas_tariff")
+    plans = add_uta_plans(hass)
+    entry = await _setup(hass, options=OPTIONS | {"gas_plan": plans["gas"]})
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+
+    def on(entity_id: str) -> str | None:
+        device_id = entities.async_get(entity_id).device_id
+        return next((d.name for d in [*dr.async_child_entries_for_config_entry(devices, entry.entry_id),
+                                      *dr.async_entries_for_config_entry(devices, entry.entry_id)]
+                     if d.id == device_id), None)
+
+    main = _device(hass, entry, "electricity")
+    children = {c.name: c for c in dr.async_child_entries_for_config_entry(devices, entry.entry_id)}
+    assert set(children) == {"Utility Bill Assistant - Electricity Bills", "Utility Bill Assistant - Electricity Savings",
+                             "Utility Bill Assistant - Electricity Plans", "Utility Bill Assistant - Gas Plans"}
+    assert children["Utility Bill Assistant - Electricity Bills"].parent_device_id == main.id
+    assert children["Utility Bill Assistant - Gas Plans"].parent_device_id == _device(hass, entry, "gas").id
+    assert on("sensor.uba_electricity_bill_actual_today") == "Utility Bill Assistant - Electricity Bills"
+    assert on("sensor.uba_electricity_export_earned_bill") == "Utility Bill Assistant - Electricity Bills"
+    assert on("sensor.uba_electricity_saving_total_bill") == "Utility Bill Assistant - Electricity Savings"
+    assert on("sensor.uba_electricity_payback_solar") == "Utility Bill Assistant - Electricity Savings"
+    assert on("sensor.uba_electricity_cheapest_plan") == "Utility Bill Assistant - Electricity Plans"
+    assert on("sensor.uba_gas_cheapest_plan") == "Utility Bill Assistant - Gas Plans"
+    assert on("sensor.uba_electricity_bill_estimate") == "Utility Bill Assistant - Electricity"
+    assert on("sensor.uba_gas_bill_total") == "Utility Bill Assistant - Gas"
+
+    entities.async_update_entity("sensor.uba_electricity_bill_estimate", new_entity_id="sensor.my_estimate")
+    entities.async_update_entity("sensor.uba_electricity_saving_total_today", new_entity_id="sensor.my_saving")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.my_estimate") is not None
+    assert hass.states.get("sensor.my_saving") is not None
+
+    # Gas gone: its device and its Plans group go too
+    options = {k: v for k, v in entry.options.items() if not k.startswith("gas_")}
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _device(hass, entry, "gas") is None
+    assert {c.name for c in dr.async_child_entries_for_config_entry(devices, entry.entry_id)} == {
+        "Utility Bill Assistant - Electricity Bills", "Utility Bill Assistant - Electricity Savings",
+        "Utility Bill Assistant - Electricity Plans"}

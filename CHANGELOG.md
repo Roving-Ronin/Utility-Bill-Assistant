@@ -4,6 +4,26 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b12 (2026-12-20)
+
+### TL;DR
+- **Sensors grouped onto devices**: Electricity's main device keeps the everyday ones; **Electricity Bills**,
+  **Electricity Savings** and **Electricity Plans** sit under it, and gas has **Gas Plans**. Entity IDs, history and
+  dashboards don't change
+- **Renaming a sensor no longer loses it** when Utility Tariff Assistant is installed
+
+### Changed
+- A utility's sensors are grouped on child devices of its device (Home Assistant 2026.9+): **Electricity Bills** (Bill,
+  Bill without Battery, Bill without Solar or Battery, Feed-in Earned), **Electricity Savings** (Solar, Battery and Total
+  Saving, the paybacks, investments) and **Electricity Plans** (Cheapest Plan and each plan's bill estimates); **Gas
+  Plans** the same for gas. The rest stay on **Utility Bill Assistant - Electricity** (or **- Gas** / **- Water**). Only
+  the device moves: entity IDs, unique IDs and history are unchanged. A group with nothing on it is removed.
+
+### Fixed
+- With Utility Tariff Assistant installed, renaming one of this integration's entities left it unavailable: Home
+  Assistant refuses the deprecated way the device was linked to Utility Tariff Assistant's (`via_device`) when an entity
+  is added again. The link is now by device id (`via_device_id`).
+
 ## v0.1.0b11 (2026-12-20)
 
 ### TL;DR
