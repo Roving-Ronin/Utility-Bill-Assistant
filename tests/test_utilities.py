@@ -182,19 +182,21 @@ async def test_sensors_grouped_on_child_devices(hass: HomeAssistant) -> None:
     def full(entity_id: str) -> str:
         return hass.states.get(entity_id).attributes["friendly_name"]
 
-    assert full("sensor.uba_electricity_bill_today") == "Electricity Bill - Today"
+    assert full("sensor.uba_electricity_bill_today") == "Electricity Bill Today"
     assert full("sensor.uba_electricity_bill_without_solar_battery_bill") == (
-        "Electricity Bill without Solar or Battery - This Bill")
+        "Electricity Bill Without Solar or Battery - This Bill")
     assert full("sensor.uba_electricity_export_earned_today") == "Electricity Feed-in Earned - Today"
     assert full("sensor.uba_electricity_saving_solar_today") == "Electricity Savings Solar - Today"
-    assert full("sensor.uba_electricity_payback_total") == "Electricity Savings Solar and Battery Payback"
+    assert full("sensor.uba_electricity_payback_solar") == "Electricity Savings Payback Solar"
+    assert full("sensor.uba_electricity_bill_without_battery_today") == "Electricity Bill Without Battery - Today"
+    assert full("sensor.uba_electricity_payback_total") == "Electricity Savings Payback Solar and Battery"
     assert full("sensor.uba_electricity_cheapest_plan") == "Electricity Plans Cheapest Plan"
     assert full("sensor.uba_electricity_bill_estimate") == "Electricity Bill Estimate"
     assert full("sensor.uba_gas_bill_total") == "Gas Bill - This Bill"
     assert full("sensor.uba_gas_cheapest_plan") == "Gas Plans Cheapest Plan"
     assert full("number.uba_gas_meter_reading") == "Gas Meter Reading"
     assert entities.async_get("sensor.uba_electricity_bill_today").name is None  # not set by hand: its own name shows
-    assert entities.async_get("sensor.uba_electricity_bill_today").original_name == "- Today"
+    assert entities.async_get("sensor.uba_electricity_bill_today").original_name == "Today"
 
     entities.async_update_entity("sensor.uba_electricity_bill_estimate", new_entity_id="sensor.my_estimate")
     entities.async_update_entity("sensor.uba_electricity_saving_total_today", new_entity_id="sensor.my_saving")

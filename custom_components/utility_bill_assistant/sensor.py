@@ -29,8 +29,8 @@ from .runtime import Runtime
 #: key: (name, icon, how to read it from a Day)
 FIGURES: dict[str, tuple[str, str, str]] = {
     "bill_actual": ("Bill", "mdi:receipt-text", "bill_actual"),
-    "bill_without_battery": ("Bill without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
-    "bill_without_solar_battery": ("Bill without Solar or Battery", "mdi:receipt-text-outline", "bill_no_solar"),
+    "bill_without_battery": ("Bill Without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
+    "bill_without_solar_battery": ("Bill Without Solar or Battery", "mdi:receipt-text-outline", "bill_no_solar"),
     "saving_solar": ("Savings Solar", "mdi:solar-power", "saving_solar"),
     "saving_battery": ("Savings Battery", "mdi:home-battery", "saving_battery"),
     "saving_total": ("Savings Total", "mdi:piggy-bank", "saving_total"),
@@ -44,7 +44,7 @@ PERIODS = {
     "year": "This Year",
     "lifetime": "Lifetime",
 }
-PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}
+PAYBACKS = {"solar": "Payback Solar", "battery": "Payback Battery", "total": "Payback Solar and Battery"}
 #: Each figure's device (`entity.GROUPS`; None = the utility's main device)
 FIGURE_GROUPS = {"bill_actual": "bill", "bill_without_battery": "bill", "bill_without_solar_battery": "bill",
                  "saving_solar": "savings", "saving_battery": "savings", "saving_total": "savings", "export_earned": None}
@@ -158,7 +158,9 @@ class FigureSensor(UbaSensor):
         name, icon, self._read = FIGURES[key]
         self.key = key
         self.period = period
-        self._attr_name = f"Electricity {name} - {PERIODS[period]}"
+        # On the Electricity Bill device the Bill itself is just its period ("Today"; maintainer 2026-12-20)
+        self._attr_name = (f"Electricity Bill {PERIODS[period]}" if key == "bill_actual"
+                           else f"Electricity {name} - {PERIODS[period]}")
         self._attr_icon = icon
         self._attr_native_unit_of_measurement = runtime.hass.config.currency
 

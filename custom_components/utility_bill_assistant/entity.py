@@ -19,12 +19,12 @@ GROUPS = {"bill": "Bill", "savings": "Savings", "plans": "Plans"}
 
 def device_name(utility: str, group: str | None = None) -> str:
     """Electricity, Electricity Bill, Electricity Savings...: each entity's name is what follows its device's name
-    (`has_entity_name`), so Home Assistant shows the two together as the full name ("Electricity Bill - Today")."""
+    (`has_entity_name`), so Home Assistant shows the two together as the full name ("Electricity Bill Today")."""
     return utility.capitalize() + (f" {GROUPS[group]}" if group else "")
 
 
 def own_name(full: str, device: str) -> str:
-    """The part of a full name after its device's name ("- Today" of "Electricity Bill - Today" on Electricity Bill):
+    """The part of a full name after its device's name ("Without Battery - Today" of "Electricity Bill Without Battery - Today" on Electricity Bill):
     every full name starts with its device's (a test checks)."""
     if not full.startswith(f"{device} "):
         raise ValueError(f"{full!r} doesn't start with its device's name {device!r}")

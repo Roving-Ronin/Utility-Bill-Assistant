@@ -215,7 +215,7 @@ Tests never touch the network.
 - **No load scheduling** (maintainer 2026-12-20): Best Time (the cheapest stretch for one appliance) was removed after
   v0.1.0b9 as outside UBA's job (what was used and paid) and done better by EMHASS, HAEO and Energy Manager.
   `sensor.RETIRED` drops its registry entry, `const.RETIRED_OPTIONS` its settings. Don't bring it back here.
-- **Devices and names** (maintainer 2026-12-20: too many sensors on one device page; names reading "Electricity Bill -
+- **Devices and names** (maintainer 2026-12-20: too many sensors on one device page; names reading "Electricity Bill
   Today"): a utility's main device is **Electricity** / **Gas** / **Water** (`entity.device_name`), with child devices
   (`GROUPS`) **Electricity Bill** (the three bills), **Electricity Savings** (savings, paybacks, investments) and
   **Electricity Plans** / **Gas Plans** (the comparison). Sensors use `has_entity_name`: a sensor's `_attr_name` is its
@@ -224,8 +224,10 @@ Tests never touch the network.
   it. A new sensor names its group (`UbaSensor(..., group=)`), none = the main device. Entity IDs may differ from the
   unique ID's key (`object_id`; `sensor.OBJECT_IDS`: `bill_actual` -> `bill`, moved by `_move_entity_ids`). Easy to
   roll back: the CHANGELOG's v0.1.0b12 says what reinstalling v0.1.0b11 leaves.
-- **Names** (maintainer 2026-12-20): keep them as they are ("Without" lower case: Bill without Solar or Battery); don't
-  shorten them (the savings and plans read with their group: "Electricity Savings Solar - Today"). Entity IDs and unique IDs never follow a rename.
+- **Names** (maintainer 2026-12-20): keep them as they are; don't shorten them. On their devices: **Electricity Bill
+  Today** (the Bill is just its period, no dash), **Electricity Bill Without Battery - Today** ("Without" capitalised),
+  **Electricity Savings Solar - Today**, **Electricity Savings Payback Solar** / **Payback Battery** / **Payback Solar
+  and Battery**. Entity IDs and unique IDs never follow a rename.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 - **The Utility Tariff Engine pin** is `requirements_engine.txt` (CI, `requirements_test.txt`) and `manifest.json`'s
   `requirements` (what Home Assistant installs); `test_manifest_and_requirements_pin_the_same_engine` checks they
