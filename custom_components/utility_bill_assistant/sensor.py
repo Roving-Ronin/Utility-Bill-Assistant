@@ -12,31 +12,25 @@ from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_LOAD_KWH,
-    CONF_WINDOW_HOURS,
-    DEFAULT_LOAD_KWH,
-    DEFAULT_WINDOW_HOURS,
     DOMAIN,
     UTILITIES,
     UTILITY_ELECTRICITY,
 )
-from .engine.windows import cheapest, now_window
 from .entity import UbaSensor
 from .utility_sensors import utility_sensors
 from .invoices import check, next_payment, unpaid, utility_of
-from .sources import forecast_points, uta_entity
+from .sources import uta_entity
 from .engine.savings import Day
 from .runtime import Runtime
 
 #: key: (name, icon, how to read it from a Day)
 FIGURES: dict[str, tuple[str, str, str]] = {
     "bill_actual": ("Bill", "mdi:receipt-text", "bill_actual"),
-    "bill_without_battery": ("Bill Without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
-    "bill_without_solar_battery": ("Bill Without Solar or Battery", "mdi:receipt-text-outline", "bill_no_solar"),
+    "bill_without_battery": ("Bill without Battery", "mdi:receipt-text-outline", "bill_no_battery"),
+    "bill_without_solar_battery": ("Bill without DER", "mdi:receipt-text-outline", "bill_no_solar"),
     "saving_solar": ("Solar Saving", "mdi:solar-power", "saving_solar"),
     "saving_battery": ("Battery Saving", "mdi:home-battery", "saving_battery"),
     "saving_total": ("Total Saving", "mdi:piggy-bank", "saving_total"),
@@ -50,7 +44,7 @@ PERIODS = {
     "year": "This Year",
     "lifetime": "Lifetime",
 }
-PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "Solar and Battery Payback"}
+PAYBACKS = {"solar": "Solar Payback", "battery": "Battery Payback", "total": "DER Payback"}
 
 
 async def async_setup_entry(
@@ -62,9 +56,9 @@ async def async_setup_entry(
     ]
     entities += [PaybackSensor(runtime, which) for which in PAYBACKS]
     entities += [EstimateSensor(runtime), YearForecastSensor(runtime), EfficiencySensor(runtime)]
-    best = BestTimeSensor(runtime)
-    entities += [best, SaveMoneySensor(runtime, best)]
+    entities.append(SaveMoneySensor(runtime))
     _move_next_instalment(hass, entry)
+    _remove_retired(hass, entry)
     for utility in utilities_shown(hass, runtime):
         entities += [LastInvoiceSensor(runtime, utility), NextPaymentSensor(runtime, utility)]
     entities += [InvestmentSensor(runtime, inv) for inv in runtime.settings.investments]
@@ -91,6 +85,17 @@ def _move_next_instalment(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if old == f"sensor.uba_{UTILITY_ELECTRICITY}_next_instalment":
         changes["new_entity_id"] = f"sensor.uba_{UTILITY_ELECTRICITY}_next_payment"
     registry.async_update_entity(old, **changes)
+
+
+#: Sensors this version no longer makes (left, they'd show as unavailable for good)
+RETIRED = ("best_time",)  # removed after v0.1.0b9: scheduling loads is EMHASS's, HAEO's, Energy Manager's
+
+
+def _remove_retired(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    registry = er.async_get(hass)
+    for key in RETIRED:
+        if entity_id := registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{UTILITY_ELECTRICITY}_{key}"):
+            registry.async_remove(entity_id)
 
 
 def _remove_unshown(hass: HomeAssistant, entry: ConfigEntry, made: set[str | None]) -> None:
@@ -249,7 +254,7 @@ class EfficiencySensor(UbaSensor):
 
     def __init__(self, runtime: Runtime) -> None:
         super().__init__(runtime, "average_rate")
-        self._attr_name = "Electricity Average Cost per kWh"
+        self._attr_name = "Electricity Cost per kWh"
         self._attr_native_unit_of_measurement = f"{runtime.hass.config.currency}/kWh"
 
     @property
@@ -278,70 +283,14 @@ class EfficiencySensor(UbaSensor):
         return attrs
 
 
-class BestTimeSensor(UbaSensor):
-    """The cheapest time to run a load in the price forecast, and what it saves against starting now."""
-
-    _attr_device_class = SensorDeviceClass.TIMESTAMP
-    _attr_icon = "mdi:clock-check"
-
-    def __init__(self, runtime: Runtime) -> None:
-        super().__init__(runtime, "best_time")
-        self._attr_name = "Electricity Best Time"
-        o = runtime.entry.options
-        self.hours = float(o.get(CONF_WINDOW_HOURS) or DEFAULT_WINDOW_HOURS)
-        self.load = float(o.get(CONF_LOAD_KWH) or DEFAULT_LOAD_KWH)
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if price := self.runtime.settings.import_price:
-            self.async_on_remove(
-                async_track_state_change_event(self.hass, [price], lambda _e: self.async_write_ha_state())
-            )
-
-    def _figures(self) -> dict[str, Any] | None:
-        entity = self.runtime.settings.import_price
-        state = self.hass.states.get(entity) if entity and self.hass else None
-        if state is None or not (points := forecast_points(state)):
-            return None
-        now = dt_util.utcnow()
-        length = timedelta(hours=self.hours)
-        window = cheapest(points, now, length)
-        if window is None:
-            return None
-        now_price = now_window(points, now, length)
-        out: dict[str, Any] = {
-            "start": window.start,
-            "end": window.end.isoformat(),
-            "average_price": round(window.price, 4),
-            "load_kwh": self.load,
-            "hours": self.hours,
-            "cost_then": round(window.price * self.load, 2),
-        }
-        if now_price is not None:
-            out |= {"price_now": round(now_price, 4), "cost_now": round(now_price * self.load, 2),
-                    "saving": round((now_price - window.price) * self.load, 2)}
-        return out
-
-    @property
-    def native_value(self) -> datetime | None:
-        f = self._figures()
-        return f["start"] if f else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        f = self._figures()
-        return {k: v for k, v in f.items() if k != "start"} if f else {}
-
-
 class SaveMoneySensor(UbaSensor):
     """Ways to pay less, each with what it's worth, from what's been counted. The state is how many there are."""
 
     _attr_icon = "mdi:lightbulb-on"
 
-    def __init__(self, runtime: Runtime, best: BestTimeSensor) -> None:
+    def __init__(self, runtime: Runtime) -> None:
         super().__init__(runtime, "save_money")
         self._attr_name = "Electricity Ways to Save"
-        self.best = best
 
     def _tips(self) -> list[dict[str, Any]]:
         tips: list[dict[str, Any]] = []
@@ -377,11 +326,6 @@ class SaveMoneySensor(UbaSensor):
                              f"bought {recent.grid_in:.0f} kWh at {bought * 100:.1f}c. Moving use into the sunny hours "
                              "(or a battery) is worth up to the difference.",
                              "worth": round(kwh * (bought - fit), 2), "per": "30 days"})
-        # The best time today
-        if (f := self.best._figures()) and (saving := f.get("saving")) and saving > 0.1:
-            start = dt_util.as_local(f["start"]).strftime("%H:%M")
-            tips.append({"tip": f"Run a {f['load_kwh']:g} kWh load at {start} rather than now: {saving:.2f} {money} less.",
-                         "worth": saving, "per": "load"})
         return tips
 
     @property

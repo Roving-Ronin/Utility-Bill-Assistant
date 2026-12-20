@@ -25,8 +25,6 @@ from .const import (
     CONF_BATTERY_INSTALLED,
     CONF_BATTERY_SAVED_BEFORE,
     CONF_BILL_DAY,
-    CONF_LOAD_KWH,
-    CONF_WINDOW_HOURS,
     CONF_COUNT_FROM,
     CONF_EXPORT_LIMIT,
     CONF_EXPORT_LIMIT_FIXED,
@@ -48,6 +46,7 @@ from .const import (
     CONF_SOLAR_SAVED_BEFORE,
     CONF_SUPPLY,
     CONF_SUPPLY_FIXED,
+    RETIRED_OPTIONS,
     DOMAIN,
     ENERGY_KEYS,
     NAME,
@@ -106,14 +105,6 @@ def prices_schema(values: dict[str, Any]) -> vol.Schema:
             _opt(CONF_EXPORT_PRICE, values): SENSOR,
             _opt(CONF_SUPPLY, values): SENSOR,
             _opt(CONF_SUPPLY_FIXED, values): RATE,
-            _opt(CONF_WINDOW_HOURS, values): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=0.5, max=12, step=0.5, unit_of_measurement="h",
-                                              mode=selector.NumberSelectorMode.BOX)
-            ),
-            _opt(CONF_LOAD_KWH, values): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=0.1, max=100, step=0.1, unit_of_measurement="kWh",
-                                              mode=selector.NumberSelectorMode.BOX)
-            ),
         }
     )
 
@@ -347,7 +338,7 @@ class _Steps:
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            for key in (CONF_EXPORT_PRICE, CONF_SUPPLY, CONF_SUPPLY_FIXED, CONF_WINDOW_HOURS, CONF_LOAD_KWH):
+            for key in (CONF_EXPORT_PRICE, CONF_SUPPLY, CONF_SUPPLY_FIXED, *RETIRED_OPTIONS):
                 self.values.pop(key, None)
             self.values.update(_clean(user_input))
             return await self.async_step_energy()

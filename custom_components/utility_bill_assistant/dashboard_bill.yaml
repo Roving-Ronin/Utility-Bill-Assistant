@@ -79,7 +79,7 @@ views:
             icon: mdi:flash
             tap_action:
               action: navigate
-              navigation_path: best-time
+              navigation_path: prices
           - type: markdown
             grid_options:
               columns: 12
@@ -452,8 +452,8 @@ views:
               <img width="100%" alt="Each line of the bill as paid and as it would have been without solar and a battery" src="data:image/svg+xml,{{ svg | urlencode }}">
               {% if not sym %}<font color="grey">In {{ unit }}.</font>{% endif %}
               {% endif %}
-  - title: Best time
-    path: best-time
+  - title: Prices
+    path: prices
     icon: mdi:clock-outline
     subview: true
     back_path: bill
@@ -513,33 +513,6 @@ views:
               {% endif %}
       - type: grid
         cards:
-          - type: heading
-            heading: Cheapest hours
-            icon: mdi:weather-night
-          - type: markdown
-            grid_options:
-              columns: 12
-            content: |-
-              {% set a = states('@@uba.best_time@@') | as_datetime %}
-              {% set b = state_attr('@@uba.best_time@@', 'end') | as_datetime(none) %}
-              {% if not a or not b %}
-              <ha-alert alert-type="info" title="No cheapest hours yet">Today's prices are not read yet, or the plan has one price all day.</ha-alert>
-              {% else %}
-              {% set a = a | as_local %}
-              {% set b = b | as_local %}
-              {% set t = now() %}
-              {% set on = a <= t < b %}
-              {% set gap = (((b if on else a) - t).total_seconds() / 60) | int %}
-              {% set svg %}<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 66' font-family='Roboto, Helvetica, Arial, sans-serif'>
-              <text x='4' y='38' font-size='34' font-weight='700' fill='#26a69a'>{{ a.strftime('%H:%M') }} to {{ b.strftime('%H:%M') }}</text>
-              <text x='4' y='58' font-size='13' fill='#8b8f98' fill-opacity='0.7'>{{ 'today' if a.date() == t.date() else 'tomorrow' if a.date() > t.date() else 'since yesterday' }}</text>
-              {% if gap >= 0 %}
-              <rect x='256' y='14' width='140' height='24' rx='12' fill='{{ '#4caf50' if on else '#8b8f98' }}' fill-opacity='0.18'/>
-              <text x='326' y='31' font-size='13' font-weight='600' text-anchor='middle' fill='{{ '#4caf50' if on else '#8b8f98' }}'>{{ 'on now, ' if on else 'starts in ' }}{{ gap // 60 }} h {{ gap % 60 }} min{{ ' left' if on else '' }}</text>
-              {% endif %}
-              </svg>{% endset %}
-              <img width="100%" alt="The cheapest hours run from {{ a.strftime('%H:%M') }} to {{ b.strftime('%H:%M') }}" src="data:image/svg+xml,{{ svg | urlencode }}">
-              {% endif %}
           - type: heading
             heading: What it costs to run
             icon: mdi:washing-machine

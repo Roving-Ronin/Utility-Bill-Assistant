@@ -272,20 +272,3 @@ def utilities_found(hass: HomeAssistant) -> str:
 
     return " · ".join(["Electricity: set up here", where("Gas", "gas"), where("Water", "water")])
 
-
-def forecast_points(state: Any) -> list[tuple[Any, float]]:
-    """A price sensor's forecast: Utility Tariff Assistant's `forecast` ({time, value}) or Amber's `forecasts`
-    ({start_time, per_kwh})."""
-    from homeassistant.util import dt as dt_util  # noqa: PLC0415
-
-    out = []
-    for item in state.attributes.get("forecast") or []:
-        t, v = dt_util.parse_datetime(str(item.get("time", ""))), item.get("value")
-        if t is not None and isinstance(v, int | float):
-            out.append((t, float(v)))
-    if not out:
-        for item in state.attributes.get("forecasts") or []:
-            t, v = dt_util.parse_datetime(str(item.get("start_time", ""))), item.get("per_kwh")
-            if t is not None and isinstance(v, int | float):
-                out.append((t, float(v)))
-    return out

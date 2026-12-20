@@ -35,8 +35,8 @@ ways:
 | | How it's priced |
 |---|---|
 | **Bill** | Your grid import and export as metered, at your plan, plus its supply charge |
-| **Bill Without Battery** | The same solar, no battery: solar covers the home first, the rest is exported up to your grid export limit; above it, it's curtailed and earns nothing |
-| **Bill Without Solar or Battery** | Everything from the grid, on the plan you'd be on without them (pick it from your Utility Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
+| **Bill without Battery** | The same solar, no battery: solar covers the home first, the rest is exported up to your grid export limit; above it, it's curtailed and earns nothing |
+| **Bill without DER** | Without solar or a battery (DER: distributed energy resources): everything from the grid, on the plan you'd be on without them (pick it from your Utility Tariff Assistant plans: often no feed-in, maybe a flat rate), with that plan's supply charge |
 
 From those: **Battery Saving** (without battery less actual), **Solar Saving** (without either less without
 battery) and **Total Saving** (they add up). A battery charged dear and used cheap shows as a negative saving: that's
@@ -99,12 +99,10 @@ give), hour by hour, then carries on every 5 minutes. Changing a setting recount
   **This Year**.
 - **Bill Estimate**: where this bill is heading at the rate so far. **Year Forecast**: this year so far, plus the rest
   at the last year's average a day.
-- **Average Cost per kWh** (this bill, supply and feed-in included), with where the home's energy came from (solar,
+- **Cost per kWh** (this bill, supply and feed-in included), with where the home's energy came from (solar,
   battery, grid) and what's always on (the quietest hour of each of the last 7 days) and what that costs a year.
-- **Best Time**: the cheapest time in the price forecast to run a load (2 hours and 2 kWh unless you set others),
-  with what it saves against starting now. Needs a price sensor with a forecast (Utility Tariff Assistant, Amber).
 - **Ways to Save**: a cheaper plan (from Utility Tariff Assistant's ranking), a battery that's costing money,
-  always-on use, cheap export you buy back dearer, the best time today, each with what it's worth.
+  always-on use, cheap export you buy back dearer, each with what it's worth.
 - **Your bills**: enter each bill in the integration's options (**Configure** > **Add a bill from your retailer**),
   with the **Add a bill** action (`utility_bill_assistant.add_invoice`), or many at once from a spreadsheet saved as
   CSV in your config folder (**Import from CSV**, `import_csv`: columns `type` (bill or payment), `start`,
@@ -128,16 +126,16 @@ Month**, **This Year** and **Lifetime** (since counting began):
 | Sensor | Entity ID |
 |---|---|
 | Electricity Bill | `sensor.uba_electricity_bill_actual_today` / `_month` / `_lifetime` |
-| Electricity Bill Without Battery | `sensor.uba_electricity_bill_without_battery_*` |
-| Electricity Bill Without Solar or Battery | `sensor.uba_electricity_bill_without_solar_battery_*` |
+| Electricity Bill without Battery | `sensor.uba_electricity_bill_without_battery_*` |
+| Electricity Bill without DER | `sensor.uba_electricity_bill_without_solar_battery_*` |
 | Electricity Solar Saving | `sensor.uba_electricity_saving_solar_*` |
 | Electricity Battery Saving | `sensor.uba_electricity_saving_battery_*` |
 | Electricity Total Saving | `sensor.uba_electricity_saving_total_*` |
 | Electricity Feed-in Earned (what export actually paid; already in the savings, not added) | `sensor.uba_electricity_export_earned_*` |
-| Electricity Solar / Battery / Solar and Battery Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
+| Electricity Solar / Battery / DER Payback (%) | `sensor.uba_electricity_payback_solar` / `_battery` / `_total` |
 | Electricity Bill Estimate, Year Forecast | `sensor.uba_electricity_bill_estimate`, `_year_forecast` |
-| Electricity Average Cost per kWh | `sensor.uba_electricity_average_rate` |
-| Electricity Best Time, Ways to Save | `sensor.uba_electricity_best_time`, `_save_money` |
+| Electricity Cost per kWh | `sensor.uba_electricity_average_rate` |
+| Electricity Ways to Save | `sensor.uba_electricity_save_money` |
 | Electricity Last Bill Entered, Next Payment | `sensor.uba_electricity_last_invoice`, `_next_payment` |
 
 The Bill sensors' attributes give the kWh behind them (home, grid, solar, battery), the energy cost and supply
@@ -193,7 +191,7 @@ strategy:
 It's built from your own entities each time it opens (renamed ones too), using Home Assistant's standard cards, so
 there's nothing to install. **Beta:** the electricity pages are a copy of Utility Tariffs' bill dashboard, card for
 card, on Utility Bill Assistant's and Utility Tariff Assistant's figures: **Electricity** (this bill and where it's
-heading, the price right now), **Save money**, **Savings**, **Best time**, **Tariff history**, **Efficiency**,
+heading, the price right now), **Save money**, **Savings**, **Prices** (today's prices, what a load costs now and at the cheapest), **Tariff history**, **Efficiency**,
 **This bill** and **Plan**. Cards for figures that aren't published yet say "No data yet" or show their own "not
 yet" note. **Gas** and **Water** pages follow when they're counted here, each with a **Meter Reading** tile: type
 your meter's figure into it there. To change it, open the dashboard's menu and **Take control**: you get the cards as YAML
@@ -230,7 +228,7 @@ It shows solar saved, battery saved, the total and the feed-in you were paid, wi
   [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (all MIT). Any code adapted from them is
   credited where it's used.
 - Bills checked against the meters, instalments, the CSV export and import, and other investments follow
-  [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (MIT); the bill, plan, efficiency, best-time,
+  [kakaki/ha-utility-costs](https://github.com/kakaki/ha-utility-costs) (MIT); the bill, plan, efficiency, prices (their best-time view),
   tariff-history and save-money pages follow Utility Tariffs' bill dashboard.
 - The dashboard's electricity pages are a copy of Utility Tariffs' bill dashboard
   ([macuistin/ha-utility-tariffs](https://github.com/macuistin/ha-utility-tariffs),

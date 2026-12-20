@@ -4,6 +4,25 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b10 (2026-12-20)
+
+### TL;DR
+- **Best Time is gone**: scheduling a load is better done by EMHASS, HAEO or Energy Manager, which know each load.
+  The dashboard's Best time page is now **Prices** (today's prices, what a load costs now and at the cheapest)
+- **Shorter names**: Bill without DER, Bill without Battery, DER Payback, Cost per kWh
+
+### Removed
+- The Electricity Best Time sensor (removed from the entity registry at start), its two settings (how long a load
+  runs, the energy it uses: dropped from saved settings when the prices step is next saved), the dashboard's
+  Cheapest hours card and the "run a load at … rather than now" tip in Ways to Save.
+
+### Changed
+- Names (entity IDs and unique IDs unchanged, so dashboards and history carry on; a name you set yourself stays):
+  Electricity Bill Without Solar or Battery is **Electricity Bill without DER** (DER: distributed energy resources,
+  here solar and a battery), Bill Without Battery is **Bill without Battery**, Solar and Battery Payback is **DER
+  Payback**, Average Cost per kWh is **Cost per kWh**.
+- The dashboard's Best time page is **Prices** (path `prices`).
+
 ## v0.1.0b9 (2026-12-19)
 
 ### TL;DR

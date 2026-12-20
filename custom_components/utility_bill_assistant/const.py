@@ -53,11 +53,8 @@ CONF_BATTERY_COST = "battery_cost"
 CONF_BATTERY_INSTALLED = "battery_installed"
 CONF_BATTERY_SAVED_BEFORE = "battery_saved_before"
 CONF_COUNT_FROM = "count_from"
-#: Best time: the length of a load and its energy (a dishwasher, a wash, an hour or two of car charging)
-CONF_WINDOW_HOURS = "window_hours"
-CONF_LOAD_KWH = "load_kwh"
-DEFAULT_WINDOW_HOURS = 2.0
-DEFAULT_LOAD_KWH = 2.0
+#: Options no longer used, dropped when the prices step is saved (Best Time's appliance, removed after v0.1.0b9)
+RETIRED_OPTIONS = ("window_hours", "load_kwh")
 
 #: Investments that replace something: [{id, name, cost, installed, sensor, replaced_per_kwh}]
 CONF_INVESTMENTS = "investments"
