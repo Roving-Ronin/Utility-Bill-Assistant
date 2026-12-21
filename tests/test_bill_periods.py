@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from custom_components.utility_bill_assistant.bill_periods import bill_fields, compare_periods, read_fields
+from custom_components.utility_bill_assistant.bill_periods import bill_fields, compare_periods, price_lines, read_fields
 
 #: CovaU SolarMax TOU on Essential Energy, as the library has it (a free window with a daily cap, a capped Super FiT)
 SOLARMAX = {
+    "supply_charge": {"rate": 2.29999, "unit": "per_day"},
     "import": {"periods": [
         {"id": "offpeak", "name": "Off-peak", "rate": 0.165},
         {"id": "free", "name": "Free", "tiers": [{"up_to_kwh": 50.0, "rate": 0.0}, {"use_period": "shoulder"}],
@@ -50,3 +51,17 @@ def test_lines_read_and_compared() -> None:
                     "difference_kwh": -0.05}
     assert next(r for r in rows if r["period"] == "super")["counted_kwh"] == 0.0
     assert all(r["counted_kwh"] is None for r in compare_periods(periods, None))
+
+
+def test_lines_priced_on_the_plan() -> None:
+    """The December bill (35 days, Cr $4.87): its lines on the plan come to what the retailer charged."""
+    periods = {
+        "import": {"offpeak": {"name": "Off-peak", "kwh": 1.47}, "peak": {"name": "Peak", "kwh": 0.95},
+                   "shoulder": {"name": "Shoulder", "kwh": 1.69}},
+        "export": {"super": {"name": "Super FiT", "kwh": 41.02}, "standard": {"name": "Standard FiT", "kwh": 1606.9}},
+    }
+    assert price_lines(SOLARMAX, periods, 35) == -4.87
+    # A capped period past its cap: the first step up to 30 kWh a day x the days, then the next period's rate
+    over = {"export": {"super": {"name": "Super FiT", "kwh": 40.0}}}
+    assert price_lines(SOLARMAX | {"supply_charge": {"rate": 0}}, over, 1) == round(-(30 * 0.15 + 10 * 0.05), 2)
+    assert price_lines(SOLARMAX, {"import": {"gone": {"name": "Gone", "kwh": 1}}}, 1) is None

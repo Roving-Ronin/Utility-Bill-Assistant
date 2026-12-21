@@ -95,6 +95,10 @@ async def test_every_plan_priced_three_ways(hass: HomeAssistant, freezer) -> Non
     assert done["reason"] == "bill_added"
     assert "Bought Anytime: bill 2.5 kWh, counted 2 kWh (+0.5)" in done["description_placeholders"]["periods"]
     assert "Sold FiT: bill 1 kWh, counted 1 kWh (+0)" in done["description_placeholders"]["periods"]
+    # Its lines on Beta (0.20 bought, 0.10 sold, $1.50 a day): 2.5 x 0.2 - 1 x 0.1 + 10 x 1.5; what was counted on Beta
+    # over those days: 2 x 0.2 - 1 x 0.1 + 15
+    assert "The bill's kWh priced on Beta - Flat: $15.40 (the bill is -0.10" in done["description_placeholders"]["periods"]
+    assert "What was counted, priced on Beta - Flat: $15.30 (the bill is +0.00" in done["description_placeholders"]["periods"]
     bill = entry.runtime_data.invoices[-1]
     assert bill["import_kwh"] == 2.5 and bill["export_kwh"] == 1.0 and bill["plan"] == "Beta - Flat"
     assert bill["periods"]["import"]["anytime"] == {"name": "Anytime", "kwh": 2.5}

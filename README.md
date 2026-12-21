@@ -115,7 +115,8 @@ give; but never before the first day your energy sensors have statistics for), h
   a notification. **Entered in the options, an electricity bill has a kWh box for each period of your plan in use**
   (from Utility Tariff Assistant: Peak, Off-peak, Free, Super FiT...), each named with its rate as the plan has it;
   fill in the lines your bill shows (a period's steps added up) and each is checked against what was counted for it on
-  that plan. Without a plan in use, it asks for the kWh bought and sold in total. Gas and water bills (pick the **Utility**) go on their own device. With the
+  that plan. The lines are also priced on the plan (bought less sold, plus the supply charge), and what was counted
+  for the bill's days is priced on it too, so a bill checks even from before your price sensors kept history. Without a plan in use, it asks for the kWh bought and sold in total. Gas and water bills (pick the **Utility**) go on their own device. With the
   bill's figures (gas: heating value and correction factor, and the reads if you like; water: the kL or the reads)
   their days are counted from them and the next bill period starts the day after, and the bill is checked against
   what those days come to on your plan. **Read a bill with AI** reads those figures off gas and water bills too. **Payments** (`add_payment`, `payment_made`): a bill's due
