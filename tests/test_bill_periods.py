@@ -65,3 +65,29 @@ def test_lines_priced_on_the_plan() -> None:
     over = {"export": {"super": {"name": "Super FiT", "kwh": 40.0}}}
     assert price_lines(SOLARMAX | {"supply_charge": {"rate": 0}}, over, 1) == round(-(30 * 0.15 + 10 * 0.05), 2)
     assert price_lines(SOLARMAX, {"import": {"gone": {"name": "Gone", "kwh": 1}}}, 1) is None
+
+
+async def test_bill_by_bill(hass, freezer) -> None:  # noqa: ANN001
+    """Last Bill's `bills`: each bill before this one that was counted, oldest first; a part-counted one says so."""
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+
+    from custom_components.utility_bill_assistant.bill_view import last_bill
+    from custom_components.utility_bill_assistant.engine.billing import BillCycle
+    from custom_components.utility_bill_assistant.engine.savings import Ledger
+
+    await hass.config.async_set_time_zone("Australia/Sydney")
+    freezer.move_to("2026-12-20 02:00:00+00:00")
+    ledger = Ledger()
+    day = date(2026, 10, 15)  # counting began part way through October
+    while day < date(2026, 12, 20):
+        ledger.day(day).supply_actual = 2.0
+        day += timedelta(days=1)
+    runtime = SimpleNamespace(hass=hass, ledger=ledger, cycle=lambda: BillCycle(day=1),
+                              comparison=SimpleNamespace(by_title=lambda _title: None))
+    out = last_bill(runtime)
+    assert [(b["period_start"], b["total"], b["whole"]) for b in out["bills"]] == [
+        ("2026-10-01", 34.0, False), ("2026-11-01", 60.0, True)]
+    assert out["bills"][0]["days_recorded"] == 17 and out["bills"][0]["days_in_period"] == 31
+    assert out["bills_per_day"] == {"cost": 2.0, "days": 30}
+    assert out["period_start"] == "2026-11-01" and len(out["days"]) == 30

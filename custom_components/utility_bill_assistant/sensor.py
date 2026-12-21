@@ -20,6 +20,7 @@ from .const import (
     UTILITY_ELECTRICITY,
 )
 from .entity import UbaSensor, device_identifier, main_device_info
+from . import bill_view
 from .plan_sensors import in_use_title, plan_sensors
 from .utility_sensors import utility_sensors
 from .invoices import check, next_payment, unpaid, utility_of
@@ -163,6 +164,12 @@ class FigureSensor(UbaSensor):
     _attr_state_class = SensorStateClass.TOTAL
     _attr_suggested_display_precision = 2
 
+    #: The This bill page's figures (bill_view): shown, not kept in the recorder's history
+    _unrecorded_attributes = frozenset({
+        "rows", "lines", "days", "bills", "bills_per_day", "days_left", "days_priced", "days_in_period",
+        "period_start", "next_period_start", "projected_bill",
+    })
+
     def __init__(self, runtime: Runtime, key: str, period: str) -> None:
         super().__init__(runtime, f"{key}_{period}", group=FIGURE_GROUPS[key],
                          object_id=object_id(key, period))
@@ -214,6 +221,10 @@ class FigureSensor(UbaSensor):
             attrs["unpriced_kwh"] = round(d.unpriced, 3)
         if d.mismatch > 0.0005:
             attrs["meter_mismatch_kwh"] = round(d.mismatch, 3)
+        if self.period == "bill":
+            attrs |= bill_view.this_bill(self.runtime)
+        elif self.period == "last_bill":
+            attrs |= bill_view.last_bill(self.runtime)
         return attrs
 
 

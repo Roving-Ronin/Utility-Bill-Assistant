@@ -64,7 +64,7 @@ views:
               {% endif %}
           - type: tile
             entity: "@@uba.save_money@@"
-            name: Ways to save, worth up to
+            name: Ways to save
             icon: mdi:lightbulb-on-outline
             color: green
             grid_options:
