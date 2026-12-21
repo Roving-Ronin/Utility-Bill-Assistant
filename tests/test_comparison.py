@@ -81,6 +81,31 @@ async def test_every_plan_priced_three_ways(hass: HomeAssistant, freezer) -> Non
     assert {"tip": "Alpha - Flat would have cost $9.75 less this bill so far.", "worth": 9.75,
             "per": "this bill"} in tips
 
+    # The This bill page: the bill's lines on the plan in use (Beta: 2 kWh at 0.20, 1 sold at 0.10, $1.50 a day), each
+    # day, where it's heading; Bill by bill has no earlier bill yet
+    bill = hass.states.get("sensor.uba_electricity_bill").attributes
+    rows = {r["line"]: r for r in bill["rows"]}
+    assert rows["Anytime"]["paid"] == 0.4 and rows["Feed-in: FiT"]["paid"] == -0.1
+    assert rows["Supply charge"]["paid"] == 30.0  # 20 days
+    total = rows["Total at your plan's rates"]
+    assert total["total"] is True and total["paid"] == 30.3 and total["last"] is None
+    assert total["projected"] == pytest.approx(30.3 / 20 * 31, abs=0.02)
+    assert bill["period_start"] == "2026-12-01" and bill["days_in_period"] == 31 and bill["days_left"] == 11
+    second = next(d for d in bill["days"] if d["date"] == "2026-12-02")
+    assert second["lines"] == {"Anytime": 0.4, "Feed-in: FiT": -0.1, "Supply charge": 1.5}
+    assert [line["line"] for line in bill["lines"]][0] == "Supply charge"
+    last = hass.states.get("sensor.uba_electricity_bill_last_bill").attributes
+    assert last["bills"] == [] and last["bills_per_day"] is None
+    # ...and the page's cards draw them
+    from homeassistant.helpers.template import Template
+
+    from custom_components.utility_bill_assistant.dashboard import build_dashboard
+
+    page = next(v for v in build_dashboard(hass)["views"] if v["title"] == "This bill")
+    drawn = " ".join(Template(c["content"], hass).async_render(parse_result=False)
+                     for s in page["sections"] for c in s["cards"] if c["type"] == "markdown")
+    assert "No day yet" not in drawn and "Anytime" in drawn and "Feed-in" in drawn
+
     # A bill line by line: a kWh box for each of the plan in use's periods, each checked against what was counted
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     form = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "add_bill"})

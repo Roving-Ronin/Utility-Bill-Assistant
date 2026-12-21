@@ -4,6 +4,27 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b20 (2026-12-21)
+
+### TL;DR
+- The dashboard's **This bill** page fills in: **Line by line** (each of your plan's periods so far, where it's
+  heading and the last bill), **Day by day** and **Bill by bill** (up to twelve bills)
+- The **Ways to save** tile says how many there are, not "worth up to 1"
+
+### Fixed
+- **Line by line** showed $0.00, **Day by day** "No day yet" and **Bill by bill** "One bill so far" whatever had been
+  counted: the page (from Utility Tariffs' bill dashboard) reads figures the Bill sensors didn't publish. This Bill and
+  Last Bill now carry them (`bill_view.py`):
+  - **Line by line**: each period of the plan in use (Peak, Off-peak, Free...), each feed-in and the supply charge,
+    so far, heading for (at the pace so far) and on the last bill, with the change. They're the plan comparison's
+    meters for the plan in use at its rates (the price sensors don't say which period a kWh was in), so their total
+    is labelled "at your plan's rates" and can differ a little from Bill so far.
+  - **Day by day**: each day's bill (as UBA counts it) split by those lines, the days to come at the recent pace, and
+    the last bill's days.
+  - **Bill by bill**: up to twelve bills back, each with its days counted and what it came to a day.
+  - Kept out of the recorder's history (they're redrawn from the count), so they add nothing to the database.
+- **Ways to save** read "worth up to 1": its number is how many ways there are. It's now named **Ways to save**.
+
 ## v0.1.0b19 (2026-12-21)
 
 ### TL;DR
