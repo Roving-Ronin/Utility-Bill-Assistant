@@ -10,7 +10,7 @@ credit where there is one.
 - A new bill's **Amount** starts at 0, not −100000
 
 ### Fixed
-- **Add a bill** (and the **Add bill** action) showed −100000 in Amount, the box's lowest allowed figure, so a bill
+- **Add a bill** (the settings form and the action) showed −100000 in Amount, the box's lowest allowed figure, so a bill
   saved without changing it was entered as a $100,000 credit. It now starts at 0.
 
 ## v0.1.0b16 (2026-12-20)
