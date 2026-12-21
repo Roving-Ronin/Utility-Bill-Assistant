@@ -11,6 +11,14 @@ add_invoice:
         date:
     amount:
       required: true
+      default: 0
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: 0.01
+          mode: box
+    opening_balance:
       selector:
         number:
           min: -100000

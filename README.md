@@ -109,8 +109,13 @@ give; but never before the first day your energy sensors have statistics for), h
   `end`, `amount`, `import_kwh`, `export_kwh`, `due`, `kind`, `utility`, `note`). Or let an AI read it: upload a photo or PDF of the
   bill in **Media**, then run **Read a bill with AI** (`read_bill`) with any AI Task entity (OpenAI, Google,
   Ollama...): it returns the period, total and kWh it read, and adds the bill if you tick **Add it**. Check what it
-  read: an AI can misread a bill. An electricity bill is checked against what the meters recorded for exactly its days, and a bill 10 %
-  or more off raises a notification. Gas and water bills (pick the **Utility**) go on their own device. With the
+  read: an AI can misread a bill. The **Amount** is positive for a bill you pay and negative for a credit (Cr $4.87 is
+  −4.87); the optional **Opening balance** (negative in credit) gives the account's balance after the bill. An
+  electricity bill is checked against what the meters recorded for exactly its days, and a bill 10 % or more off raises
+  a notification. **Entered in the options, an electricity bill has a kWh box for each period of your plan in use**
+  (from Utility Tariff Assistant: Peak, Off-peak, Free, Super FiT...), each named with its rate as the plan has it;
+  fill in the lines your bill shows (a period's steps added up) and each is checked against what was counted for it on
+  that plan. Without a plan in use, it asks for the kWh bought and sold in total. Gas and water bills (pick the **Utility**) go on their own device. With the
   bill's figures (gas: heating value and correction factor, and the reads if you like; water: the kL or the reads)
   their days are counted from them and the next bill period starts the day after, and the bill is checked against
   what those days come to on your plan. **Read a bill with AI** reads those figures off gas and water bills too. **Payments** (`add_payment`, `payment_made`): a bill's due

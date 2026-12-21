@@ -1,0 +1,52 @@
+"""An electricity bill's form built from the plan in use: a box a period, named and priced as the plan has them."""
+
+from __future__ import annotations
+
+from custom_components.utility_bill_assistant.bill_periods import bill_fields, compare_periods, read_fields
+
+#: CovaU SolarMax TOU on Essential Energy, as the library has it (a free window with a daily cap, a capped Super FiT)
+SOLARMAX = {
+    "import": {"periods": [
+        {"id": "offpeak", "name": "Off-peak", "rate": 0.165},
+        {"id": "free", "name": "Free", "tiers": [{"up_to_kwh": 50.0, "rate": 0.0}, {"use_period": "shoulder"}],
+         "tier_reset": "day"},
+        {"id": "peak", "name": "Peak", "rate": 0.45331},
+        {"id": "shoulder", "name": "Shoulder", "rate": 0.27478, "default": True},
+    ]},
+    "export": {"periods": [
+        {"id": "super", "name": "Super FiT", "tiers": [{"up_to_kwh": 30.0, "rate": 0.15}, {"use_period": "standard"}],
+         "tier_reset": "day"},
+        {"id": "standard", "name": "Standard FiT", "rate": 0.05, "default": True},
+    ]},
+}
+
+
+def test_a_box_for_each_period_with_its_rates() -> None:
+    fields = bill_fields(SOLARMAX)
+    assert list(fields) == [
+        "Bought: Off-peak (16.5c/kWh)",
+        "Bought: Free (0c for the first 50 kWh a day, then Shoulder's rate)",
+        "Bought: Peak (45.331c/kWh)",
+        "Bought: Shoulder (27.478c/kWh)",
+        "Sold: Super FiT (15c for the first 30 kWh a day, then Standard FiT's rate)",
+        "Sold: Standard FiT (5c/kWh)",
+    ]
+    assert fields["Bought: Peak (45.331c/kWh)"] == ("import", "peak", "Peak")
+    assert bill_fields(None) == {} and bill_fields({"versions": []}) == {}  # no periods to read: the totals instead
+
+
+def test_lines_read_and_compared() -> None:
+    fields = bill_fields(SOLARMAX)
+    # The bill of 11 Nov - 15 Dec 2026: the free window's 76.62 kWh isn't a line (it's $0), so its box is left empty
+    periods = read_fields(fields, {
+        "Bought: Off-peak (16.5c/kWh)": 1.47, "Bought: Peak (45.331c/kWh)": 0.95,
+        "Bought: Shoulder (27.478c/kWh)": 1.69, "Sold: Super FiT (15c for the first 30 kWh a day, then Standard FiT's "
+        "rate)": 41.02, "Sold: Standard FiT (5c/kWh)": 1606.9,
+    })
+    assert set(periods["import"]) == {"offpeak", "peak", "shoulder"}
+    rows = compare_periods(periods, {"import": {"peak": 1.0, "free": 76.6}, "export": {"standard": 1606.9}})
+    peak = next(r for r in rows if r["period"] == "peak")
+    assert peak == {"stream": "import", "period": "peak", "name": "Peak", "bill_kwh": 0.95, "counted_kwh": 1.0,
+                    "difference_kwh": -0.05}
+    assert next(r for r in rows if r["period"] == "super")["counted_kwh"] == 0.0
+    assert all(r["counted_kwh"] is None for r in compare_periods(periods, None))

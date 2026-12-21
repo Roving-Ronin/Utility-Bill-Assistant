@@ -505,11 +505,34 @@ class UtilityBillAssistantConfigFlow(_Steps, ConfigFlow, domain=DOMAIN):
         return UtilityBillAssistantOptionsFlow()
 
 
-#: Every bill's own fields: its dates, its total in dollars (negative for a credit) and a note
+def _balance_line(checked: dict[str, Any]) -> str:
+    """The account after the bill, when its opening balance was given: in credit below 0."""
+    if (closing := checked.get("closing_balance")) is None:
+        return ""
+    return f" The account is now {'in credit by' if closing < 0 else 'owing'} ${abs(closing):.2f}."
+
+
+def _period_check(checked: dict[str, Any]) -> str:
+    """An electricity bill's lines beside what was counted for each, for the closing message."""
+    from .bill_periods import period_lines  # noqa: PLC0415
+
+    if not checked.get("periods"):
+        return ""
+    note = "" if checked.get("periods_complete") else " (not every day of the bill was counted on this plan)"
+    return f"\n\nBy period{note}:\n{period_lines(checked['periods'])}"
+
+
+#: Each period's kWh on a bill
+KWH = selector.NumberSelector(selector.NumberSelectorConfig(
+    min=0, step="any", unit_of_measurement="kWh", mode=selector.NumberSelectorMode.BOX))
+#: Every bill's own fields: its dates, its total in dollars (negative for a credit; 0 to start with, not the selector's
+#: minimum, which the box showed before) and a note
 BILL_COMMON = {
     vol.Required("start"): DATE,
     vol.Required("end"): DATE,
-    vol.Required("amount"): selector.NumberSelector(selector.NumberSelectorConfig(
+    vol.Required("amount", default=0): selector.NumberSelector(selector.NumberSelectorConfig(
+        min=-100000, max=100000, step=0.01, unit_of_measurement="$", mode=selector.NumberSelectorMode.BOX)),
+    vol.Optional("opening_balance"): selector.NumberSelector(selector.NumberSelectorConfig(
         min=-100000, max=100000, step=0.01, unit_of_measurement="$", mode=selector.NumberSelectorMode.BOX)),
 }
 NOTE = {vol.Optional("note"): selector.TextSelector()}
@@ -683,17 +706,52 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         """A water bill: its days counted from its kL or reads, priced on the plan."""
         return await self._bill_form(UTILITY_WATER, user_input)
 
+    def _electricity_bill_form(self) -> vol.Schema:
+        """The plan in use's periods, a kWh box each, when its periods can be read; else the two totals."""
+        from .bill_periods import bill_fields  # noqa: PLC0415
+        from .plan_sensors import in_use_title  # noqa: PLC0415
+
+        runtime = self.config_entry.runtime_data
+        found = runtime.comparison.by_title(in_use_title(runtime))
+        self._bill_fields = bill_fields(found[1]) if found else {}
+        self._bill_plan = (found[0], in_use_title(runtime)) if found and self._bill_fields else None
+        if not self._bill_fields:
+            return BILL_FORM
+        return vol.Schema({
+            **BILL_COMMON,
+            **{vol.Optional(label): KWH for label in self._bill_fields},
+            **NOTE,
+        })
+
+    def _bill_placeholders(self, utility: str) -> dict[str, str]:
+        if utility != UTILITY_ELECTRICITY:
+            return {}
+        if self._bill_plan:
+            return {"plan": f" Each line is a period of {self._bill_plan[1]}, the plan in use: enter the kWh the bill "
+                            "shows for it (a period's steps added up), and leave out a line the bill doesn't have."}
+        return {"plan": ""}
+
     async def _bill_form(self, utility: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        from .bill_periods import read_fields  # noqa: PLC0415
+
         step = f"add_{utility}_bill"
-        schema = BILL_FORMS[utility]
+        if user_input is None or not hasattr(self, "_bill_schema"):
+            schema = self._electricity_bill_form() if utility == UTILITY_ELECTRICITY else BILL_FORMS[utility]
+            self._bill_schema = schema
+        schema = self._bill_schema
+        placeholders = self._bill_placeholders(utility)
         if user_input is not None:
-            data = _dates(dict(user_input)) | {"utility": utility}
+            fields = getattr(self, "_bill_fields", {}) if utility == UTILITY_ELECTRICITY else {}
+            data = {k: v for k, v in user_input.items() if k not in fields}
+            data = _dates(data) | {"utility": utility}
             data["start"], data["end"] = cv.date(data["start"]), cv.date(data["end"])
             if data["end"] < data["start"]:
                 return self.async_show_form(step_id=step, data_schema=self.add_suggested_values_to_schema(
-                    schema, user_input), errors={"end": "end_before_start"})
+                    schema, user_input), errors={"end": "end_before_start"}, description_placeholders=placeholders)
+            if fields and (periods := read_fields(fields, user_input)):
+                data |= {"periods": periods, "plan_entry": self._bill_plan[0], "plan": self._bill_plan[1]}
             return await self._save_bill(data, step, user_input)
-        return self.async_show_form(step_id=step, data_schema=schema)
+        return self.async_show_form(step_id=step, data_schema=schema, description_placeholders=placeholders)
 
     async def _save_bill(self, data: dict[str, Any], step: str, user_input: dict[str, Any]) -> ConfigFlowResult:
         from homeassistant.exceptions import ServiceValidationError  # noqa: PLC0415
@@ -703,7 +761,7 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         try:
             checked = await async_add_invoice(self.hass, self.config_entry.runtime_data, data)
         except ServiceValidationError as err:  # the bill's figures couldn't be counted
-            schema = BILL_FORMS[data["utility"]]
+            schema = self._bill_schema
             return self.async_show_form(
                 step_id=step, data_schema=self.add_suggested_values_to_schema(schema, user_input),
                 errors={"base": "refused"},
@@ -718,6 +776,8 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
                 "counted": f"{checked['counted']:.2f}",
                 "difference": f"{checked['difference']:+.2f}",
                 "complete": "" if checked["complete"] else " Some of its days weren't counted.",
+                "periods": _period_check(checked),
+                "balance": _balance_line(checked),
             },
         )
 

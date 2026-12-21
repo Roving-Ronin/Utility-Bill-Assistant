@@ -130,6 +130,14 @@ class Comparison:
 
     # ----- results -----
 
+    def by_title(self, title: str | None) -> tuple[str, dict[str, Any], PlanMeter] | None:
+        """A compared plan by its entry's title (the plan in use is named by title): entry id, its plan, its meter as
+        metered."""
+        for entry_id, info in self.entries.items():
+            if title and info.get("title") == title and (meter := self.meters.get(entry_id, {}).get("metered")):
+                return entry_id, info["plan"], meter
+        return None
+
     def results(self, today: date) -> dict[str, dict[str, Any]]:
         """Each plan's bills: entry id -> title, slug, and per scenario this bill (`total`) and the last."""
         out: dict[str, dict[str, Any]] = {}
