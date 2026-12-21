@@ -92,20 +92,33 @@ def compare_periods(
 
 
 def price_lines(plan: dict[str, Any], periods: dict[str, dict[str, Any]], days: int) -> float | None:
-    """What the bill's lines come to on the plan: each line's kWh at its period's rate (a capped period's first step up
-    to the cap, per day x the bill's days or once a bill, then the next rate), bought less sold, plus the daily supply
-    charge for the days. None when a line's period isn't in the plan any more."""
-    total = 0.0
+    """What the bill's lines come to on the plan (`priced_lines`' total)."""
+    priced = priced_lines(plan, periods, days)
+    return None if priced is None else priced["total"]
+
+
+def priced_lines(plan: dict[str, Any], periods: dict[str, dict[str, Any]], days: int) -> dict[str, Any] | None:
+    """The bill's lines on the plan, as a bill sets them out: each line's kWh at its period's rate (a capped period's
+    first step up to the cap, per day x the bill's days or once a bill, then the next rate), each rounded to the cent,
+    sold lines negative; the daily supply charge for the days; the total. None when a line's period isn't in the plan
+    any more."""
+    lines: list[dict[str, Any]] = []
     for stream, sign in (("import", 1.0), ("export", -1.0)):
         by_id = {p["id"]: p for p in ((plan.get(stream) or {}).get("periods") or [])}
+        names = {p["id"]: p.get("name") or p["id"] for p in by_id.values()}
         for period_id, item in (periods.get(stream) or {}).items():
             if (period := by_id.get(period_id)) is None:
                 return None
-            total += sign * round(_line_cost(period, by_id, float(item["kwh"]), days), 2)  # a bill rounds each line
+            kwh = float(item["kwh"])
+            lines.append({
+                "stream": stream, "period": period_id, "name": item.get("name") or names[period_id], "kwh": kwh,
+                "rate": _rate_text(period, names), "cost": sign * round(_line_cost(period, by_id, kwh, days), 2),
+            })
     supply = plan.get("supply_charge") or {}
-    if supply.get("unit", "per_day") == "per_day":
-        total += round(float(supply.get("rate") or 0.0) * days, 2)
-    return round(total, 2)
+    rate = float(supply.get("rate") or 0.0) if supply.get("unit", "per_day") == "per_day" else 0.0
+    supply_cost = round(rate * days, 2)
+    total = round(sum(line["cost"] for line in lines) + supply_cost, 2)
+    return {"lines": lines, "supply": {"days": days, "rate": rate, "cost": supply_cost}, "total": total}
 
 
 def _line_cost(period: dict[str, Any], by_id: dict[str, dict[str, Any]], kwh: float, days: int) -> float:

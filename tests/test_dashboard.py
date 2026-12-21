@@ -51,7 +51,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     # Utility Tariffs' bill dashboard, page for page, on our entities (a renamed one too)
     titles = [v["title"] for v in config["views"]]
     assert titles == ["Electricity", "Save money", "Savings", "Prices", "Tariff history", "Efficiency", "This bill",
-                      "Plan"]
+                      "Plan", "Bills"]
     assert "sensor.my_saving_bill" in used
     assert "sensor.uba_electricity_saving_battery_bill" in used
     # Every entity a card names exists, but those nobody publishes yet (a card's visibility condition, here)
@@ -60,7 +60,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert "@@" not in text and "electricity_tariff" not in text
     assert "sensor.uba_electricity_bill_estimate" in text  # day X of Y and where the bill is heading
     types = {c["type"] for v in config["views"] for s in v["sections"] for c in s["cards"]}
-    assert types <= {"heading", "tile", "markdown", "custom:uba-plan-comparison-card"}
+    assert types <= {"heading", "tile", "markdown", "custom:uba-plan-comparison-card", "custom:uba-bills-card"}
     # A tile on a figure nobody publishes yet says so, rather than "Entity not available"
     savings = next(v for v in config["views"] if v["title"] == "Savings")
     assert any("Share of the bill saved" in c.get("content", "") and "No data yet" in c["content"]

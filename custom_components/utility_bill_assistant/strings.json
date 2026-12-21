@@ -475,6 +475,76 @@
         }
       }
     },
+    "update_invoice": {
+      "name": "Edit a bill",
+      "description": "Replaces a bill's figures with these (its id stays) and checks it again, as Add a bill does. Returns the comparison.",
+      "fields": {
+        "id": {
+          "name": "Id",
+          "description": "The bill's id (in Last Bill Entered's invoices, or the Bills card)."
+        },
+        "start": {
+          "name": "From",
+          "description": "The first day the bill covers."
+        },
+        "end": {
+          "name": "To",
+          "description": "The last day the bill covers."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "The bill's total, GST included: positive for a bill you pay, negative for a credit (a bill that leaves you owed money: Cr $4.87 is -4.87)."
+        },
+        "opening_balance": {
+          "name": "Opening balance",
+          "description": "Optional: the account's balance before this bill, as the bill prints it (Opening Balance). Negative when in credit (Cr $69.04 is -69.04). The balance after this bill is this plus the amount."
+        },
+        "import_kwh": {
+          "name": "kWh bought",
+          "description": "The usage on the bill, to compare with the meters (electricity only)."
+        },
+        "export_kwh": {
+          "name": "kWh exported",
+          "description": "The feed-in on the bill (electricity only)."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Anything to remember, e.g. an estimated read."
+        },
+        "utility": {
+          "name": "Utility",
+          "description": "Electricity, gas or water (gas and water once their plan is chosen in the settings). Electricity if empty."
+        },
+        "heating_value": {
+          "name": "Heating value",
+          "description": "Gas: the bill's heating value (MJ/m³). With the correction factor, the bill's days are counted from it."
+        },
+        "correction": {
+          "name": "Correction factor",
+          "description": "Gas: the bill's pressure correction factor."
+        },
+        "usage_kl": {
+          "name": "Water used (kL)",
+          "description": "Water: the kL on the bill (or give the reads). The bill's days are then counted from it."
+        },
+        "start_read": {
+          "name": "Start read",
+          "description": "Gas (m³) or water (kL): the meter's reading at the bill's start."
+        },
+        "end_read": {
+          "name": "End read",
+          "description": "Gas (m³) or water (kL): the meter's reading at the bill's end."
+        },
+        "usage_mj": {
+          "name": "Gas used (MJ)",
+          "description": "Gas: the MJ the bill prints, for a bill without meter reads (the heating value and correction factor turn it back into m³)."
+        },
+        "next_read": {
+          "name": "Next scheduled meter read",
+          "description": "Gas or water: the date the bill gives for the next read (the next bill period starts the day after)."
+        }
+      }
+    },
     "add_payment": {
       "name": "Add a payment",
       "description": "Adds a payment due on a day: a bill's due date, an instalment, a regular payment (bill smoothing) or a direct debit. Its utility's Next Payment sensor shows the next one, and a notification comes a few days before it's due.",

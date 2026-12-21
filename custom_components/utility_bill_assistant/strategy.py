@@ -16,6 +16,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 
+from . import bills_ws
 from .const import DOMAIN
 from .dashboard import TEMPLATE_KEY, build_dashboard, entity_ids, load_template
 
@@ -28,11 +29,12 @@ _LOGGER = logging.getLogger(__name__)
 WS_TYPE = f"{DOMAIN}/dashboard"
 WS_ENTITIES = f"{DOMAIN}/entities"
 FRONTEND = Path(__file__).parent / "frontend"
-#: Served path → file: the dashboard strategy, the savings card and the plan comparison card
+#: Served path → file: the dashboard strategy, the savings card, the plan comparison card and the bills card
 SCRIPTS = {
     f"/{DOMAIN}/utility-bill-assistant-strategy.js": FRONTEND / "utility-bill-assistant-strategy.js",
     f"/{DOMAIN}/uba-savings-card.js": FRONTEND / "uba-savings-card.js",
     f"/{DOMAIN}/uba-plan-comparison-card.js": FRONTEND / "uba-plan-comparison-card.js",
+    f"/{DOMAIN}/uba-bills-card.js": FRONTEND / "uba-bills-card.js",
 }
 SCRIPT_PATH = next(iter(SCRIPTS))
 _REGISTERED = f"{DOMAIN}_strategy_registered"
@@ -51,6 +53,7 @@ async def async_register_strategy(hass: HomeAssistant) -> None:
     hass.data[TEMPLATE_KEY] = await hass.async_add_executor_job(load_template)
     websocket_api.async_register_command(hass, ws_dashboard)
     websocket_api.async_register_command(hass, ws_entities)
+    bills_ws.async_register(hass)
     if getattr(hass, "http", None) is None:
         return
     version = str((await async_get_integration(hass, DOMAIN)).version)
