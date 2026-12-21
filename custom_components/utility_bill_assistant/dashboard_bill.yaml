@@ -181,6 +181,16 @@ views:
               action: navigate
               navigation_path: plan
           - type: tile
+            entity: "@@uba.last_invoice@@"
+            name: Bills entered
+            icon: mdi:file-document-multiple-outline
+            color: indigo
+            grid_options:
+              columns: 6
+            tap_action:
+              action: navigate
+              navigation_path: bills
+          - type: tile
             entity: "@@none.tariff_price_changes@@"
             name: Tariff price changes
             icon: mdi:chart-line
@@ -1261,3 +1271,16 @@ views:
               <img width="100%" alt="Your last bill line by line on {{ rival.plan | e }}" src="data:image/svg+xml,{{ svg | urlencode }}">
               <font color="grey" size="2">The same half hours on the {{ 'cheapest' if rival.bill < ns.a else 'next cheapest' }} plan. A rate the other plan does not have shows as a dash.{{ '' if sym else ' In ' ~ unit ~ '.' }}</font>
               {% endif %}
+  - title: Bills
+    path: bills
+    icon: mdi:file-document-multiple-outline
+    subview: true
+    back_path: bill
+    type: sections
+    max_columns: 1
+    sections:
+      - type: grid
+        cards:
+          - type: custom:uba-bills-card
+            grid_options:
+              columns: 12

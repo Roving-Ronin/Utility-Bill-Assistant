@@ -4,6 +4,32 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b19 (2026-12-21)
+
+### TL;DR
+- **A Bills page on the dashboard** (Electricity → Bills entered): every bill with its checks and breakdown, totals
+  by year, and the account's balance
+- **Admins add, edit and delete bills there**; everyone else can only look
+- A new **Edit a bill** action (`update_invoice`)
+
+### Added
+- **The Bills card** (`custom:uba-bills-card`, on the dashboard's new Bills page; a tab per utility when there's gas
+  or water too):
+  - **The account**: in credit or owing, from the latest bill's balance after it (its opening balance + amount) less
+    payments marked paid since.
+  - **Totals** by the year a bill ends in, and in all: how many bills, the total, a day's average, and for electricity
+    the kWh bought and sold.
+  - **Every bill**, newest first: its dates, days, amount (Cr for a credit) and how it checks. Tap one for its
+    breakdown: each line on your plan (kWh, the plan's rate, $), the supply charge and the total; each line beside what
+    was counted; the checks (the bill's kWh on your plan, what was counted on your plan, the meters at the recorded
+    prices); the account before and after; the note.
+  - **Add a bill, Edit, Delete** (admins only: Home Assistant refuses the card's save and delete commands for anyone
+    else). The form is the one Configure > Add a bill shows: an electricity bill's kWh boxes are its plan's periods
+    (an edit keeps the plan it was entered on, while that plan is still in Utility Tariff Assistant). Delete asks first.
+- **Edit a bill** (`utility_bill_assistant.update_invoice`): the bill's id and its new figures, as Add a bill takes
+  them; its id stays and it's checked again.
+- A bill entered line by line keeps its breakdown (`lines_detail`) for the card.
+
 ## v0.1.0b18 (2026-12-21)
 
 ### TL;DR

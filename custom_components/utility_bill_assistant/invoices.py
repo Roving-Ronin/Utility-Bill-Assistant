@@ -40,7 +40,7 @@ from .const import (
     UTILITY_WATER,
 )
 
-from .bill_periods import compare_periods, counted_bill, counted_by_period, price_lines
+from .bill_periods import compare_periods, counted_bill, counted_by_period, priced_lines
 from .engine.savings import Day
 
 if TYPE_CHECKING:
@@ -213,7 +213,9 @@ def _count_bill(runtime: Runtime, utility: str, data: dict[str, Any]) -> tuple[d
     return result, "counted"
 
 
-async def async_add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:
+async def async_add_invoice(
+    hass: HomeAssistant, runtime: Runtime, data: dict[str, Any], bill_id: str | None = None
+) -> dict[str, Any]:
     """Add a bill (dates as `date`s), check it (electricity against the meters, gas and water against what their days
     come to on the plan in use, once counted), notify when it's off. Returns the check."""
     if data["end"] < data["start"]:
@@ -222,7 +224,7 @@ async def async_add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[st
     _check_utility(runtime, utility)
     priced, why = (None, "") if utility == UTILITY_ELECTRICITY else _count_bill(runtime, utility, data)
     invoice = {
-        "id": uuid.uuid4().hex[:8],
+        "id": bill_id or uuid.uuid4().hex[:8],
         "start": data["start"].isoformat(),
         "end": data["end"].isoformat(),
         "amount": float(data["amount"]),
@@ -241,7 +243,11 @@ async def async_add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[st
         invoice["priced"] = (priced or {}).get("bill")
         if priced:
             invoice["priced_parts"] = {k: v for k, v in priced.items() if k != "bill"}
-    runtime.invoices.append(invoice)
+    place = next((n for n, i in enumerate(runtime.invoices) if i["id"] == bill_id), None) if bill_id else None
+    if place is None:
+        runtime.invoices.append(invoice)
+    else:  # an edit: the bill keeps its place and id
+        runtime.invoices[place] = invoice
     runtime.saved()
     checked = check(runtime, invoice)
     _notify_difference(hass, checked)
@@ -263,7 +269,9 @@ def _periods_of(data: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"periods": periods, "plan_entry": data.get("plan_entry"), "plan": data.get("plan")}
     if (plan := data.get("plan_data")) is not None:
         days = (data["end"] - data["start"]).days + 1
-        out["lines_priced"] = price_lines(plan, periods, days)
+        if (priced := priced_lines(plan, periods, days)) is not None:
+            out["lines_priced"] = priced["total"]
+            out["lines_detail"] = {"lines": priced["lines"], "supply": priced["supply"]}
     for stream, key in (("import", "import_kwh"), ("export", "export_kwh")):
         if data.get(key) is None and periods.get(stream):
             out[key] = round(sum(item["kwh"] for item in periods[stream].values()), 3)
@@ -284,6 +292,21 @@ def _check_periods(runtime: Runtime, invoice: dict[str, Any], start: date, end: 
         "periods": compare_periods(invoice["periods"], counted), "periods_complete": covered == days,
         "plan_counted": on_plan, "plan_counted_difference": round(invoice["amount"] - on_plan, 2),
     }
+
+
+async def async_update_invoice(hass: HomeAssistant, runtime: Runtime, bill_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Replace a bill with new figures (an edit), checked again; its id stays."""
+    if not any(i["id"] == bill_id for i in runtime.invoices):
+        raise ServiceValidationError(f"No bill with id {bill_id}")
+    return await async_add_invoice(hass, runtime, data, bill_id)
+
+
+def remove_invoice(runtime: Runtime, bill_id: str) -> None:
+    before = len(runtime.invoices)
+    runtime.invoices = [i for i in runtime.invoices if i["id"] != bill_id]
+    if len(runtime.invoices) == before:
+        raise ServiceValidationError(f"No bill with id {bill_id}")
+    runtime.saved()
 
 
 def add_payment(runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:
@@ -435,13 +458,12 @@ def async_register(hass: HomeAssistant) -> None:
     async def add_invoice_action(call: ServiceCall) -> ServiceResponse:
         return await async_add_invoice(hass, _runtime(hass), dict(call.data))
 
-    async def remove_invoice(call: ServiceCall) -> None:
-        runtime = _runtime(hass)
-        before = len(runtime.invoices)
-        runtime.invoices = [i for i in runtime.invoices if i["id"] != call.data["id"]]
-        if len(runtime.invoices) == before:
-            raise ServiceValidationError(f"No bill with id {call.data['id']}")
-        runtime.saved()
+    async def remove_invoice_action(call: ServiceCall) -> None:
+        remove_invoice(_runtime(hass), call.data["id"])
+
+    async def update_invoice_action(call: ServiceCall) -> ServiceResponse:
+        data = dict(call.data)
+        return await async_update_invoice(hass, _runtime(hass), data.pop("id"), data)
 
     async def add_payment_action(call: ServiceCall) -> ServiceResponse:
         return add_payment(_runtime(hass), dict(call.data))
@@ -494,7 +516,9 @@ def async_register(hass: HomeAssistant) -> None:
         return {"path": str(path), "rows": max(0, text.count("\n") - 1)}
 
     hass.services.async_register(DOMAIN, "add_invoice", add_invoice_action, ADD_INVOICE, SupportsResponse.OPTIONAL)
-    hass.services.async_register(DOMAIN, "remove_invoice", remove_invoice, BY_ID)
+    hass.services.async_register(DOMAIN, "remove_invoice", remove_invoice_action, BY_ID)
+    hass.services.async_register(DOMAIN, "update_invoice", update_invoice_action,
+                                 ADD_INVOICE.extend({vol.Required("id"): cv.string}), SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "add_payment", add_payment_action, ADD_PAYMENT, SupportsResponse.OPTIONAL)
     async def read_bill_action(call: ServiceCall) -> ServiceResponse:
         return await read_bill(hass, dict(call.data))
