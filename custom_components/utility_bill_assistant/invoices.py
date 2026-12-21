@@ -40,7 +40,7 @@ from .const import (
     UTILITY_WATER,
 )
 
-from .bill_periods import compare_periods, counted_by_period
+from .bill_periods import compare_periods, counted_bill, counted_by_period, price_lines
 from .engine.savings import Day
 
 if TYPE_CHECKING:
@@ -261,6 +261,9 @@ def _periods_of(data: dict[str, Any]) -> dict[str, Any]:
     if not (periods := data.get("periods")):
         return {}
     out: dict[str, Any] = {"periods": periods, "plan_entry": data.get("plan_entry"), "plan": data.get("plan")}
+    if (plan := data.get("plan_data")) is not None:
+        days = (data["end"] - data["start"]).days + 1
+        out["lines_priced"] = price_lines(plan, periods, days)
     for stream, key in (("import", "import_kwh"), ("export", "export_kwh")):
         if data.get(key) is None and periods.get(stream):
             out[key] = round(sum(item["kwh"] for item in periods[stream].values()), 3)
@@ -269,11 +272,18 @@ def _periods_of(data: dict[str, Any]) -> dict[str, Any]:
 
 def _check_periods(runtime: Runtime, invoice: dict[str, Any], start: date, end: date, days: int) -> dict[str, Any]:
     """Each line's kWh beside what the plan comparison counted for it on the bill's plan, over exactly its days."""
+    out: dict[str, Any] = {}
+    if (priced := invoice.get("lines_priced")) is not None:
+        out |= {"lines_priced": priced, "lines_difference": round(invoice["amount"] - priced, 2)}
     found = runtime.comparison.by_title(invoice.get("plan"))
     if found is None:
-        return {"periods": compare_periods(invoice["periods"], None), "periods_complete": False}
+        return out | {"periods": compare_periods(invoice["periods"], None), "periods_complete": False}
     counted, covered = counted_by_period(found[2], start, end)
-    return {"periods": compare_periods(invoice["periods"], counted), "periods_complete": covered == days}
+    on_plan = counted_bill(found[2], start, end)
+    return out | {
+        "periods": compare_periods(invoice["periods"], counted), "periods_complete": covered == days,
+        "plan_counted": on_plan, "plan_counted_difference": round(invoice["amount"] - on_plan, 2),
+    }
 
 
 def add_payment(runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:

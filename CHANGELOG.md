@@ -4,6 +4,25 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b18 (2026-12-21)
+
+### TL;DR
+- An electricity bill entered line by line is now **priced on your plan** two ways, exports included: its own kWh
+  lines, and what UBA counted for its days
+- Both work for bills from before your price sensors kept history
+
+### Added
+- **The bill's kWh priced on the plan**: each line at its period's rate on the plan in use (a capped period's first
+  step up to the cap, then the next rate), bought less sold, plus the daily supply charge for the bill's days, each
+  line rounded to the cent as a bill is. It needs no price history, so an older bill checks too: the December SolarMax
+  bill's lines come to −$4.87, its Cr $4.87. The bill keeps it (`lines_priced`; `lines_difference` in the check).
+- **What was counted, priced on the plan**: the plan comparison's meters for the plan in use over exactly the bill's
+  days (bought less sold, from the meters' kWh and the plan's rates, plus the supply charge), `plan_counted` /
+  `plan_counted_difference`.
+- The closing message shows both beside the bill. Before, the only figure was the meters' count priced from the price
+  sensors' history: with no history for the bill's days, its energy and feed-in came to nothing and only the supply
+  charge was left ($80.50 against a bill of −$4.87).
+
 ## v0.1.0b17 (2026-12-21)
 
 ### TL;DR

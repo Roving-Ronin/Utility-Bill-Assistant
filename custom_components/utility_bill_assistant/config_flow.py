@@ -518,8 +518,16 @@ def _period_check(checked: dict[str, Any]) -> str:
 
     if not checked.get("periods"):
         return ""
+    plan = checked.get("plan") or "the plan"
     note = "" if checked.get("periods_complete") else " (not every day of the bill was counted on this plan)"
-    return f"\n\nBy period{note}:\n{period_lines(checked['periods'])}"
+    text = ""
+    if (priced := checked.get("lines_priced")) is not None:
+        text += (f"\n\nThe bill's kWh priced on {plan}: ${priced:.2f} (the bill is "
+                 f"{checked['lines_difference']:+.2f} from that).")
+    if (counted := checked.get("plan_counted")) is not None:
+        text += (f"\n\nWhat was counted, priced on {plan}: ${counted:.2f} (the bill is "
+                 f"{checked['plan_counted_difference']:+.2f} from that){note}.")
+    return text + f"\n\nBy period{note}:\n{period_lines(checked['periods'])}"
 
 
 #: Each period's kWh on a bill
@@ -714,7 +722,7 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
         runtime = self.config_entry.runtime_data
         found = runtime.comparison.by_title(in_use_title(runtime))
         self._bill_fields = bill_fields(found[1]) if found else {}
-        self._bill_plan = (found[0], in_use_title(runtime)) if found and self._bill_fields else None
+        self._bill_plan = (found[0], in_use_title(runtime), found[1]) if found and self._bill_fields else None
         if not self._bill_fields:
             return BILL_FORM
         return vol.Schema({
@@ -749,7 +757,8 @@ class UtilityBillAssistantOptionsFlow(_Steps, OptionsFlow):
                 return self.async_show_form(step_id=step, data_schema=self.add_suggested_values_to_schema(
                     schema, user_input), errors={"end": "end_before_start"}, description_placeholders=placeholders)
             if fields and (periods := read_fields(fields, user_input)):
-                data |= {"periods": periods, "plan_entry": self._bill_plan[0], "plan": self._bill_plan[1]}
+                data |= {"periods": periods, "plan_entry": self._bill_plan[0], "plan": self._bill_plan[1],
+                         "plan_data": self._bill_plan[2]}
             return await self._save_bill(data, step, user_input)
         return self.async_show_form(step_id=step, data_schema=schema, description_placeholders=placeholders)
 

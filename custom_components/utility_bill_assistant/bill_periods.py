@@ -91,6 +91,58 @@ def compare_periods(
     return rows
 
 
+def price_lines(plan: dict[str, Any], periods: dict[str, dict[str, Any]], days: int) -> float | None:
+    """What the bill's lines come to on the plan: each line's kWh at its period's rate (a capped period's first step up
+    to the cap, per day x the bill's days or once a bill, then the next rate), bought less sold, plus the daily supply
+    charge for the days. None when a line's period isn't in the plan any more."""
+    total = 0.0
+    for stream, sign in (("import", 1.0), ("export", -1.0)):
+        by_id = {p["id"]: p for p in ((plan.get(stream) or {}).get("periods") or [])}
+        for period_id, item in (periods.get(stream) or {}).items():
+            if (period := by_id.get(period_id)) is None:
+                return None
+            total += sign * round(_line_cost(period, by_id, float(item["kwh"]), days), 2)  # a bill rounds each line
+    supply = plan.get("supply_charge") or {}
+    if supply.get("unit", "per_day") == "per_day":
+        total += round(float(supply.get("rate") or 0.0) * days, 2)
+    return round(total, 2)
+
+
+def _line_cost(period: dict[str, Any], by_id: dict[str, dict[str, Any]], kwh: float, days: int) -> float:
+    tiers = period.get("tiers")
+    if tiers is None:
+        return kwh * float(period.get("rate") or 0.0)
+    cost, left = 0.0, kwh
+    per = days if period.get("tier_reset", "day") == "day" else 1
+    for tier in tiers:
+        if left <= 0:
+            break
+        if "use_period" in tier:
+            other = by_id.get(tier["use_period"]) or {}
+            return cost + left * float(other.get("rate") or 0.0)
+        take = left if tier.get("up_to_kwh") is None else min(left, float(tier["up_to_kwh"]) * per)
+        cost += take * float(tier["rate"])
+        left -= take
+    return cost
+
+
+def counted_bill(meter: Any, start: date, end: date) -> float:
+    """What a plan's meter (as metered) priced over `start`..`end`: bought less sold, plus each day's supply charge."""
+    total = 0.0
+    for stream, sign in (("import", 1.0), ("export", -1.0)):
+        if (ledger := meter.ledgers.get(stream)) is None:
+            continue
+        buckets = list(ledger.history.values())
+        if (today := ledger.buckets.get("day")) is not None:
+            buckets.append(today)
+        total += sign * sum(b.total_cost for b in buckets if start <= b.start <= end)
+    day = start
+    while day <= end:
+        total += meter.resolver.plan_for(day).supply_charge
+        day = date.fromordinal(day.toordinal() + 1)
+    return round(total, 2)
+
+
 def period_lines(rows: list[dict[str, Any]]) -> str:
     """The check, a line a period, for the form's closing message."""
     lines = []

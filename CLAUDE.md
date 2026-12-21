@@ -205,6 +205,10 @@ Tests never touch the network.
   `periods` (stream -> period id -> name, kWh) with `plan` / `plan_entry`; `check` puts each beside what the comparison's
   metered meter for that plan counted over the bill's days (`counted_by_period`: ledger history + today's bucket;
   `periods_complete`). A tiered period's kWh are its window's (the engine's rule), so the bill's steps are added up.
+  Priced on the plan two ways (v0.1.0b18): the lines (`bill_periods.price_lines`, at entry from the pinned plan:
+  `lines_priced`, each line rounded to the cent; a capped period's first step up to cap x days for a daily reset)
+  and the comparison's meter over the bill's days (`counted_bill`: ledger costs + each day's supply: `plan_counted`).
+  Neither needs price statistics, which the meters' own count (`counted`) does.
   No plan in use: the two totals. The action keeps the totals only.
 - **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =
   `replaced_per_kwh` - the export price when the interval exported, else the import price (`_count_investments`,
