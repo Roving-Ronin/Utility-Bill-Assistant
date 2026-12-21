@@ -505,11 +505,12 @@ class UtilityBillAssistantConfigFlow(_Steps, ConfigFlow, domain=DOMAIN):
         return UtilityBillAssistantOptionsFlow()
 
 
-#: Every bill's own fields: its dates, its total in dollars (negative for a credit) and a note
+#: Every bill's own fields: its dates, its total in dollars (negative for a credit; 0 to start with, not the selector's
+#: minimum, which the box showed before) and a note
 BILL_COMMON = {
     vol.Required("start"): DATE,
     vol.Required("end"): DATE,
-    vol.Required("amount"): selector.NumberSelector(selector.NumberSelectorConfig(
+    vol.Required("amount", default=0): selector.NumberSelector(selector.NumberSelectorConfig(
         min=-100000, max=100000, step=0.01, unit_of_measurement="$", mode=selector.NumberSelectorMode.BOX)),
 }
 NOTE = {vol.Optional("note"): selector.TextSelector()}

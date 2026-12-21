@@ -354,6 +354,8 @@ async def test_bill_and_payment_forms(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_bill"})
     assert result["step_id"] == "add_electricity_bill"  # electricity alone: no Utility question
     assert {"import_kwh", "export_kwh"} <= {str(k) for k in result["data_schema"].schema}
+    amount = next(k for k in result["data_schema"].schema if str(k) == "amount")
+    assert amount.default() == 0  # not the selector's minimum (-100000)
     bad = await hass.config_entries.options.async_configure(
         result["flow_id"], {"start": "2026-12-10", "end": "2026-12-01", "amount": 10}
     )

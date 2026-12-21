@@ -11,6 +11,7 @@ add_invoice:
         date:
     amount:
       required: true
+      default: 0
       selector:
         number:
           min: -100000

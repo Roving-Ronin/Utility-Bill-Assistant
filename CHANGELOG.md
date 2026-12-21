@@ -4,6 +4,15 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b17 (2026-12-21)
+
+### TL;DR
+- A new bill's **Amount** starts at 0, not −100000
+
+### Fixed
+- **Add a bill** (and the **Add bill** action) showed −100000 in Amount, the box's lowest allowed figure, so a bill
+  saved without changing it was entered as a $100,000 credit. It now starts at 0.
+
 ## v0.1.0b16 (2026-12-20)
 
 ### TL;DR
