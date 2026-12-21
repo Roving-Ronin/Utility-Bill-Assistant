@@ -18,6 +18,13 @@ add_invoice:
           max: 100000
           step: 0.01
           mode: box
+    opening_balance:
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: 0.01
+          mode: box
     import_kwh:
       selector:
         number:

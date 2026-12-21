@@ -360,11 +360,13 @@ async def test_bill_and_payment_forms(hass: HomeAssistant) -> None:
         result["flow_id"], {"start": "2026-12-10", "end": "2026-12-01", "amount": 10}
     )
     assert bad["errors"] == {"end": "end_before_start"}
-    done = await hass.config_entries.options.async_configure(
-        bad["flow_id"], {"start": "2026-12-01", "end": "2026-12-10", "amount": 10}
+    done = await hass.config_entries.options.async_configure(  # a credit, on an account already in credit
+        bad["flow_id"], {"start": "2026-12-01", "end": "2026-12-10", "amount": -4.87, "opening_balance": -69.04}
     )
     assert done["type"] is FlowResultType.ABORT and done["reason"] == "bill_added"
-    assert entry.runtime_data.invoices[0]["amount"] == 10
+    assert done["description_placeholders"]["balance"] == " The account is now in credit by $73.91."
+    bill = entry.runtime_data.invoices[0]
+    assert (bill["amount"], bill["opening_balance"], bill["closing_balance"]) == (-4.87, -69.04, -73.91)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "add_payment"})
     assert "utility" not in {str(k) for k in result["data_schema"].schema}  # electricity alone: no Utility choice

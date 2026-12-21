@@ -81,6 +81,24 @@ async def test_every_plan_priced_three_ways(hass: HomeAssistant, freezer) -> Non
     assert {"tip": "Alpha - Flat would have cost $9.75 less this bill so far.", "worth": 9.75,
             "per": "this bill"} in tips
 
+    # A bill line by line: a kWh box for each of the plan in use's periods, each checked against what was counted
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "add_bill"})
+    labels = {str(k) for k in form["data_schema"].schema}
+    assert {"Bought: Anytime (20c/kWh)", "Sold: FiT (10c/kWh)"} <= labels
+    assert "import_kwh" not in labels  # the totals come from the lines
+    assert "Beta - Flat, the plan in use" in form["description_placeholders"]["plan"]
+    done = await hass.config_entries.options.async_configure(form["flow_id"], {
+        "start": "2026-12-01", "end": "2026-12-10", "amount": 15.30, "Bought: Anytime (20c/kWh)": 2.5,
+        "Sold: FiT (10c/kWh)": 1.0,
+    })
+    assert done["reason"] == "bill_added"
+    assert "Bought Anytime: bill 2.5 kWh, counted 2 kWh (+0.5)" in done["description_placeholders"]["periods"]
+    assert "Sold FiT: bill 1 kWh, counted 1 kWh (+0)" in done["description_placeholders"]["periods"]
+    bill = entry.runtime_data.invoices[-1]
+    assert bill["import_kwh"] == 2.5 and bill["export_kwh"] == 1.0 and bill["plan"] == "Beta - Flat"
+    assert bill["periods"]["import"]["anytime"] == {"name": "Anytime", "kwh": 2.5}
+
     # A plan added in Utility Tariff Assistant: priced from the bill's start, its sensors added
     add_plan(hass, "uta_gamma_flat", "Gamma - Flat", flat_plan("Gamma", 0.10, 0.50, 0.00))
     async_fire_time_changed(hass, local(20, 12, 6))

@@ -7,11 +7,27 @@ credit where there is one.
 ## v0.1.0b17 (2026-12-21)
 
 ### TL;DR
-- A new bill's **Amount** starts at 0, not −100000
+- **An electricity bill line by line**: a kWh box for each period of your plan in use (Peak, Off-peak, Free, Super
+  FiT...), each checked against what was counted for it
+- **Opening balance**: the account before the bill, so you see where it stands after it
+- A new bill's **Amount** starts at 0, not −100000, and says which way round credits go
+
+### Added
+- **The electricity bill form follows your plan** (Configure > Add a bill): with a plan in use in Utility Tariff
+  Assistant, the two boxes "kWh bought" and "kWh exported" become one per period of that plan, bought and sold, each
+  named with its rate as the plan has it ("Bought: Peak (45.331c/kWh)", "Sold: Super FiT (15c for the first 30 kWh a
+  day, then Standard FiT's rate)"). Fill in the lines the bill shows (a period's steps added up); a $0 period the bill
+  leaves out (a free window) stays empty. Once added, each line is shown beside what was counted for that period on that
+  plan over exactly the bill's days, and the bill keeps them (Last Bill Entered's `periods`). The totals are worked out
+  from the lines. Without a plan in use (or with one whose periods can't be read) the form keeps the two totals.
+- **Opening balance** (optional, every bill form and the action): the account's balance before the bill, as printed
+  (negative in credit: Cr $69.04 is −69.04). The bill keeps it and the balance after it (`closing_balance`, opening +
+  amount: −69.04 + −4.87 = −73.91, in credit by $73.91), and the closing message says which.
 
 ### Fixed
 - **Add a bill** (the settings form and the action) showed −100000 in Amount, the box's lowest allowed figure, so a bill
-  saved without changing it was entered as a $100,000 credit. It now starts at 0.
+  saved without changing it was entered as a $100,000 credit. It now starts at 0, and its help says a credit is
+  negative (Cr $4.87 is −4.87) and a bill you pay positive.
 
 ## v0.1.0b16 (2026-12-20)
 

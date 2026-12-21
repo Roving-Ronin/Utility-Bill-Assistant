@@ -234,6 +234,7 @@
           "start": "From",
           "end": "To",
           "amount": "Amount",
+          "opening_balance": "Opening balance",
           "note": "Note",
           "start_read": "Start read (m³)",
           "end_read": "End read (m³)",
@@ -243,7 +244,8 @@
           "usage_mj": "Gas used (MJ)"
         },
         "data_description": {
-          "amount": "The bill's total, GST included.",
+          "amount": "The bill's total, GST included: positive for a bill you pay, negative for a credit (a bill that leaves you owed money: Cr $4.87 is -4.87).",
+          "opening_balance": "Optional: the account's balance before this bill, as the bill prints it (Opening Balance). Negative when in credit (Cr $69.04 is -69.04). The balance after this bill is this plus the amount.",
           "start_read": "The meter's reads as printed on the bill (m³, not MJ). With a meter sensor they're optional: the counted days are scaled to them.",
           "heating_value": "As printed on the bill, 30-45 MJ/m³.",
           "correction": "As printed on the bill (pressure or correction factor), 0.8-1.2.",
@@ -257,6 +259,7 @@
           "start": "From",
           "end": "To",
           "amount": "Amount",
+          "opening_balance": "Opening balance",
           "note": "Note",
           "usage_kl": "Water used (kL)",
           "start_read": "Start read (kL)",
@@ -264,7 +267,8 @@
           "next_read": "Next scheduled meter read (optional)"
         },
         "data_description": {
-          "amount": "The bill's total.",
+          "amount": "The bill's total: positive for a bill you pay, negative for a credit (a bill that leaves you owed money: Cr $4.87 is -4.87).",
+          "opening_balance": "Optional: the account's balance before this bill, as the bill prints it (Opening Balance). Negative when in credit (Cr $69.04 is -69.04). The balance after this bill is this plus the amount.",
           "usage_kl": "Or leave it empty and enter the start and end reads."
         }
       },
@@ -361,17 +365,19 @@
       },
       "add_electricity_bill": {
         "title": "Add an electricity bill",
-        "description": "The bill's dates and total in dollars, GST included (negative for a credit). It's checked against what your meters recorded for exactly those days, and the kWh against the meters' kWh.",
+        "description": "The bill's dates and total in dollars, GST included (negative for a credit). It's checked against what your meters recorded for exactly those days, and the kWh against the meters' kWh.{plan}",
         "data": {
           "start": "From",
           "end": "To",
           "amount": "Amount",
+          "opening_balance": "Opening balance",
           "note": "Note",
           "import_kwh": "kWh bought (optional)",
           "export_kwh": "kWh exported (optional)"
         },
         "data_description": {
-          "amount": "The bill's total, GST included."
+          "amount": "The bill's total, GST included: positive for a bill you pay, negative for a credit (a bill that leaves you owed money: Cr $4.87 is -4.87).",
+          "opening_balance": "Optional: the account's balance before this bill, as the bill prints it (Opening Balance). Negative when in credit (Cr $69.04 is -69.04). The balance after this bill is this plus the amount."
         }
       }
     },
@@ -380,11 +386,11 @@
       "refused": "The bill's figures can't be counted: {detail}"
     },
     "abort": {
-      "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}",
+      "bill_added": "Bill added. The meters recorded {counted} for those days: the bill is {difference} from that.{complete}{balance}{periods}",
       "bill_kept": "Bill added to {utility}, {why}.",
       "payment_added": "Payment added.",
       "no_investments": "There are no investments to remove.",
-      "bill_added_counted": "Bill added and counted: its days come to {counted} on your plan, so the bill is {difference} from that.",
+      "bill_added_counted": "Bill added and counted: its days come to {counted} on your plan, so the bill is {difference} from that.{balance}",
       "nothing_to_remove": "Neither gas nor water is set up here."
     }
   },
@@ -407,7 +413,11 @@
         },
         "amount": {
           "name": "Amount",
-          "description": "The bill's total, GST included (negative for a credit)."
+          "description": "The bill's total, GST included: positive for a bill you pay, negative for a credit (a bill that leaves you owed money: Cr $4.87 is -4.87)."
+        },
+        "opening_balance": {
+          "name": "Opening balance",
+          "description": "Optional: the account's balance before this bill, as the bill prints it (Opening Balance). Negative when in credit (Cr $69.04 is -69.04). The balance after this bill is this plus the amount."
         },
         "import_kwh": {
           "name": "kWh bought",

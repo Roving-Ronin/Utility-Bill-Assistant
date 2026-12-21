@@ -40,6 +40,7 @@ from .const import (
     UTILITY_WATER,
 )
 
+from .bill_periods import compare_periods, counted_by_period
 from .engine.savings import Day
 
 if TYPE_CHECKING:
@@ -56,6 +57,7 @@ ADD_INVOICE = vol.Schema(
         vol.Required("start"): cv.date,
         vol.Required("end"): cv.date,
         vol.Required("amount"): vol.Coerce(float),
+        vol.Optional("opening_balance"): vol.Coerce(float),
         vol.Optional("import_kwh"): vol.Coerce(float),
         vol.Optional("export_kwh"): vol.Coerce(float),
         vol.Optional("note", default=""): cv.string,
@@ -145,6 +147,8 @@ def check(runtime: Runtime, invoice: dict[str, Any]) -> dict[str, Any]:
         "days": days,
         "complete": covered == days,
     }
+    if invoice.get("periods"):
+        out |= _check_periods(runtime, invoice, start, end, days)
     return out
 
 
@@ -225,6 +229,8 @@ async def async_add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[st
         "import_kwh": data.get("import_kwh"),
         "export_kwh": data.get("export_kwh"),
         "note": data.get("note") or "",
+        **_periods_of(data),
+        **_balances(data),
         "utility": data.get("utility") or UTILITY_ELECTRICITY,
     }
     if utility != UTILITY_ELECTRICITY:  # kWh are electricity's
@@ -240,6 +246,34 @@ async def async_add_invoice(hass: HomeAssistant, runtime: Runtime, data: dict[st
     checked = check(runtime, invoice)
     _notify_difference(hass, checked)
     return checked
+
+
+def _balances(data: dict[str, Any]) -> dict[str, Any]:
+    """The account before this bill (as the bill prints it: negative in credit) and after it: opening + the bill."""
+    if (opening := data.get("opening_balance")) is None:
+        return {}
+    return {"opening_balance": round(float(opening), 2), "closing_balance": round(float(opening) + float(data["amount"]), 2)}
+
+
+def _periods_of(data: dict[str, Any]) -> dict[str, Any]:
+    """A bill's kWh line by line (`periods`: stream -> period id -> name, kWh; the plan it was entered on), with the
+    totals taken from its lines when not given."""
+    if not (periods := data.get("periods")):
+        return {}
+    out: dict[str, Any] = {"periods": periods, "plan_entry": data.get("plan_entry"), "plan": data.get("plan")}
+    for stream, key in (("import", "import_kwh"), ("export", "export_kwh")):
+        if data.get(key) is None and periods.get(stream):
+            out[key] = round(sum(item["kwh"] for item in periods[stream].values()), 3)
+    return out
+
+
+def _check_periods(runtime: Runtime, invoice: dict[str, Any], start: date, end: date, days: int) -> dict[str, Any]:
+    """Each line's kWh beside what the plan comparison counted for it on the bill's plan, over exactly its days."""
+    found = runtime.comparison.by_title(invoice.get("plan"))
+    if found is None:
+        return {"periods": compare_periods(invoice["periods"], None), "periods_complete": False}
+    counted, covered = counted_by_period(found[2], start, end)
+    return {"periods": compare_periods(invoice["periods"], counted), "periods_complete": covered == days}
 
 
 def add_payment(runtime: Runtime, data: dict[str, Any]) -> dict[str, Any]:

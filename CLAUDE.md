@@ -197,6 +197,15 @@ Tests never touch the network.
   figures, or with the utility not set up, it's only kept (`counting` says why). An invoice is only
   "complete" when every one of its days was counted; a notification only for complete ones. A gas or water bill or
   payment needs that utility set up here (or one entered before), so it has a device to show on.
+  **Amount**: positive to pay, negative a credit; defaults to 0 (the selector's minimum showed otherwise). Optional
+  `opening_balance` (negative in credit) keeps `closing_balance` = opening + amount. **An electricity bill line by line**
+  (v0.1.0b17, maintainer 2026-12-21: totals can't check a time-of-use bill): the options form has a kWh box per period
+  of the plan in use (`bill_periods.bill_fields` from the pinned plan of the UTA entry `plan_sensors.in_use_title`
+  names; the label is the field key, `Bought: Peak (45.331c/kWh)`, since dynamic fields have no translations), stored as
+  `periods` (stream -> period id -> name, kWh) with `plan` / `plan_entry`; `check` puts each beside what the comparison's
+  metered meter for that plan counted over the bill's days (`counted_by_period`: ledger history + today's bucket;
+  `periods_complete`). A tiered period's kWh are its window's (the engine's rule), so the bill's steps are added up.
+  No plan in use: the two totals. The action keeps the totals only.
 - **Investments** (options `investments`, id fixed at creation; unique ID `…_investment_<id>`): saving a kWh =
   `replaced_per_kwh` - the export price when the interval exported, else the import price (`_count_investments`,
   `Day.extras` id -> [kWh, saving]). Adding or removing one changes the options: a recount.
