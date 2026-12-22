@@ -360,7 +360,7 @@ const STYLE = `
   .error { color: var(--error-color, #db4437); margin: 8px 0; }
   table { width: 100%; border-collapse: collapse; font-size: 0.9em; margin: 6px 0; }
   th, td { text-align: right; padding: 3px 6px; white-space: nowrap; }
-  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th:first-child, td:first-child { text-align: left; white-space: nowrap; }
   th { color: var(--secondary-text-color); font-weight: 500; border-bottom: 1px solid var(--divider-color, #ddd); }
   tr.sum td { border-top: 1px solid var(--divider-color, #ddd); font-weight: 500; }
   td.rate { color: var(--secondary-text-color); white-space: normal; }

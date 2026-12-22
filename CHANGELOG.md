@@ -4,6 +4,15 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b21 (2026-12-23)
+
+### TL;DR
+- The Bills page is twice as wide, and a bill's lines ("Sold: Super FiT") stay on one line
+
+### Changed
+- **The Bills card** spans two of the page's columns (it had one, so lines wrapped), and each line's name no longer
+  breaks; only a long rate ("15c for the first 30 kWh a day, then...") wraps.
+
 ## v0.1.0b20 (2026-12-21)
 
 ### TL;DR
