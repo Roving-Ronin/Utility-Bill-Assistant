@@ -3,6 +3,7 @@
 //   type: custom:uba-bills-card
 //   utility: electricity   # optional: the tab it opens on (electricity, gas or water)
 //   title: Bills           # optional
+//   tabs: false            # optional: no Electricity / Gas / Water tabs (the page chooses)
 //
 // Everything comes from the websocket command utility_bill_assistant/bills; adding, editing and deleting go through
 // utility_bill_assistant/bill/save and /bill/delete, which Home Assistant refuses for anyone but an admin. The page
@@ -59,7 +60,7 @@ class UbaBillsCard extends HTMLElement {
       this._data = await this._hass.callWS({ type: WS_BILLS });
       this._error = null;
       const utilities = this._data.utilities || [];
-      if (!utilities.includes(this._utility)) this._utility = utilities[0] || "electricity";
+      if (!this._config.utility && !utilities.includes(this._utility)) this._utility = utilities[0] || "electricity";
     } catch (err) {
       this._error = "Utility Bill Assistant isn't set up yet.";
     }
@@ -113,7 +114,7 @@ class UbaBillsCard extends HTMLElement {
 
   _tabs() {
     const utilities = this._data.utilities || [];
-    if (utilities.length < 2) return "";
+    if (this._config.tabs === false || utilities.length < 2) return "";
     return h("div", { class: "tabs" }, utilities.map((u) =>
       h("button", { class: u === this._utility ? "on" : "", onclick: () => this._choose(u) }, NAMES[u] || u)));
   }

@@ -4,6 +4,23 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b22 (2026-12-23)
+
+### TL;DR
+- **A second row of tabs** under Electricity / Gas / Water: each utility's pages (Electricity: Overview, This bill,
+  Savings, Save money, Plan, Prices, Efficiency, Tariff, Bills; Gas and Water: Overview, Bills)
+- Tiles and headings no longer jump to other pages; the tabs do that
+- Gas and water each get their own Bills page
+
+### Changed
+- **Page tabs** (`custom:uba-tabs-card`, a strip across the top of every page, the page shown highlighted; it
+  scrolls sideways on a phone). The pages stay subviews, so Home Assistant's own tabs stay Electricity, Gas and
+  Water. Moving between them is Home Assistant's own navigation, so the back button works as before.
+- **No more links in cards**: This bill, Right now, Ways to save, Saved this bill, A unit really costs, Cheapest
+  plan, Bills entered and Tariff price changes open their details when tapped, like any other tile.
+- **Bills pages per utility**: Electricity's Bills page shows electricity's bills only; Gas and Water have their own
+  (Gas bills, Water bills), each the Bills card on that utility without its utility tabs (`utility`, `tabs: false`).
+
 ## v0.1.0b21 (2026-12-23)
 
 ### TL;DR

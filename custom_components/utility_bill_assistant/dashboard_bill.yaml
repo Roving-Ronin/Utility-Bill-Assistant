@@ -1271,7 +1271,7 @@ views:
               <img width="100%" alt="Your last bill line by line on {{ rival.plan | e }}" src="data:image/svg+xml,{{ svg | urlencode }}">
               <font color="grey" size="2">The same half hours on the {{ 'cheapest' if rival.bill < ns.a else 'next cheapest' }} plan. A rate the other plan does not have shows as a dash.{{ '' if sym else ' In ' ~ unit ~ '.' }}</font>
               {% endif %}
-  - title: Bills
+  - title: Electricity bills
     path: bills
     icon: mdi:file-document-multiple-outline
     subview: true
@@ -1283,5 +1283,7 @@ views:
         column_span: 2
         cards:
           - type: custom:uba-bills-card
+            utility: electricity
+            tabs: false
             grid_options:
               columns: 12
