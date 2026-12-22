@@ -51,7 +51,7 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     # Utility Tariffs' bill dashboard, page for page, on our entities (a renamed one too)
     titles = [v["title"] for v in config["views"]]
     assert titles == ["Electricity", "Save money", "Savings", "Prices", "Tariff history", "Efficiency", "This bill",
-                      "Plan", "Bills"]
+                      "Plan", "Electricity bills"]
     assert "sensor.my_saving_bill" in used
     assert "sensor.uba_electricity_saving_battery_bill" in used
     # Every entity a card names exists, but those nobody publishes yet (a card's visibility condition, here)
@@ -60,7 +60,15 @@ async def test_dashboard_uses_this_installs_entities(hass: HomeAssistant, hass_w
     assert "@@" not in text and "electricity_tariff" not in text
     assert "sensor.uba_electricity_bill_estimate" in text  # day X of Y and where the bill is heading
     types = {c["type"] for v in config["views"] for s in v["sections"] for c in s["cards"]}
-    assert types <= {"heading", "tile", "markdown", "custom:uba-plan-comparison-card", "custom:uba-bills-card"}
+    assert types <= {"heading", "tile", "markdown", "custom:uba-plan-comparison-card", "custom:uba-bills-card",
+                     "custom:uba-tabs-card"}
+    # Electricity's pages: a row of tabs across each, in the order they're shown, and no card links elsewhere
+    by_path = {v["path"]: v for v in config["views"]}
+    strip = by_path["this-bill"]["sections"][0]["cards"][0]
+    assert strip["type"] == "custom:uba-tabs-card" and [t["label"] for t in strip["tabs"]] == [
+        "Overview", "This bill", "Savings", "Save money", "Plan", "Prices", "Efficiency", "Tariff", "Bills"]
+    assert all(v["sections"][0]["cards"][0] == strip for v in config["views"])
+    assert "navigate" not in text
     # A tile on a figure nobody publishes yet says so, rather than "Entity not available"
     savings = next(v for v in config["views"] if v["title"] == "Savings")
     assert any("Share of the bill saved" in c.get("content", "") and "No data yet" in c["content"]
@@ -181,15 +189,21 @@ async def test_gas_and_water_views_counted_here(hass: HomeAssistant, hass_ws_cli
     await hass.async_block_till_done()
     await client.send_json({"id": 2, "type": WS_TYPE})
     views = (await client.receive_json())["result"]["views"]
-    assert [v["title"] for v in views][-2:] == ["Gas", "Water"]
-    gas, water = views[-2], views[-1]
+    assert [v["title"] for v in views][-4:] == ["Gas", "Water", "Gas bills", "Water bills"]
+    gas, water = views[-4], views[-3]
+    # Each utility's pages share a row of tabs across their tops; its Bills page shows that utility alone
+    assert gas["sections"][0]["cards"][0] == {"type": "custom:uba-tabs-card", "grid_options": {"columns": "full"},
+                                              "tabs": [{"path": "gas", "label": "Overview"},
+                                                       {"path": "gas-bills", "label": "Bills"}]}
+    bills = views[-2]["sections"][1]["cards"][0]
+    assert (bills["type"], bills["utility"], bills["tabs"]) == ("custom:uba-bills-card", "gas", False)
     assert {"sensor.uba_gas_bill_total", "sensor.uba_gas_import_price_mj", "sensor.uba_gas_usage_mj",
             "number.uba_gas_meter_reading", "sensor.uba_gas_bill_lifetime"} <= _entities(gas)
     assert {"sensor.my_water_bill", "sensor.uba_water_usage", "sensor.uba_water_import_price",
             "number.uba_water_meter_reading"} <= _entities(water)
     for view in (gas, water):
-        assert {c["type"] for s in view["sections"] for c in s["cards"]} <= {"heading", "tile", "markdown",
-                                                                            "statistics-graph"}
+        assert {c["type"] for s in view["sections"] for c in s["cards"]} <= {
+            "heading", "tile", "markdown", "statistics-graph", "custom:uba-tabs-card"}
         text = "\n".join(Template(c["content"], hass).async_render(parse_result=False)
                          for s in view["sections"] for c in s["cards"] if c["type"] == "markdown")
         assert "to today" in text

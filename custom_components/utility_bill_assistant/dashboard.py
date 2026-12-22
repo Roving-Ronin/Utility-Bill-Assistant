@@ -222,4 +222,58 @@ def build_dashboard(hass: HomeAssistant) -> dict[str, Any] | None:
         return None
     views = _resolve(hass, ids, template)["views"]
     views += [v for v in (_gas_view(hass), _water_view(hass)) if v]
-    return {"title": NAME, "views": views}
+    return {"title": NAME, "views": with_tabs(views)}
+
+
+#: Electricity's pages, as UBA's tab strip shows them: (path, label), in this order
+ELECTRICITY_TABS = [
+    ("bill", "Overview"), ("this-bill", "This bill"), ("savings", "Savings"), ("save", "Save money"),
+    ("plan", "Plan"), ("prices", "Prices"), ("efficiency", "Efficiency"), ("tariff", "Tariff"), ("bills", "Bills"),
+]
+#: Gas and water: their overview, then their own Bills page
+UTILITY_ICONS = {"gas": "mdi:fire", "water": "mdi:water"}
+
+
+def _bills_view(utility: str) -> dict[str, Any]:
+    """A gas or water Bills page: the Bills card on that utility alone."""
+    return {
+        "title": f"{utility.title()} bills", "path": f"{utility}-bills", "icon": "mdi:file-document-multiple-outline",
+        "subview": True, "back_path": utility, "type": "sections", "max_columns": 2,
+        "sections": [{"type": "grid", "column_span": 2, "cards": [
+            {"type": "custom:uba-bills-card", "utility": utility, "tabs": False, "grid_options": {"columns": 12}}]}],
+    }
+
+
+def _no_links(node: Any) -> Any:
+    """The pages are reached by the tab strip (maintainer 2026-12-23), so a card's tap no longer navigates."""
+    if isinstance(node, dict):
+        if (node.get("tap_action") or {}).get("action") == "navigate":
+            node = {k: v for k, v in node.items() if k != "tap_action"}
+        return {k: _no_links(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_no_links(v) for v in node]
+    return node
+
+
+def with_tabs(views: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A second row of tabs under Home Assistant's own (Electricity, Gas, Water): each utility's pages, a strip
+    across the top of each of them (`custom:uba-tabs-card`), and a Bills page for gas and water."""
+    views = _no_links(views)
+    by_path = {v["path"]: v for v in views}
+    groups = [[(p, label) for p, label in ELECTRICITY_TABS if p in by_path]]
+    for utility in UTILITY_ICONS:
+        if utility in by_path:
+            bills = _bills_view(utility)
+            views.append(bills)
+            by_path[bills["path"]] = bills
+            groups.append([(utility, "Overview"), (bills["path"], "Bills")])
+    for group in groups:
+        tabs = [{"path": path, "label": label} for path, label in group]
+        for path, _label in group:
+            view = by_path[path]
+            view["sections"] = [
+                {"type": "grid", "column_span": view.get("max_columns", 4),
+                 "cards": [{"type": "custom:uba-tabs-card", "tabs": tabs, "grid_options": {"columns": "full"}}]},
+                *view["sections"],
+            ]
+    return views
