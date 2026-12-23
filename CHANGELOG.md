@@ -4,6 +4,15 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b23 (2026-12-23)
+
+### TL;DR
+- Needs Utility Tariff Engine 0.6.0, as Utility Tariff Assistant v2.0.0b16 does: update both together
+
+### Changed
+- The engine pin is 0.6.0 (its plan types gained EV Plan and are in title case; nothing here reads them, and no
+  prices change).
+
 ## v0.1.0b22 (2026-12-23)
 
 ### TL;DR
