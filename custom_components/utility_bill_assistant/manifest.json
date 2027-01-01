@@ -9,6 +9,10 @@
     "lovelace",
     "media_source"
   ],
+  "categories": [
+    "energy",
+    "water"
+  ],
   "codeowners": [
     "@Roving-Ronin"
   ],
